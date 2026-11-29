@@ -69,7 +69,7 @@ export function classificarRiscos(cards: CardSnapshot[], opcoes: { hoje?: string
     if (concluido(card)) return card;
     const motivos: string[] = [];
     const prazo = card.previsao ?? card.vencimento;
-    if (opcoes.hoje && prazo && diasAte(opcoes.hoje, prazo) >= 0 && diasAte(opcoes.hoje, prazo) <= 2) motivos.push('Prazo ≤48h');
+    if (opcoes.hoje && prazo && diasAte(opcoes.hoje, prazo) >= 0 && diasAte(opcoes.hoje, prazo) <= 2) motivos.push('Prazo ate 48h');
     for (const flag of card.avisosLeitura ?? []) if (!motivos.includes(flag)) motivos.push(flag);
     if (/cr[ií]tica/i.test(card.prioridadeCard ?? '')) motivos.push('Prioridade crítica');
     const id = card.responsavelEtapaAtual ?? card.responsaveis[0];

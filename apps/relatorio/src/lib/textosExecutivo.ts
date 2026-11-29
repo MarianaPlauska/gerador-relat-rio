@@ -60,6 +60,23 @@ export interface PainelExecutivo
 
 const dataCurta = (iso?: string) => (iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '-');
 const tituloDe = (c: CardSnapshot) => c.assunto || c.titulo || 'Sem título';
+const normalizar = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '');
+
+export function limparGlifo(texto: string): string
+{
+  return texto.replaceAll('≤', 'ate ').replaceAll('≥', 'de ').replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+function porqueDaLinha(titulo: string, porque?: string): string
+{
+  const texto = limparGlifo(porque ?? '');
+  if (!texto) return '-';
+  const tituloLimpo = normalizar(titulo);
+  const motivo = normalizar(texto);
+  const depoisDosDoisPontos = normalizar(texto.split(':').pop() ?? texto);
+  if (!motivo || motivo === tituloLimpo || motivo.endsWith(tituloLimpo) || tituloLimpo.endsWith(motivo) || depoisDosDoisPontos === tituloLimpo) return '-';
+  return texto;
+}
 const dono = (c: CardSnapshot) => c.responsavelEtapaAtual ?? c.responsaveis[0];
 const prioridadeAlta = (c: CardSnapshot) => /cr[ií]t|alta|urgent/i.test(c.prioridadeCard ?? '');
 
@@ -111,8 +128,12 @@ export function painelExecutivo(dados: Dados, ctx: Contexto, qualidadeInformada?
     const carga = pessoa ? sobrecarga.get(pessoa) : undefined;
     const prazo = em48.get(card.codigo);
     const motivos: string[] = [];
-    if (prazo) motivos.push(`Prazo ≤48h`);
-    for (const flag of [...(card.motivosRisco ?? []), ...(card.avisosLeitura ?? [])]) if (!motivos.includes(flag)) motivos.push(flag);
+    if (prazo) motivos.push('Prazo ate 48h');
+    for (const flag of [...(card.motivosRisco ?? []), ...(card.avisosLeitura ?? [])])
+    {
+      const limpo = limparGlifo(flag);
+      if (limpo && !motivos.includes(limpo)) motivos.push(limpo);
+    }
     if (prioridadeAlta(card) && !motivos.some((m) => /cr[ií]tica/i.test(m))) motivos.push(`Prioridade ${card.prioridadeCard}`);
     if (carga) motivos.push(`Sobrecarga de ${nome(pessoa)} (${carga.horasEstipuladasSemana}h de ${carga.capacidadeHorasSemana}h)`);
     if (!motivos.length) continue;
@@ -128,15 +149,16 @@ export function painelExecutivo(dados: Dados, ctx: Contexto, qualidadeInformada?
   for (const card of abertos)
   {
     const responsavel = nome(dono(card));
+    const titulo = tituloDe(card);
     const linha: LinhaPlano = {
       id: card.codigo,
-      titulo: tituloDe(card),
+      titulo,
       prioridade: card.prioridadeCard || '-',
       etapas: etapasTexto(card),
       horas: card.horasEstimadas ? `${card.horasEstimadas}h` : '-',
       prazo: dataCurta(card.vencimento ?? card.previsao),
       responsavel,
-      porque: card.porque?.trim() || card.descricaoCompleta?.trim() || '-',
+      porque: porqueDaLinha(titulo, card.porque),
     };
     porNome.set(responsavel, [...(porNome.get(responsavel) ?? []), linha]);
   }

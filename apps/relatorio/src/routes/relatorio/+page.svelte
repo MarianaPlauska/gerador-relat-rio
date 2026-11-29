@@ -8,9 +8,11 @@
   import { atualizarConteudo, linkDe, publicar } from '#lib/links.ts';
   import { nuvem, textoDoErro } from '#lib/nuvem.svelte.ts';
   import { acharModelo, blocosDoRelatorio, chaveDoRelatorio, ehPronto, novoId, todosModelos } from '#lib/modelos.ts';
-  import { baixarPdf, gerarPdf } from '#lib/pdf.ts';
+  import { baixarPdf, gerarPdf, numeroDoRelatorio } from '#lib/pdf.ts';
   import { baixarTexto, copiar, textoPacote, textoTeams } from '#lib/saidas.ts';
-  import { contextoDoRelatorio, dataCurta, hoje, periodoDaSemana, semaforoDoRelatorio, semanasDisponiveis, type Periodo } from '#lib/semana.ts';
+  import { contextoDoRelatorio, dataCurta, dataMedia, hoje, periodoDaSemana, semaforoDoRelatorio, semanasDisponiveis, type Periodo } from '#lib/semana.ts';
+  import { explicarSituacao, NOMES_SITUACAO } from '#lib/situacao.ts';
+  import type { CapaRelatorio } from '#lib/armazenamento.ts';
   import { MODELOS_EXECUTIVOS, painelExecutivo } from '#lib/textosExecutivo.ts';
 
   let dados = $state<Dados>(carregar());
@@ -57,7 +59,13 @@
   const demandasPdf = $derived(ctx.atual.foto?.cards ?? []);
   const resumoPronto = $derived(painel ? (modelo.id === 'fechamento-sexta' ? painel.resumoFechamento : painel.resumoExtrato) : sugestao);
   const semaforoAuto = $derived(semaforoDoRelatorio(ctx, {}));
-  const nomesSemaforo: Record<CorSemaforo, string> = { verde: 'No caminho', amarelo: 'Atenção', vermelho: 'Fora da meta' };
+  const nomesSemaforo = NOMES_SITUACAO;
+  const leitura = $derived(explicarSituacao(dados, ctx, notas));
+  const tituloCapa = $derived(notas.capa?.titulo || modelo.titulo);
+  const projetoCapa = $derived(notas.capa?.projeto || `Projeto ${dados.prefixo}`);
+  const periodoCapa = $derived(notas.capa?.periodo || `${periodo.livre ? 'Período' : 'Semana'} de ${dataMedia(periodo.inicio)} a ${dataMedia(periodo.fim)}`);
+  const numeroCapa = $derived(notas.capa?.numero || numeroDoRelatorio(dados.prefixo, modelo, ctx));
+  const emissaoCapa = $derived(notas.capa?.emissao || hoje());
   const pastas = $derived([...new Set([dados.prefixo, ...dados.registros.map((r) => r.pasta)])]);
   const registrosLista = $derived([...dados.registros].sort((a, b) => b.data.localeCompare(a.data)).map((r) => ({ id: r.id, data: r.data, pasta: r.pasta, motivo: r.motivo })));
   const registrosDoPeriodo = $derived(filtrarRegistros(dados.registros, { de: periodo.inicio, ate: periodo.fim }));
@@ -74,6 +82,11 @@
   function anotar<K extends keyof NotasRelatorio>(campo: K, valor: NotasRelatorio[K])
   {
     dados.relatorios[chave] = { ...notas, [campo]: valor };
+  }
+
+  function editarCapa(campo: keyof CapaRelatorio, valor: string)
+  {
+    anotar('capa', { ...notas.capa, [campo]: valor.trim() ? valor : undefined });
   }
 
   // checklist do relatório vivo deste período: marcar e acrescentar tarefas sem sair da tela
@@ -238,9 +251,36 @@
           {#each Object.entries(nomesSemaforo) as [cor, nome] (cor)}<option value={cor}>{nome}</option>{/each}
         </select>
       </label>
+      {#if notas.semaforo && leitura.nome && nomesSemaforo[notas.semaforo] !== leitura.nome}
+        <p class="dica">A capa fica em {leitura.nome}: há demanda em risco, atrasada, crítica ou com prazo ate 48h.</p>
+      {/if}
     </div>
     {#if !ctx.atual.foto}<p class="aviso">{ctx.livre ? "Este período" : "Esta semana"} ainda não tem foto do painel. <a href="/painel">Abrir o diário do painel</a></p>{/if}
     {#if !ctx.anterior}<p class="dica">{ctx.livre ? "Sem foto antes do período: o comparativo usa a primeira foto do período quando houver duas." : "Sem dados da semana anterior: o comparativo aparece quando existir uma semana antes desta."}</p>{/if}
+
+    <div class="bloco">
+      <h2>Capa</h2>
+      <p class="dica">O que sai na primeira página. Apague um campo para voltar ao texto do sistema. Mexer aqui não muda o modelo.</p>
+      <label>Título
+        <input value={tituloCapa} oninput={(e) => editarCapa('titulo', e.currentTarget.value)} />
+      </label>
+      <label>Projeto
+        <input value={projetoCapa} oninput={(e) => editarCapa('projeto', e.currentTarget.value)} />
+      </label>
+      <label>Período
+        <input value={periodoCapa} oninput={(e) => editarCapa('periodo', e.currentTarget.value)} />
+      </label>
+      <label>Número do documento
+        <input value={numeroCapa} oninput={(e) => editarCapa('numero', e.currentTarget.value)} />
+      </label>
+      <label>Emissão
+        <input type="date" value={emissaoCapa} oninput={(e) => editarCapa('emissao', e.currentTarget.value)} />
+      </label>
+      <label>Área <input bind:value={dados.identificacao.area} /></label>
+      <label>Elaborado por <input bind:value={dados.identificacao.elaboradoPor} placeholder="Seu nome" /></label>
+      <label>Cargo <input bind:value={dados.identificacao.cargo} /></label>
+      <label>Destinatário <input bind:value={dados.identificacao.destinatario} placeholder="Nome do gestor" /></label>
+    </div>
 
     <div class="bloco">
       <div class="titulo-bloco">
@@ -267,6 +307,26 @@
           <p class="dica">Meta de 95%. O número vem das entregas sem reabertura; ajuste se a leitura não bastar.</p>
         {/if}
       {/if}
+    </div>
+
+    <div class="bloco">
+      <div class="titulo-bloco">
+        <h2>Por que está {leitura.nome || 'assim'}</h2>
+        <button class="link" onclick={() => anotar('porqueSituacao', undefined)} disabled={notas.porqueSituacao === undefined}>usar a leitura</button>
+      </div>
+      <p class="dica">Três linhas, logo depois do resumo. O detalhe de cada demanda fica na tabela. A IA só reescreve estes números.</p>
+      <textarea
+        rows="4"
+        value={leitura.texto}
+        oninput={(e) => anotar('porqueSituacao', e.currentTarget.value)}
+      ></textarea>
+      <EscreverComIa
+        rotuloBotao="Reescrever a síntese com IA"
+        maxTokens={280}
+        fatos={() => leitura.fatos}
+        instrucao={`A situação geral está «${leitura.nome || 'indefinida'}». Reescreva em exatamente 3 bullets, cada um começando com '- '. Bullet 1: total de demandas, quantas no ritmo e quantas em acompanhamento, citando no máximo 3 IDs críticos. Bullet 2: quem concentra a carga, com horas e capacidade, e a frente. Bullet 3: só os IDs com prazo ate 48h ou bloqueio crítico, sem descrição, horas ou etapas. Use somente os números do material. Não liste demanda por demanda.`}
+        aceitar={(t) => anotar('porqueSituacao', t)}
+      />
     </div>
 
     {#if executivo && demandasPdf.length}
@@ -326,14 +386,6 @@
         <p class="dica">Os registros entram antes dos anexos, com o texto e os prints. Para escolher só alguns, use o bloco "Diário do painel" acima.</p>
       </div>
     {/if}
-
-    <div class="bloco">
-      <h2>Identificação (capa e aprovação)</h2>
-      <label>Área <input bind:value={dados.identificacao.area} /></label>
-      <label>Elaborado por <input bind:value={dados.identificacao.elaboradoPor} placeholder="Seu nome" /></label>
-      <label>Cargo <input bind:value={dados.identificacao.cargo} /></label>
-      <label>Destinatário <input bind:value={dados.identificacao.destinatario} placeholder="Nome do gestor" /></label>
-    </div>
 
     <div class="bloco">
       <h2>Texto da supervisão</h2>

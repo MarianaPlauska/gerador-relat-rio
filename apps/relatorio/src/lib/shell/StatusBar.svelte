@@ -18,7 +18,7 @@
     <span class="separador" aria-hidden="true"></span>
     <span>{semana}</span>
   </div>
-  <p class="frase">O que gira em torno de você</p>
+  <p class="frase">o que orbita a sua gestão</p>
   <div class="acoes">
     <a href="https://github.com/MarianaPlauska/gerador-relat-rio" target="_blank" rel="noreferrer">GitHub</a>
     <a href="https://www.linkedin.com/in/mariana-costa-coutinho-715331249/" target="_blank" rel="noreferrer">LinkedIn</a>

@@ -10,13 +10,14 @@
   }
 
   // um campo (instrucao + aceitar) ou vários de uma vez (lote): o botão aparece uma vez só
-  let { instrucao, aceitar, lote, fatos, rotuloBotao, compacto = false }: {
+  let { instrucao, aceitar, lote, fatos, rotuloBotao, compacto = false, maxTokens = 450 }: {
     instrucao?: string;
     aceitar?: (texto: string) => void;
     lote?: Item[];
     fatos: () => string;
     rotuloBotao?: string;
     compacto?: boolean;
+    maxTokens?: number;
   } = $props();
 
   const itens = $derived<Item[]>(lote ?? (instrucao && aceitar ? [{ instrucao, aceitar }] : []));
@@ -55,6 +56,7 @@
             pct = p;
             status = t;
           },
+          maxTokens,
         );
         resultados[i] = { texto: final, fora: numerosForaDoPacote(final, material) };
       }

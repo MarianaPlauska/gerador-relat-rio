@@ -25,6 +25,19 @@ export interface NotasRelatorio
   blocos?: Record<string, Bloco[]>;
   // código do link interativo já publicado, por modelo: publicar de novo atualiza o mesmo link
   links?: Record<string, string>;
+  // o que a pessoa reescreve na capa deste relatório, sem mudar o modelo nem o projeto
+  capa?: CapaRelatorio;
+  // explicação da situação geral, logo depois do resumo; ausente usa a leitura dos casos, vazio tira do PDF
+  porqueSituacao?: string;
+}
+
+export interface CapaRelatorio
+{
+  titulo?: string;
+  projeto?: string;
+  periodo?: string;
+  numero?: string;
+  emissao?: string;
 }
 
 // dados fixos que aparecem na capa e no termo de aprovação

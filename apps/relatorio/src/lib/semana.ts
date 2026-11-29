@@ -1,7 +1,7 @@
 import
 {
-  agoraLocal, alertasDoPlano, analisarSemana, compararSemanas, definicoesPadrao, fotoDaSemana, planoDoPeriodo, segundaDaSemana, semaforoPrazo, somarDias,
-  type CorSemaforo, type DadosSemana,
+  agoraLocal, alertasDoPlano, analisarSemana, compararSemanas, definicoesPadrao, estaConcluido, fotoDaSemana, planoDoPeriodo, segundaDaSemana, semaforoPrazo, somarDias, vencendoEm48h,
+  type CardSnapshot, type CorSemaforo, type DadosSemana,
 } from '@supervisao/core';
 import type { Dados, NotasRelatorio } from './armazenamento.ts';
 
@@ -70,13 +70,49 @@ export const contextoDaSemana = (dados: Dados, inicio: string, inicioAnterior?: 
 export const dataCurta = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '-');
 export const dataMedia = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}` : '-');
 
+const pesoSemaforo: Record<CorSemaforo, number> = { verde: 0, amarelo: 1, vermelho: 2 };
+
+function piorSemaforo(a: CorSemaforo | undefined, b: CorSemaforo | undefined): CorSemaforo | undefined
+{
+  if (!a) return b;
+  if (!b) return a;
+  return pesoSemaforo[a] >= pesoSemaforo[b] ? a : b;
+}
+
+const eCritica = (c: CardSnapshot) =>
+  c.ritmoPainel === 'atrasado' || c.situacao === 'atrasado' || /cr[ií]tica/i.test(c.prioridadeCard ?? '') || !!c.motivosRisco?.some((m) => /bloqueio|cr[ií]tica/i.test(m));
+
+const marca48h = (c: CardSnapshot) => !!c.motivosRisco?.some((m) => /48\s*h/i.test(m));
+
+export interface SinaisSituacao
+{
+  abertas: CardSnapshot[];
+  noRitmo: CardSnapshot[];
+  acompanhamento: CardSnapshot[];
+  criticas: CardSnapshot[];
+  em48: CardSnapshot[];
+  cor?: CorSemaforo;
+}
+
+// uma leitura só: capa, título da seção e síntese usam estes mesmos cards
+export function sinaisDaSituacao(ctx: Contexto, notas: NotasRelatorio = {}): SinaisSituacao
+{
+  const fora = notas.revisoes ?? {};
+  const abertas = (ctx.atual.foto?.cards ?? []).filter((c) => !fora[c.codigo]?.fora && !estaConcluido(c));
+  const ids48 = new Set(vencendoEm48h(abertas, ctx.fim, definicoesPadrao.feriados).map((v) => v.card.codigo));
+  const criticas = abertas.filter(eCritica);
+  const em48 = abertas.filter((c) => ids48.has(c.codigo) || marca48h(c));
+  const acompanhamento = abertas.filter((c) => eCritica(c) || c.ritmoPainel === 'em_risco' || (c.motivosRisco?.length ?? 0) > 0 || ids48.has(c.codigo));
+  const noRitmo = abertas.filter((c) => !acompanhamento.some((a) => a.codigo === c.codigo));
+  const peloPrazo = semaforoPrazo(ctx.atual.foto?.totais.dentroDoPrazoPct, ctx.meta, definicoesPadrao.semaforo.amareloAte);
+  const pelosCards: CorSemaforo | undefined = criticas.length ? 'vermelho' : acompanhamento.length ? 'amarelo' : undefined;
+  const cor = piorSemaforo(pelosCards, peloPrazo) ?? (abertas.length ? 'verde' : undefined);
+  return { abertas, noRitmo, acompanhamento, criticas, em48, ...(cor ? { cor } : {}) };
+}
+
 export function semaforoDoRelatorio(ctx: Contexto, notas: NotasRelatorio): CorSemaforo | undefined
 {
-  if (notas.semaforo) return notas.semaforo;
-  const cards = ctx.atual.foto?.cards ?? [];
-  const atrasoOuBloqueio = cards.some((c) => c.ritmoPainel === 'atrasado' || c.situacao === 'atrasado' || /cr[ií]tica/i.test(c.prioridadeCard ?? '') || c.motivosRisco?.some((m) => /bloqueio|cr[ií]tica/i.test(m)));
-  const emRisco = cards.some((c) => c.ritmoPainel === 'em_risco' || (c.motivosRisco?.length ?? 0) > 0);
-  if (atrasoOuBloqueio) return 'vermelho';
-  if (emRisco) return 'amarelo';
-  return semaforoPrazo(ctx.atual.foto?.totais.dentroDoPrazoPct, ctx.meta, definicoesPadrao.semaforo.amareloAte) ?? (cards.length ? 'verde' : undefined);
+  const lido = sinaisDaSituacao(ctx, notas).cor;
+  // a escolha manual pode piorar o selo; não esconde risco, atraso, crítica nem prazo de 48h
+  return piorSemaforo(notas.semaforo, lido);
 }

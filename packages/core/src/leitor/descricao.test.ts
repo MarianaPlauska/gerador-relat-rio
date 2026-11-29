@@ -29,7 +29,7 @@ DEV-041,DEV,01/11/2026 09:00,,Kitu Sistema,Ajuste simples,Em andamento,Crítica,
     expect(quarenta.previsao).toBe('2026-11-30');
     expect(quarenta.porque).toContain('Compromisso');
     expect(quarenta.ritmoPainel).toBe('em_risco');
-    expect(quarenta.motivosRisco).toEqual(expect.arrayContaining(['Prazo ≤48h', 'Bandeira', 'Compromisso']));
+    expect(quarenta.motivosRisco).toEqual(expect.arrayContaining(['Prazo ate 48h', 'Bandeira', 'Compromisso']));
     expect(cards.find((c) => c.codigo === 'DEV-041')?.motivosRisco).toContain('Prioridade crítica');
   });
 

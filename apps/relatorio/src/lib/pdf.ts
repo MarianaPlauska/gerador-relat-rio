@@ -17,6 +17,7 @@ import { cores, svgBarrasComparadas, svgBarrasEmpilhadas, svgLinha } from './gra
 import { etapasDoItem, historicoDasSemanas, metaDoMes } from './governanca.ts';
 import { dataCurta, dataMedia, semaforoDoRelatorio, type Contexto } from './semana.ts';
 import { atrasosComCausa, fotosPorSemana, pontosDeDemora, relacoesEntreTarefas } from './historicoDemandas.ts';
+import { explicarSituacao, formatarEmissao } from './situacao.ts';
 import { MODELOS_EXECUTIVOS, painelExecutivo } from './textosExecutivo.ts';
 
 const LARGURA = 515;
@@ -179,9 +180,12 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   const frasesOcultas = new Set(notas.frasesOcultas ?? []);
   const semaforo = semaforoDoRelatorio(ctx, notas);
   const ident = dados.identificacao;
-  const numero = numeroDoRelatorio(dados.prefixo, modelo, ctx);
-  const emissao = new Date().toLocaleDateString('pt-BR');
+  const tituloDoc = notas.capa?.titulo?.trim() || modelo.titulo;
+  const linhaProjeto = notas.capa?.projeto?.trim() || `Projeto ${dados.prefixo}`;
+  const numero = notas.capa?.numero?.trim() || numeroDoRelatorio(dados.prefixo, modelo, ctx);
+  const emissao = formatarEmissao(notas.capa?.emissao);
   const periodo = `${dataMedia(atual.inicio)} a ${dataMedia(ctx.fim)}`;
+  const linhaPeriodo = notas.capa?.periodo?.trim() || `${livre ? 'Período' : 'Semana'} de ${periodo}`;
   const dePeriodo = `${livre ? 'período' : 'semana'} de ${periodo}`;
   // rótulos de comparação: semana contra semana, ou foto do início contra foto do fim
   const rotuloAntes = livre ? `foto de ${dataCurta(anterior?.foto?.data)}` : `semana de ${dataCurta(anterior?.inicio)}`;
@@ -237,6 +241,19 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     return { text: `${nSecao}.${nSub} ${texto}`, style: 'h2', tocItem: true, tocMargin: [14, 0, 0, 0], headlineLevel: 2 };
   };
   const p = (texto: string): Content => ({ text: texto, style: 'p' });
+  let explicouSituacao = false;
+  const desenharPorque = () =>
+  {
+    if (explicouSituacao) return;
+    const leitura = explicarSituacao(dados, ctx, notas);
+    const linhas = leitura.texto.split('\n').map((x) => x.trim()).filter(Boolean);
+    if (!linhas.length) return;
+    explicouSituacao = true;
+    conteudo.push(h2(leitura.nome ? `Por que está ${leitura.nome}` : 'Por que a situação está assim'));
+    const bullets = linhas.every((l) => l.startsWith('- ')) ? linhas.map((l) => l.slice(2)) : undefined;
+    if (bullets) conteudo.push({ ul: bullets, style: 'p', margin: [0, 0, 0, 6] });
+    else for (const parte of linhas) conteudo.push(p(parte));
+  };
   const fonte = (texto = 'painel do gestor'): Content => ({ text: `Fonte: ${texto}.`, fontSize: 7, color: cores.suave, italics: true, margin: [0, -4, 0, 10] });
   // headlineLevel faz o pageBreakBefore levar a legenda para a próxima página; dentro de um bloco unbreakable
   // isso gerava página em branco (e o print sumia). Figura é sempre unbreakable; tabela, só quando é curta.
@@ -288,9 +305,9 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   if (modelo.id === 'diretoria')
   {
     conteudo.push(
-      { text: `Projeto ${dados.prefixo}`, fontSize: 9, color: cores.suave, margin: [0, 36, 0, 8] },
-      { text: modelo.titulo, fontSize: 26, bold: true, color: cores.tinta, margin: [0, 0, 0, 6] },
-      { text: `${livre ? 'Período' : 'Semana'} de ${periodo}`, fontSize: 12, color: cores.tinta, margin: [0, 0, 0, 28] },
+      { text: linhaProjeto, fontSize: 9, color: cores.suave, margin: [0, 36, 0, 8] },
+      { text: tituloDoc, fontSize: 26, bold: true, color: cores.tinta, margin: [0, 0, 0, 6] },
+      { text: linhaPeriodo, fontSize: 12, color: cores.tinta, margin: [0, 0, 0, 28] },
       ficha(130, [
         ['Elaborado por', [ident.elaboradoPor, ident.cargo].filter(Boolean).join(' - ') || 'Supervisão'],
         ['Destinatário', ident.destinatario || 'Diretoria / Gestão'],
@@ -306,7 +323,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     conteudo.push(
       { svg: RETICULO, width: 22, height: 22, absolutePosition: { x: 50, y: 48 } },
       { text: 'OrbisOS', fontSize: 9, bold: true, color: cores.marca, absolutePosition: { x: 80, y: 52 } },
-      { text: modelo.titulo, fontSize: 28, bold: true, color: cores.tinta, absolutePosition: { x: 50, y: 88 } },
+      { text: tituloDoc, fontSize: 28, bold: true, color: cores.tinta, absolutePosition: { x: 50, y: 88 } },
       { text: `${ident.area} (${dados.prefixo})`, fontSize: 12, color: cores.suave, absolutePosition: { x: 50, y: 128 } },
       { text: `${livre ? 'Período' : 'Semana'} de ${periodo}`, fontSize: 11, color: cores.tinta, absolutePosition: { x: 50, y: 168 } },
       { text: numero, font: 'Maquina', fontSize: 10, color: cores.suave, absolutePosition: { x: 50, y: 188 } },
@@ -344,7 +361,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
             margin: [8, 0, 8, 0],
             stack: [
               { text: 'OrbisOS', fontSize: 8, bold: true, color: cores.marca },
-              { text: modelo.titulo, fontSize: 16, bold: true, color: cores.tinta, margin: [0, 1, 0, 0] },
+              { text: tituloDoc, fontSize: 16, bold: true, color: cores.tinta, margin: [0, 1, 0, 0] },
             ],
           },
           {
@@ -596,6 +613,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     const painel = painelExecutivo(dados, ctx, notas.qualidadePct, notas.revisoes);
     conteudo.push(h1(titulo('extratoSegunda')));
     conteudo.push(p(resumo.trim() || painel.resumoExtrato));
+    desenharPorque();
     conteudo.push(kpis([
       { rotulo: 'Demandas da semana', valor: String(painel.demandas), detalhe: 'Abertas na leitura atual' },
       { rotulo: 'Carga estimada', valor: painel.capacidade ? `${painel.horas}h / ${painel.capacidade}h` : `${painel.horas}h`, detalhe: 'Horas estimadas contra a capacidade', cor: painel.capacidade && painel.horas > painel.capacidade ? cores.vermelho : cores.tinta },
@@ -631,6 +649,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     const filaCor = painel.saidas !== undefined && painel.entradas !== undefined && painel.saidas < painel.entradas ? cores.vermelho : cores.verde;
     conteudo.push(h1(titulo('fechamentoSexta')));
     conteudo.push(p(resumo.trim() || painel.resumoFechamento));
+    desenharPorque();
     conteudo.push(kpis([
       { rotulo: 'Entregas no prazo', valor: painel.prazo !== undefined ? `${painel.prazo}%` : '-', detalhe: `Meta do mês: ${painel.meta}%`, cor: prazoCor },
       { rotulo: 'Qualidade', valor: painel.qualidade !== undefined ? `${painel.qualidade}%` : '-', detalhe: 'Meta: 95%. Sem retrabalho, ou o valor ajustado.', cor: qualidadeCor },
@@ -657,6 +676,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     const fila = historicoDasSemanas(dados, atual.inicio);
     conteudo.push(h1('Resumo da gestão'));
     conteudo.push(p(resumo.trim() || painel.resumoExtrato));
+    desenharPorque();
     conteudo.push(h2('O que a semana sustenta'));
     if (!painel.grupos.length) conteudo.push(p('Nenhuma demanda aberta nesta leitura.'));
     for (const grupo of painel.grupos)
@@ -731,6 +751,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   conteudo.push(p(resumoObjetivo()));
   const textoUsuario = limparTextoGestao(resumo);
   if (textoUsuario && !/no_ritmo|em_risco|indicador|demandas-plbrasil|\.csv|Mudou desde antes/i.test(resumo)) conteudo.push(p(textoUsuario));
+  desenharPorque();
   const registrosResumo = blocos.some((b) => b.tipo === 'anotacao') ? [] : filtrarRegistros(dados.registros, { de: atual.inicio, ate: ctx.fim });
   if (registrosResumo.length)
   {
@@ -1474,11 +1495,13 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
 
   // o resumo executivo escrito na tela sempre entra no documento, mesmo em modelo sem a seção de resumo
   const resumoEscrito = notas.resumo?.trim();
-  const capaExecutiva = blocos.some((b) => b.tipo === 'secao' && (b.secao === 'extratoSegunda' || b.secao === 'fechamentoSexta'));
+  const capaExecutiva = blocos.some((b) => b.tipo === 'secao' && (b.secao === 'extratoSegunda' || b.secao === 'fechamentoSexta' || b.secao === 'diretoria'));
+  const explicaNaSecao = blocos.some((b) => b.tipo === 'secao' && (b.secao === 'resumo' || b.secao === 'diretoria' || b.secao === 'extratoSegunda' || b.secao === 'fechamentoSexta'));
   if (resumoEscrito && !capaExecutiva && !blocos.some((b) => b.tipo === 'secao' && b.secao === 'resumo'))
   {
     conteudo.push(h1(nomesSecoes.resumo));
     conteudo.push(p(resumoEscrito));
+    if (!explicaNaSecao) desenharPorque();
   }
 
   for (const b of blocos)
@@ -1531,7 +1554,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   return {
     pageSize: 'A4',
     pageMargins: abnt ? [85, 85, 57, 57] : [40, 60, 40, 54],
-    info: { title: `Relatório ${numero}`, author: ident.elaboradoPor || ident.cargo, subject: `${modelo.titulo} ${periodo}` },
+    info: { title: `Relatório ${numero}`, author: ident.elaboradoPor || ident.cargo, subject: `${tituloDoc} ${periodo}` },
     defaultStyle: { font: 'Texto', fontSize: abnt ? 12 : 9, color: cores.tinta, lineHeight: abnt ? 1.5 : 1.2 },
     styles: {
       th: { font: 'Texto', bold: true, fontSize: abnt ? 11 : 7.5, color: '#1B1F27' },
@@ -1547,7 +1570,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       stack: [
         {
           columns: [
-            { text: modelo.titulo, bold: true, fontSize: abnt ? 10 : 8 },
+            { text: tituloDoc, bold: true, fontSize: abnt ? 10 : 8 },
             { text: abnt ? String(pagina) : periodo, alignment: 'right', fontSize: abnt ? 12 : 7.5, color: cores.tinta },
           ],
         },
@@ -1555,7 +1578,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       ],
     }),
     footer: (pagina, total) => abnt
-      ? { text: 'orbis', alignment: 'center', italics: true, fontSize: 9, color: cores.suave, margin: [0, 16, 0, 0] }
+      ? { text: 'o que orbita a sua gestão', alignment: 'center', italics: true, fontSize: 9, color: cores.suave, margin: [0, 16, 0, 0] }
       : {
         margin: [margemEsquerda, 18, margemDireita, 0],
         columns: [
@@ -1578,5 +1601,6 @@ export async function gerarPdf(entrada: EntradaPdf): Promise<Blob>
 export async function baixarPdf(entrada: EntradaPdf): Promise<void>
 {
   await prepararFontes();
-  await pdfMake.createPdf(montarDocumento(entrada)).download(`${numeroDoRelatorio(entrada.dados.prefixo, entrada.modelo, entrada.ctx)}.pdf`);
+  const nome = entrada.notas.capa?.numero?.trim() || numeroDoRelatorio(entrada.dados.prefixo, entrada.modelo, entrada.ctx);
+  await pdfMake.createPdf(montarDocumento(entrada)).download(`${nome}.pdf`);
 }

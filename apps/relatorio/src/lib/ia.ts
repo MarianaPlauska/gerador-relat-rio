@@ -23,7 +23,7 @@ const sistema = [
 ].join(' ');
 
 // o modelo local tem janela de 4 mil tokens: os fatos passam de 7000 caracteres? corta
-export async function escreverComIa(instrucao: string, fatos: string, aoReceber: (parcial: string) => void, progresso: (pct: number, texto: string) => void): Promise<string>
+export async function escreverComIa(instrucao: string, fatos: string, aoReceber: (parcial: string) => void, progresso: (pct: number, texto: string) => void, maxTokens = 450): Promise<string>
 {
   const m = await carregarMotor(progresso);
   const fluxo = await m.chat.completions.create({
@@ -33,7 +33,7 @@ export async function escreverComIa(instrucao: string, fatos: string, aoReceber:
     ],
     stream: true,
     temperature: 0.3,
-    max_tokens: 450,
+    max_tokens: maxTokens,
   });
   let texto = '';
   for await (const parte of fluxo)
