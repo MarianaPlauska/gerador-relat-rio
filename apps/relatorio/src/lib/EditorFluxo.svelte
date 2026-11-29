@@ -703,17 +703,17 @@
     font-size: 0.82rem;
     font-weight: 600;
     padding: 5px 14px;
-    background: #10b981;
-    color: #ffffff;
+    background: var(--acao);
+    color: var(--sobre-acao);
     border: none;
     border-radius: var(--raio-pequeno);
     cursor: var(--cursor-clique);
-    box-shadow: 0 2px 6px rgba(16, 185, 129, 0.3);
+    box-shadow: none;
     transition: transform 0.1s, background 0.15s;
   }
   .botao-percorrer:hover
   {
-    background: #059669;
+    background: var(--acao-hover);
     transform: translateY(-1px);
   }
   .gaveta-codigo
@@ -844,7 +844,7 @@
   .player-percorrer
   {
     position: absolute;
-    bottom: 24px;
+    bottom: 32px;
     left: 50%;
     transform: translateX(-50%);
     width: min(92%, 520px);
@@ -939,8 +939,8 @@
   {
     font-size: 0.82rem;
     padding: 6px 12px;
-    background: #10b981;
-    color: white;
+    background: var(--acao);
+    color: var(--sobre-acao);
     border: none;
     border-radius: var(--raio-pequeno);
     cursor: var(--cursor-clique);
@@ -948,7 +948,7 @@
   }
   .player-btn-opcao:hover
   {
-    background: #059669;
+    background: var(--acao-hover);
   }
   .player-btn-voltar
   {
@@ -964,8 +964,8 @@
   {
     font-size: 0.85rem;
     padding: 6px 14px;
-    background: #10b981;
-    color: white;
+    background: var(--acao);
+    color: var(--sobre-acao);
     border: none;
     border-radius: var(--raio-pequeno);
     font-weight: 600;

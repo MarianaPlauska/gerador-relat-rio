@@ -1,14 +1,19 @@
 <script lang="ts">
-  import EstadoNuvem from '#lib/EstadoNuvem.svelte';
   import
   {
-    agoraLocal, alertasDoPlano, chaveDoItemPlano, confirmarPlano, historicoDaFila, horasPlanejadas, kpisDosItens, pendenciasDaSemana, segundaDaSemana, somarDias, sugerirItens,
+    agoraLocal, alertasDoPlano, chaveDoItemPlano, confirmarPlano, estaConcluido, fluxoDaFila, historicoDaFila, horasPlanejadas, kpisDosItens, pendenciasDaSemana, segundaDaSemana, somarDias, sugerirItens,
     type Alerta, type CardSnapshot, type ItemPlano, type PlanoPessoa, type PlanoSemana, type Ritmo, type Risco,
   } from '@supervisao/core';
   import { carregar, hidratarImagens, salvar, salvarAgora, type Dados, type GovernancaSemana } from '#lib/armazenamento.ts';
   import { nuvem } from '#lib/nuvem.svelte.ts';
   import { etapasDoItem, etapasHerdadas, historicoDasSemanas, metaDoMes, type EtapaItem } from '#lib/governanca.ts';
   import { copiar } from '#lib/saidas.ts';
+  import MesaSemana from '#lib/semana/MesaSemana.svelte';
+  import { acharModelo } from '#lib/modelos.ts';
+  import { baixarPdf } from '#lib/pdf.ts';
+  import { contextoDoRelatorio, periodoDaSemana } from '#lib/semana.ts';
+  import { painelExecutivo } from '#lib/textosExecutivo.ts';
+  import type { LinhaExtrato } from '#lib/armazenamento.ts';
 
   let dados = $state<Dados>(carregar());
   // as imagens dos prints ficam na nuvem: busca as que faltam para mostrar as miniaturas
@@ -18,7 +23,13 @@
   });
   const hoje = agoraLocal().slice(0, 10);
   let semana = $state(segundaDaSemana(hoje));
+  $effect(() =>
+  {
+    window.dispatchEvent(new CustomEvent('orbis-contexto', { detail: { semana } }));
+  });
   let copiadoExtrato = $state(false);
+  let incluirPrints = $state(false);
+  let fechando = $state(false);
   let novaEtapaPorItem = $state<Record<string, string>>({});
 
   $effect(() => salvar($state.snapshot(dados)));
@@ -375,6 +386,64 @@
     novoRisco({ descricao: a.texto, cardCodigo: a.cardCodigo, pessoaId: a.pessoaId, origem: 'automatico', impacto: a.nivel === 'alto' ? 'alto' : 'medio' });
   }
 
+  function linhaDoCard(c: CardSnapshot): LinhaExtrato
+  {
+    return {
+      codigo: c.codigo,
+      titulo: c.titulo ?? c.assunto ?? c.codigo,
+      responsavel: dados.pessoas.find((p) => p.id === (c.responsavelEtapaAtual ?? c.responsaveis[0]))?.nome ?? c.responsaveis[0] ?? 'Sem responsável',
+      prioridade: c.prioridadeCard ?? '-',
+      status: c.statusCard ?? '-',
+      porque: c.porque ?? '',
+      etapas: c.etapas?.map((e) => e.nome).join(', ') || (c.etapasTotal ? `${c.etapasConcluidas ?? 0}/${c.etapasTotal}` : '-'),
+      horas: c.horasEstimadas ?? 0,
+      ...(c.previsao || c.vencimento ? { prazo: c.previsao ?? c.vencimento } : {}),
+      motivos: c.motivosRisco ?? [],
+      ...(c.reaberto ? { reaberto: true } : {}),
+    };
+  }
+
+  async function fecharCiclo(tipo: 'extrato' | 'fechamento')
+  {
+    fechando = true;
+    const govAtual = garantirGov();
+    const anterior = dados.fotos.filter((f) => segundaDaSemana(f.data) < semana).at(-1)?.cards ?? [];
+    const fluxo = fluxoDaFila(cards, anterior);
+    govAtual.entradasSemana = fluxo.entradas;
+    govAtual.saidasSemana = fluxo.saidas;
+    govAtual.backlogFimSemana = fluxo.saldo;
+    if (tipo === 'extrato')
+    {
+      govAtual.extrato = { em: hoje, linhas: cards.filter((c) => !estaConcluido(c)).map(linhaDoCard) };
+      govAtual.extratoSegundaApresentado = true;
+      govAtual.extratoApresentadoEm = hoje;
+    }
+    else
+    {
+      const concluidos = cards.filter(estaConcluido);
+      const limpos = concluidos.filter((c) => !c.reaberto).length;
+      if (concluidos.length) govAtual.qualidadeManualPct = Math.round((limpos / concluidos.length) * 100);
+      govAtual.revisaoSextaFeita = true;
+    }
+    dados.governancaSemanal = { ...dados.governancaSemanal };
+    salvarAgora($state.snapshot(dados));
+    const id = tipo === 'extrato' ? 'extrato-segunda' : 'fechamento-sexta';
+    const modelo = acharModelo(dados, id);
+    const periodo = periodoDaSemana(semana);
+    const ctx = contextoDoRelatorio(dados, periodo);
+    const painel = painelExecutivo($state.snapshot(dados), ctx, govAtual.qualidadeManualPct);
+    const resumo = tipo === 'extrato' ? painel.resumoExtrato : painel.resumoFechamento;
+    await baixarPdf({
+      dados: $state.snapshot(dados),
+      ctx,
+      notas: { resumo, decisoes: painel.decisoes, proximosPassos: painel.proximos, ...(incluirPrints ? { anexarPrints: true } : {}) },
+      resumo,
+      modelo,
+      blocos: modelo.blocos,
+    });
+    fechando = false;
+  }
+
   const resumoCard = (c: CardSnapshot) =>
     [c.sistema, c.etapaAtual && `etapa ${c.etapaAtual}`, c.etapasTotal !== undefined && `${c.etapasConcluidas ?? 0}/${c.etapasTotal}`,
       c.previsao && `previsão ${dataCurta(c.previsao)}`, c.vencimento && `vence ${dataCurta(c.vencimento)}`,
@@ -385,17 +454,17 @@
 <datalist id="dores">{#each dores as d (d)}<option value={d}></option>{/each}</datalist>
 
 <main>
-  <span class="prompt">&gt; semana</span>
   <header>
-    <h1>Plano da semana<span class="cursor">_</span></h1>
+    <h1>Plano da semana</h1>
     <label>Semana de
       <select bind:value={semana}>
         {#each semanas as s (s)}<option value={s}>{dataCurta(s)} a {dataCurta(somarDias(s, 4))}</option>{/each}
       </select>
     </label>
-    <span class="dica">{foto ? `Comparando com a foto do painel de ${dataCurta(foto.data)}` : 'Sem foto do painel: cole o painel antes para ter os alertas.'}</span>
-    <EstadoNuvem />
+    <span class="dica">{foto ? `Comparando com a foto do painel de ${dataCurta(foto.data)}` : 'Sem foto do painel: cole o painel antes para ter os alertas.'}{fechando ? ' Gerando o PDF...' : ''}</span>
   </header>
+
+  <MesaSemana {cards} pessoas={dados.pessoas} {hoje} bind:incluirPrints aoFechar={fecharCiclo} />
 
   <!-- PAINEL DE METAS, RITO DE SEGUNDA E GOVERNANÇA (SINCRONIZADO NO FIREBASE) -->
   <section class="cartao gov-painel">

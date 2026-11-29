@@ -64,8 +64,7 @@
 </script>
 
 <main>
-  <span class="prompt">&gt; modelos</span>
-  <h1>Modelos de relatório<span class="cursor">_</span></h1>
+  <h1>Modelos de relatório</h1>
   <p class="dica">Um modelo é a lista de blocos do PDF, em ordem. Você escolhe qual usar na tela <a href="/relatorio">Relatório</a>.</p>
   {#if aviso}<p class="ok">{aviso}</p>{/if}
 

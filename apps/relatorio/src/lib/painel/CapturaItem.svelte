@@ -1,10 +1,11 @@
 <script lang="ts">
   import { ehCsvDeDemandas, type CapturaLida, type CardSnapshot } from '@supervisao/core';
+  import ChevronIcon from '../icones/ChevronIcon.svelte';
   import type { AcoesCards, AnexosCard } from './acoes';
   import TabelaCsv from './TabelaCsv.svelte';
 
   // um print enviado: miniatura, "Entendi como", card ao qual pertence, resumo do que foi lido, comentÃ¡rio e texto lido
-  let { cap, indice, cardsLidos, nomesOrigemPadrao, origensPersonalizadas, obterNomeOrigem, aoAmpliar, aoRecalcular, aoRemover, aoCriarOpcao, aoDescartarTexto, pessoas = [], aoRelerImagem, abertaInicialmente = true, acoes, anexos, aoAbrirCard }: {
+  let { cap, indice, cardsLidos, nomesOrigemPadrao, origensPersonalizadas, obterNomeOrigem, aoAmpliar, aoRecalcular, aoRemover, aoCriarOpcao, aoDescartarTexto, pessoas = [], aoRelerImagem, abertaInicialmente = true, acoes, anexos, aoAbrirCard, semFecho = false }: {
     acoes?: AcoesCards | undefined;
     anexos?: AnexosCard | undefined;
     aoAbrirCard?: ((codigo: string) => void) | undefined;
@@ -22,6 +23,7 @@
     pessoas?: { id: string; nome: string }[];
     aoRelerImagem?: () => void;
     abertaInicialmente?: boolean;
+    semFecho?: boolean;
   } = $props();
 
   let criando = $state(false);
@@ -66,7 +68,7 @@
     <div class="conteudo">
       <div class="linha-entre">
         <button type="button" class="alternar-captura" onclick={() => (manual = !aberta)} aria-expanded={aberta}>
-          <span class="seta-captura">{aberta ? '▾' : '▸'}</span>
+          <span class="seta-captura"><ChevronIcon aberto={aberta} /></span>
           <b>#{indice + 1} {cap.nome.split(' · ')[0]}</b>
         </button>
         {#if !aberta}
@@ -139,6 +141,9 @@
               +
             </button>
           {/if}
+          {#if semFecho && aoRelerImagem && cap.imagemDataUrl}
+            <button type="button" class="link" onclick={aoRelerImagem} title="Roda o OCR outra vez sobre esta imagem">ler de novo</button>
+          {/if}
           <button class="link perigo" onclick={() => aoRemover()}>remover</button>
         </span>
         {/if}
@@ -148,7 +153,7 @@
         <p class="faixa-csv"><b>CSV</b> planilha exportada do painel · {linhasCsv} {linhasCsv === 1 ? 'linha' : 'linhas'} no arquivo · {cap.cards.length} lidas</p>
       {/if}
       <section class="bloco">
-      <h4 class="rotulo-bloco"><span class="n">1</span> O que o {coisa} mostra</h4>
+      <h4 class="rotulo-bloco">O que o {coisa} mostra</h4>
       {#if ehCsv}
         <p class="dica">Cada linha da planilha virou uma demanda. Confira abaixo se ID, status, prioridade e responsável caíram nas colunas certas.</p>
       {:else if cap.trouxe}
@@ -171,14 +176,17 @@
           {/each}
         </ul>
       {/if}
+      {#if cap.coberturaPct !== undefined && cap.coberturaPct < 70}
+        <p class="aviso">O leitor entendeu só {cap.coberturaPct}% das linhas deste texto. Confira as linhas sem card abaixo.</p>
+      {/if}
       {#if cap.avisos.length}<p class="alerta">{cap.avisos.join(' ')}</p>{/if}
       {#if cap.repetidos?.some((r) => r.mudou.length)}
         <p class="mudou"><b>Mudou desde antes:</b> {cap.repetidos.filter((r) => r.mudou.length).slice(0, 5).map((r) => `${r.codigo} (${r.mudou.join('; ')})`).join(' | ')}</p>
       {/if}
       </section>
-      {#if mostrarBloco2}
+      {#if mostrarBloco2 && !semFecho}
       <section class="bloco">
-      <h4 class="rotulo-bloco"><span class="n">2</span> De quem é e por quê</h4>
+      <h4 class="rotulo-bloco">De quem é e por quê</h4>
       {#if ehCsv}<p class="dica">{semPorque} {semPorque === 1 ? 'tarefa ainda sem' : 'tarefas ainda sem'} o "por quê". Clique no ID da tarefa na tabela para escrever, ou preencha aqui.</p>{/if}
       <div class="linha-pessoa">
         <label class="mini">Este {coisa} é de
@@ -223,19 +231,35 @@
       {/if}
       </section>
       {/if}
+      {#if semFecho && (cap.cardPaiVinculado || cap.origem === 'card')}
+        <div class="vinculo-arvore-barra">
+          <span class="etiqueta">Pertence ao card:</span>
+          <select
+            value={cap.cardPaiManual ?? ''}
+            onchange={(e) => { cap.cardPaiManual = e.currentTarget.value || undefined; aoRecalcular(); }}
+          >
+            <option value="">Descobrir sozinho{cap.cardPaiVinculado ? ` (${cap.cardPaiVinculado})` : ''}</option>
+            {#each cardsLidos as c (c.codigo)}
+              <option value={c.codigo}>{c.codigo} ({c.assunto || c.titulo || 'Demanda'})</option>
+            {/each}
+          </select>
+        </div>
+      {/if}
+      {#if !semFecho}
       <section class="bloco">
-      <h4 class="rotulo-bloco"><span class="n">3</span> Seu comentário</h4>
+      <h4 class="rotulo-bloco">Comentário</h4>
       <textarea rows="2" value={cap.comentario} oninput={(e) => { cap.comentario = e.currentTarget.value; }} placeholder={`Algo a mais sobre este ${coisa}: dependências, riscos, uso do tempo livre...`} aria-label={`Seu comentário sobre este ${coisa}`}></textarea>
       {#if cap.sugestoes.length}
         <p class="dica"><b>Sugestões:</b> {cap.sugestoes.join(' ')}
           <button class="link" onclick={() => (cap.comentario = [cap.comentario, ...cap.sugestoes].filter(Boolean).join(' '))}>usar no comentário</button></p>
       {/if}
-      {#if cap.coberturaPct !== undefined && cap.coberturaPct < 70}
-        <p class="aviso">O leitor entendeu só {cap.coberturaPct}% das linhas deste texto. Confira as linhas sem card abaixo: o formato do painel pode ter mudado.</p>
-      {/if}
       </section>
+      {/if}
       <details class="bloco bloco-texto">
-        <summary>{ehCsv ? 'Conteúdo do arquivo' : 'Texto lido e complemento'} {cap.coberturaPct !== undefined ? `· leitura ${cap.coberturaPct}%` : ''} {cap.naoReconhecido?.length ? `(${cap.naoReconhecido.length} linhas sem card)` : ''}</summary>
+        <summary>
+          <ChevronIcon />
+          <span>{ehCsv ? 'Conteúdo do arquivo' : 'Texto lido e complemento'} {cap.coberturaPct !== undefined ? `· leitura ${cap.coberturaPct}%` : ''} {cap.naoReconhecido?.length ? `(${cap.naoReconhecido.length} linhas sem card)` : ''}</span>
+        </summary>
         {#if cap.naoReconhecido?.length}
           <p class="dica">Trechos do print que não viraram card nem número. Podem ser o complemento de algo já visto:</p>
           <ul class="complemento">
@@ -259,7 +283,9 @@
   .linha, .chips { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .linha-entre { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
   textarea { width: 100%; background: var(--superficie-2); font-size: 0.9rem; margin: 6px 0; }
-  summary { cursor: var(--cursor-clique); color: var(--marca); font-weight: 600; margin: 6px 0; }
+  summary { display: flex; align-items: center; gap: 8px; cursor: var(--cursor-clique); color: var(--t-1); font-weight: 600; margin: 0; list-style: none; }
+  summary::-webkit-details-marker, summary::marker { display: none; content: ''; }
+  details[open] > summary :global(svg) { transform: rotate(90deg); }
   .link { border: none; background: none; padding: 0; margin-left: 6px; text-decoration: underline; font-size: 0.84rem; }
   .perigo { color: var(--vermelho); }
   .linha-acoes-captura { display: flex; align-items: center; gap: 6px; }
@@ -277,12 +303,11 @@
   .item-pessoa-print { display: grid; grid-template-columns: minmax(140px, 200px) 1fr; gap: 10px; align-items: start; padding: 6px 10px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 4px; color: var(--texto); }
   .codigos { display: flex; flex-wrap: wrap; gap: 4px; }
   .codigo { font-family: var(--fonte-maquina); font-size: 0.78rem; padding: 1px 6px; border: 1px solid var(--borda-forte); border-radius: 3px; }
-  .rotulo-bloco { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--borda); font-size: 0.95rem; font-weight: 700; color: var(--texto); }
-  .rotulo-bloco .n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--marca-clara); color: var(--marca); font-family: var(--fonte-maquina); font-size: 0.78rem; }
-  .bloco { margin-top: 14px; padding: 12px 14px; background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); }
+  .rotulo-bloco { margin: 0 0 4px; padding-bottom: 4px; border-bottom: 1px solid var(--borda); font-size: 0.8125rem; font-weight: 600; color: var(--t-1); }
+  .bloco { margin-top: 8px; padding: 8px 10px; background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); }
   .bloco > :last-child { margin-bottom: 0; }
   .bloco-texto summary { margin: 0; }
-  .captura { display: grid; grid-template-columns: minmax(180px, 280px) 1fr; gap: 14px; padding: 12px; margin: 10px 0; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie-2); }
+  .captura { display: grid; grid-template-columns: minmax(160px, 240px) 1fr; gap: 10px; padding: 8px 10px; margin: 8px 0; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie-2); }
   .captura.colapsada { grid-template-columns: 1fr; padding: 8px 12px; }
   .conteudo { min-width: 0; }
   .alternar-captura { display: flex; align-items: center; gap: 6px; border: none; background: none; padding: 0; color: var(--texto); font-size: 1rem; cursor: var(--cursor-clique); }

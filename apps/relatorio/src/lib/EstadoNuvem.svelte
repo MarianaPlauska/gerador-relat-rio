@@ -1,65 +1,72 @@
 <script lang="ts">
   import { nuvem, tentarDeNovo } from '#lib/nuvem.svelte.ts';
 
-  // o estado real da nuvem, com o erro escrito e um jeito de tentar de novo
   const hora = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
 </script>
 
-<span class="estado-nuvem">
+<span class="estado-nuvem" class:erro={nuvem.estado === 'erro'} class:aviso={!!nuvem.aviso && nuvem.estado !== 'erro'} data-estado={nuvem.estado} title={nuvem.erro || nuvem.aviso || ''}>
+  <i class="ponto" aria-hidden="true"></i>
   {#if nuvem.estado === 'ok'}
-    <span class="pilula verde">Salvo no Firebase{nuvem.ultimoEnvio ? ` às ${hora(nuvem.ultimoEnvio)}` : ''}</span>
+    Salvo{nuvem.ultimoEnvio ? ` ${hora(nuvem.ultimoEnvio)}` : ''}
   {:else if nuvem.estado === 'sincronizando'}
-    <span class="pilula amarelo">Salvando no Firebase...</span>
+    Salvando…
   {:else if nuvem.verificando}
-    <span class="pilula amarelo">Verificando o Firebase...</span>
+    Verificando…
   {:else if nuvem.estado === 'erro'}
-    <span class="pilula atencao" title={nuvem.erro}>Não salvou no Firebase</span>
-    <button class="link" onclick={() => tentarDeNovo()}>tentar de novo</button>
+    Erro ao salvar
+    <button type="button" class="link" onclick={() => tentarDeNovo()}>Tentar de novo</button>
   {:else if nuvem.estado === 'sem_login'}
-    <span class="pilula amarelo">Só neste navegador (<a href="/entrar?modo=conta">entrar na conta</a>)</span>
+    <a href="/entrar?modo=conta">Só neste navegador</a>
   {:else}
-    <span class="pilula">Nuvem desligada</span>
+    Nuvem desligada
   {/if}
 </span>
-{#if nuvem.estado === 'erro' && nuvem.erro}
-  <p class="erro-nuvem">O Firebase recusou o salvamento: {nuvem.erro}</p>
-{/if}
-{#if nuvem.aviso}
-  <p class="aviso-nuvem">{nuvem.aviso}</p>
-{/if}
 
 <style>
   .estado-nuvem
   {
     display: inline-flex;
     align-items: center;
-    gap: var(--size-2);
+    gap: 8px;
+    color: var(--t-2);
+    white-space: nowrap;
   }
-  .link
+  .estado-nuvem.erro
+  {
+    color: var(--erro);
+  }
+  .estado-nuvem.aviso
+  {
+    color: var(--alerta);
+  }
+  .ponto
+  {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--t-3);
+  }
+  .estado-nuvem[data-estado='ok'] .ponto
+  {
+    background: var(--ok);
+  }
+  .estado-nuvem[data-estado='sincronizando'] .ponto,
+  .estado-nuvem.aviso .ponto
+  {
+    background: var(--alerta);
+  }
+  .estado-nuvem.erro .ponto
+  {
+    background: var(--erro);
+  }
+  .link, a
   {
     border: none;
     background: none;
-    color: var(--marca);
+    color: inherit;
     text-decoration: underline;
     padding: 0;
-    font-size: 0.82rem;
-  }
-  .erro-nuvem, .aviso-nuvem
-  {
-    flex-basis: 100%;
-    margin: var(--size-1) 0 0;
-    font-size: 0.84rem;
-    padding: var(--size-2) var(--size-3);
-    border-radius: var(--raio-pequeno);
-  }
-  .erro-nuvem
-  {
-    background: var(--vermelho-fundo);
-    color: var(--vermelho);
-  }
-  .aviso-nuvem
-  {
-    background: var(--amarelo-fundo);
-    color: var(--amarelo);
+    font: inherit;
+    cursor: pointer;
   }
 </style>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CardSnapshot } from '@supervisao/core';
   import type { AcoesCards, AnexosCard } from './acoes';
+  import FaixaAnexo from './FaixaAnexo.svelte';
 
   // o que abre ao clicar numa linha da planilha: por quê, o pedido e os prints desta tarefa
   let { card, acoes, anexos, aoAbrirTudo }: { card: CardSnapshot; acoes: AcoesCards; anexos: AnexosCard; aoAbrirTudo: () => void } = $props();
@@ -20,23 +21,13 @@
   </label>
   <div class="prints">
     <span class="rotulo">Prints desta tarefa</span>
-    <textarea class="zona" rows="1" value="" aria-label={`Colar print do ${card.codigo}`}
-      placeholder="Cole aqui um print desta tarefa (Ctrl+V) ou arraste a imagem"
-      onpaste={(e) => { e.preventDefault(); anexos.colar(card.codigo, e); }}
-      ondragover={(e) => e.preventDefault()}
-      ondrop={(e) => { e.preventDefault(); anexos.soltar(card.codigo, e); }}></textarea>
-    {#if lendo !== null}<span class="pilula">lendo... {Math.round(lendo * 100)}%</span>{/if}
-    {#if prints.length}
-      <ul>
-        {#each prints as p (p.id)}
-          <li>
-            {#if p.imagemDataUrl}<img src={p.imagemDataUrl} alt={p.nome} />{/if}
-            <span>{p.trouxe ? `preencheu: ${p.trouxe}` : 'nada lido neste print'}</span>
-            <button type="button" class="link perigo" onclick={() => anexos.remover(p.id)}>remover</button>
-          </li>
-        {/each}
-      </ul>
-    {/if}
+    <FaixaAnexo
+      progresso={lendo}
+      {prints}
+      aoArquivos={(arquivos) => { const arquivo = arquivos[0]; if (arquivo) anexos.escolher(card.codigo, arquivo); }}
+      aoAmpliar={aoAbrirTudo}
+      aoRemover={(id) => anexos.remover(id)}
+    />
   </div>
   <button type="button" class="link" onclick={aoAbrirTudo}>abrir a tarefa inteira (etapas, horas, relacionadas)</button>
 </div>
@@ -73,35 +64,6 @@
     resize: vertical;
     font-weight: 400;
     font-size: 0.85rem;
-  }
-  .zona
-  {
-    border-style: dashed;
-  }
-  ul
-  {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  li
-  {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 400;
-    font-size: 0.78rem;
-  }
-  img
-  {
-    width: 56px;
-    height: 40px;
-    object-fit: cover;
-    border: 1px solid var(--borda);
-    border-radius: 4px;
   }
   .link
   {

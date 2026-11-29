@@ -190,7 +190,6 @@
 </script>
 
 <main class:largo={!!aberto}>
-  <span class="prompt">&gt; fluxos</span>
   {#if aberto}
     {@const f = aberto}
     <div class="topo-editor">
@@ -205,7 +204,7 @@
     {/key}
   {:else}
     <div class="cabecalho-pagina">
-      <h1>Fluxos de processo<span class="cursor">_</span></h1>
+      <h1>Fluxos de processo</h1>
       <p class="subtitulo">Mapeie processos, orientações e decisões com percurso guiado e lacunas em tempo real.</p>
     </div>
 

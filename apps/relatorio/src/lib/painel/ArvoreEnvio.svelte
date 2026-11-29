@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ordenarCardsResumidos, qualificarPessoa, type CardSnapshot, type CriterioOrdenacaoCards, type GanttSemana as DadosGantt, type Pessoa, type ResumoPessoaProjeto } from '@supervisao/core';
   import type { AcoesCards, AnexosCard } from './acoes.ts';
+  import ChevronIcon from '../icones/ChevronIcon.svelte';
   import GanttSemana from './GanttSemana.svelte';
   import InspetorTarefaCard from './InspetorTarefaCard.svelte';
 
@@ -95,7 +96,7 @@
                       onclick={() => (pessoaExpandidaEnvio = aberta ? null : p.pessoa.id)}
                     >
                       <span class="nome-pessoa-arvore-bloco">
-                        <span class="seta-arvore">{aberta ? '▾' : '▸'}</span>
+                        <span class="seta-arvore"><ChevronIcon aberto={aberta} /></span>
                         <b>{p.pessoa.nome}</b>
                         <small>({p.total} {p.total === 1 ? 'tarefa' : 'tarefas'})</small>
                         <span class="pilula nota-{nota.nivel}" title={nota.motivo}>{nota.rotulo}</span>

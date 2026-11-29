@@ -10,12 +10,13 @@
   }
 
   // um campo (instrucao + aceitar) ou vários de uma vez (lote): o botão aparece uma vez só
-  let { instrucao, aceitar, lote, fatos, rotuloBotao }: {
+  let { instrucao, aceitar, lote, fatos, rotuloBotao, compacto = false }: {
     instrucao?: string;
     aceitar?: (texto: string) => void;
     lote?: Item[];
     fatos: () => string;
     rotuloBotao?: string;
+    compacto?: boolean;
   } = $props();
 
   const itens = $derived<Item[]>(lote ?? (instrucao && aceitar ? [{ instrucao, aceitar }] : []));
@@ -82,7 +83,7 @@
   const foraDoPacote = $derived(resultados.flatMap((r) => r.fora));
 </script>
 
-<div class="ia">
+<div class="ia" class:compacto>
   {#if etapa === 'parado'}
     <div class="chamada">
       <button class="botao-ia" disabled={!disponivel || itens.length === 0} onclick={escrever} title={disponivel ? `Modelo ${modeloIa}, roda neste navegador` : 'Precisa de Chrome ou Edge com WebGPU'}>
@@ -152,6 +153,24 @@
     width: 16px;
     height: 16px;
     fill: currentColor;
+  }
+  .compacto
+  {
+    margin-top: 0;
+  }
+  .compacto .botao-ia
+  {
+    min-height: 28px;
+    padding: 2px 8px;
+    border-color: var(--l-controle);
+    background: transparent;
+    color: var(--t-2);
+    font-size: 0.72rem;
+  }
+  .compacto .botao-ia svg
+  {
+    width: 12px;
+    height: 12px;
   }
   .botao-ia:disabled
   {

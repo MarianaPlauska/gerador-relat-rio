@@ -75,8 +75,8 @@
     {@const p = dados.planilhas[indice]!}
     <header>
       <div>
-        <span class="prompt">&gt; <a href="/planilhas">planilhas</a></span>
-        <h1>{p.nome}<span class="cursor">_</span></h1>
+        <p class="apoio"><a href="/planilhas">Planilhas</a></p>
+        <h1>{p.nome}</h1>
       </div>
       <button class="principal" disabled={baixando} onclick={() => baixar(p)}>{baixando ? 'Gerando...' : 'Baixar .xlsx'}</button>
       <button class="perigo" onclick={() => excluir(p)}>Excluir</button>
@@ -104,8 +104,7 @@
       {:else}<AbaNotas bind:planilha={dados.planilhas[indice]!} />{/if}
     </div>
   {:else}
-    <span class="prompt">&gt; planilhas</span>
-    <h1>Planilhas<span class="cursor">_</span></h1>
+    <h1>Planilhas</h1>
     <p class="dica">Cole um material solto (prompt, ideias, links) e uma IA gratuita organiza em grupos, com o link ao lado, valores, totais e orçamento. Você edita aqui e baixa o .xlsx.</p>
     <section class="cartao horas">
       <h2>Orçamento de horas do time</h2>

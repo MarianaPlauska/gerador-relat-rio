@@ -1,139 +1,66 @@
 <script lang="ts">
-  import '@fontsource/courier-prime/400.css';
-  import '@fontsource/courier-prime/700.css';
+  import '@fontsource/ibm-plex-mono/400.css';
+  import '@fontsource/ibm-plex-mono/500.css';
   import '@fontsource/ibm-plex-sans/400.css';
+  import '@fontsource/ibm-plex-sans/500.css';
   import '@fontsource/ibm-plex-sans/600.css';
-  import '@fontsource/pixelify-sans/400.css';
-  import '@fontsource/pixelify-sans/700.css';
+  import '@fontsource/space-grotesk/500.css';
+  import '@fontsource/space-grotesk/600.css';
   import '../app.css';
-  import { DropdownMenu } from 'bits-ui';
-  import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { segundaDaSemana } from '@supervisao/core';
   import { carregar, exportarJson } from '#lib/armazenamento.ts';
-  import { chuva } from '#lib/chuva.ts';
-  import Abertura from '#lib/Abertura.svelte';
   import FaixaSomenteLeitura from '#lib/FaixaSomenteLeitura.svelte';
   import Paleta from '#lib/Paleta.svelte';
   import Rodape from '#lib/Rodape.svelte';
+  import AppHeader from '#lib/shell/AppHeader.svelte';
+  import StatusBar from '#lib/shell/StatusBar.svelte';
+  import { gruposMenu } from '#lib/shell/navigation.ts';
+  import { dataCurta, hoje } from '#lib/semana.ts';
   import { onMount } from 'svelte';
-  import { nuvem, sairDaNuvem } from '#lib/nuvem.svelte.ts';
+  import { sairDaNuvem } from '#lib/nuvem.svelte.ts';
   import { fecharSessao, lerSessao } from '#lib/sessao.ts';
 
   let { children } = $props();
 
-  interface ItemMenu
-  {
-    href: string;
-    nome: string;
-    dica: string;
-  }
-
-  interface GrupoMenu
-  {
-    id: string;
-    nome: string;
-    itens: ItemMenu[];
-  }
-
-  const gruposMenu: GrupoMenu[] = [
-    {
-      id: 'painel',
-      nome: 'Painel e Cards',
-      itens: [
-        { href: '/painel', nome: 'Diário do painel', dica: 'Cole prints, comente cada um e guarde por pasta (DEV...)' },
-        { href: '/cards', nome: 'Cards', dica: 'Busca, filtros e detalhes das demandas lidas' },
-      ],
-    },
-    {
-      id: 'ciclo',
-      nome: 'Ciclo e Rotina',
-      itens: [
-        { href: '/semana', nome: 'Semana', dica: 'Plano semanal, entregas, alertas e compromissos' },
-        { href: '/calendario', nome: 'Calendário', dica: 'Cronograma geral do mês, com vencimentos, plano, atas e ausências' },
-        { href: '/mes', nome: 'Mês', dica: 'Visão consolidada do período e evolução' },
-        { href: '/vivos', nome: 'Checklist diário', dica: 'Tarefas do período para marcar e registrar o dia' },
-        { href: '/atas', nome: 'Atas e Combinados', dica: 'Atas de diretoria, resumos executivos e radar de prazos' },
-      ],
-    },
-    {
-      id: 'processos',
-      nome: 'Ferramentas',
-      itens: [
-        { href: '/listas', nome: 'Listas', dica: 'Checklists de implantação por fase e empresa' },
-        { href: '/fluxos', nome: 'Fluxos', dica: 'Editor visual de fluxogramas de processo' },
-        { href: '/planilhas', nome: 'Planilhas', dica: 'Organize material solto em planilha, com orçamento e .xlsx' },
-        { href: '/priorizacao', nome: 'Priorização', dica: 'Matriz Impacto × Esforço e RICE com quadrante visual' },
-      ],
-    },
-    {
-      id: 'saidas',
-      nome: 'Relatórios',
-      itens: [
-        { href: '/relatorio', nome: 'Gerar Relatório', dica: 'PDF técnico, link interativo, Teams e pacote IA' },
-        { href: '/modelos', nome: 'Modelos', dica: 'Personalizar seções e estrutura dos relatórios' },
-        { href: '/retornos', nome: 'Retornos', dica: 'Respostas e comentários dos links enviados' },
-      ],
-    },
-  ];
-
-  let menuAberto = $state<string | null>(null);
-  const grupoAtivo = (g: GrupoMenu) => g.itens.some((i) => page.url.pathname === i.href);
-
   let paletaAberta = $state(false);
-  let abertura = $state(false);
-
   // inicia a sincronização da conta em todas as telas (incluindo /retornos e /perfil)
-  // e controla a abertura (uma vez por navegador, na Início)
   onMount(() =>
   {
     carregar();
-    try
-    {
-      if (localStorage.getItem('orbisos-abertura') || page.url.pathname !== '/' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      abertura = true;
-    }
-    catch
-    {
-      // sem armazenamento: sem abertura
-    }
+    window.addEventListener('orbis-contexto', ouvirContexto);
+    return () => window.removeEventListener('orbis-contexto', ouvirContexto);
   });
 
-  let quadroMouse = 0;
-  function moverMouse(e: PointerEvent)
+  let projetoBarra = $state('');
+  let semanaBarra = $state('');
+
+  function lerContexto()
   {
-    if (quadroMouse) return;
-    const x = e.clientX;
-    const y = e.clientY;
-    quadroMouse = requestAnimationFrame(() =>
-    {
-      quadroMouse = 0;
-      document.documentElement.style.setProperty('--mx', `${x}px`);
-      document.documentElement.style.setProperty('--my', `${y}px`);
-    });
-  }
-  function sairMouse()
-  {
-    document.documentElement.style.setProperty('--mx', '-999px');
-    document.documentElement.style.setProperty('--my', '-999px');
+    const dados = carregar();
+    projetoBarra = dados.registros.at(-1)?.pasta ?? dados.prefixo ?? 'DEV';
+    semanaBarra = segundaDaSemana(hoje());
   }
 
-  function terminarAbertura()
+  $effect(() =>
   {
-    abertura = false;
-    try
-    {
-      localStorage.setItem('orbisos-abertura', '1');
-    }
-    catch
-    {
-      // sem armazenamento: ela volta na próxima vez
-    }
+    page.url.pathname;
+    lerContexto();
+  });
+
+  function ouvirContexto(evento: Event)
+  {
+    const detalhe = (evento as CustomEvent<{ projeto?: string; semana?: string }>).detail ?? {};
+    if (detalhe.projeto) projetoBarra = detalhe.projeto;
+    if (detalhe.semana) semanaBarra = detalhe.semana;
   }
+
   let escuro = $state(typeof document === 'undefined' || document.documentElement.dataset.tema !== 'claro');
   // telas sem o cabeçalho do app: entrada, relatório recebido por link e as perguntas de início
   const aberta = $derived(page.url.pathname === '/entrar' || page.url.pathname === '/ler' || page.url.pathname === '/comecar');
-  // as perguntas de início também ficam sem o rodapé (as outras telas abertas mantêm um rodapé reduzido)
-  const semRodape = $derived(page.url.pathname === '/comecar');
+  // Só o relatório público mantém o rodapé institucional. No sistema logado,
+  // a barra de status é a única base da interface.
+  const rodapePublico = $derived(page.url.pathname === '/ler');
   const nome = $derived(page.url.pathname && (lerSessao()?.nome ?? ''));
 
   function trocarTema()
@@ -160,83 +87,18 @@
   }
 </script>
 
-<svelte:window onpointermove={moverMouse} onpointerleave={sairMouse} />
-
-<div class="pagina">
+<div class="pagina" class:com-status={!aberta}>
   {#if !aberta}
-    <nav>
-      <canvas class="chuva-nav" use:chuva={{ fundo: 'rgba(24, 29, 36, 0.2)', cor: '#4cc38a', tamanho: 12 }}></canvas>
-      <a href="/" class="marca">OrbisOS<span>_</span></a>
-      <div class="links" role="menubar">
-        <a href="/" class="item-topo" class:ativo={page.url.pathname === '/'}>Início</a>
-        {#each gruposMenu as g (g.id)}
-          <div
-            class="grupo-nav"
-            role="none"
-            onmouseenter={() => (menuAberto = g.id)}
-            onmouseleave={() => { if (menuAberto === g.id) menuAberto = null; }}
-          >
-            <button
-              type="button"
-              class="gatilho-nav"
-              class:ativo={grupoAtivo(g)}
-              aria-expanded={menuAberto === g.id}
-              onclick={() => (menuAberto = menuAberto === g.id ? null : g.id)}
-            >
-              <span>{g.nome}</span>
-              <span class="seta" class:aberta={menuAberto === g.id}>▾</span>
-            </button>
-            {#if menuAberto === g.id}
-              <div class="painel-nav" role="menu">
-                {#each g.itens as item (item.href)}
-                  <a
-                    href={item.href}
-                    role="menuitem"
-                    class="subitem-nav"
-                    class:ativo={page.url.pathname === item.href}
-                    onclick={() => (menuAberto = null)}
-                  >
-                    <b>{item.nome}</b>
-                    <small>{item.dica}</small>
-                  </a>
-                {/each}
-              </div>
-            {/if}
-          </div>
-        {/each}
-      </div>
-      <div class="direita">
-        <button class="tema" onclick={trocarTema} title="Trocar tema" aria-label="Trocar para o tema {escuro ? 'claro' : 'escuro'}">
-          {#if escuro}
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" /><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" /></svg>
-          {:else}
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" /></svg>
-          {/if}
-        </button>
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger class="usuario" aria-label="Menu da conta">
-            <span class="inicial">{(nome || '?').charAt(0).toUpperCase()}</span>
-            <span class="nome-usuario">{nome.split(' ')[0]}</span>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content class="menu-conta" sideOffset={8} align="end">
-              <div class="menu-titulo">
-                {nome || 'sem nome'}
-                <span class="menu-sub">{nuvem.email ?? (nuvem.verificando ? 'verificando conta...' : 'modo local')}</span>
-              </div>
-              <DropdownMenu.Item class="menu-item" onSelect={() => goto('/perfil')}>Meu perfil e pedidos</DropdownMenu.Item>
-              <DropdownMenu.Item class="menu-item" onSelect={() => goto('/perfil#seguranca')}>Trocar / recuperar senha</DropdownMenu.Item>
-              <DropdownMenu.Item class="menu-item" onSelect={() => goto('/comecar')}>Pasta e equipe (início)</DropdownMenu.Item>
-              <DropdownMenu.Item class="menu-item" onSelect={() => goto('/retornos')}>Retornos dos links</DropdownMenu.Item>
-              <DropdownMenu.Item class="menu-item" onSelect={() => exportarJson(carregar())}>Baixar backup</DropdownMenu.Item>
-              <DropdownMenu.Item class="menu-item" onSelect={trocarTema}>Tema {escuro ? 'claro' : 'escuro'}</DropdownMenu.Item>
-              <DropdownMenu.Separator class="menu-separador" />
-              <DropdownMenu.Item class="menu-item perigo" onSelect={sair}>Sair</DropdownMenu.Item>
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
-      </div>
-    </nav>
+    <AppHeader
+      grupos={gruposMenu}
+      caminho={page.url.pathname}
+      {nome}
+      {escuro}
+      {trocarTema}
+      baixarBackup={() => exportarJson(carregar())}
+      {sair}
+      abrirPaleta={() => (paletaAberta = true)}
+    />
   {/if}
 
   {#if !aberta}
@@ -247,16 +109,19 @@
     {@render children()}
   </div>
 
-  {#if abertura && !aberta}
-    <Abertura terminar={terminarAbertura} />
-  {/if}
-
   {#if !aberta}
     <Paleta bind:aberta={paletaAberta} {trocarTema} baixarBackup={() => exportarJson(carregar())} {sair} />
   {/if}
 
-  {#if !semRodape}
-    <Rodape linkInicio={!aberta} />
+  {#if rodapePublico}
+    <Rodape linkInicio={false} />
+  {/if}
+
+  {#if !aberta}
+    <StatusBar
+      projeto={projetoBarra || '—'}
+      semana="Semana {semanaBarra ? dataCurta(semanaBarra) : '—'}"
+    />
   {/if}
 </div>
 
@@ -267,21 +132,13 @@
     display: flex;
     flex-direction: column;
   }
+  .pagina.com-status
+  {
+    padding-bottom: var(--status-altura);
+  }
   .conteudo
   {
     flex: 1 0 auto;
-  }
-  canvas
-  {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-  }
-  .chuva-nav
-  {
-    opacity: 0.3;
   }
   .marca, .links, .direita
   {
@@ -293,26 +150,87 @@
     align-items: center;
     gap: var(--size-5);
     padding: 0 var(--size-6);
-    height: 58px;
-    background: var(--barra);
-    border-bottom: 1px solid rgb(76 195 138 / 20%);
+    height: 44px;
+    background: var(--s-painel);
+    border-bottom: 1px solid var(--l-divisor);
     position: sticky;
     top: 0;
     z-index: 10;
   }
   .marca
   {
-    font-family: var(--fonte-maquina);
-    font-weight: 700;
-    font-size: 1.15rem;
-    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--fonte-display);
+    font-weight: 600;
+    font-size: 0.9375rem;
+    color: var(--t-1);
     text-decoration: none;
     white-space: nowrap;
   }
-  .marca span
+  :global(.marca .orbita)
   {
     color: var(--marca);
-    animation: piscar 1.1s steps(1) infinite;
+  }
+  .status
+  {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    height: 32px;
+    padding: 0 var(--size-6);
+    background: var(--s-painel);
+    border-top: 1px solid var(--l-divisor);
+    color: var(--t-2);
+    font-size: 0.75rem;
+  }
+  .contexto
+  {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .ponto-sep
+  {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--t-3);
+  }
+  .contexto b
+  {
+    color: var(--t-1);
+    font-weight: 500;
+  }
+  .status-direita
+  {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+  }
+  .status-direita a
+  {
+    color: var(--t-3);
+    text-decoration: none;
+  }
+  .status-direita a:hover
+  {
+    color: var(--t-1);
+  }
+  .separador
+  {
+    width: 1px;
+    height: 12px;
+    background: var(--l-divisor);
   }
   .links
   {
@@ -328,8 +246,8 @@
     align-items: center;
     gap: 5px;
     height: 100%;
-    font-family: var(--fonte-maquina);
-    color: #93a19a;
+    font-family: var(--fonte-ui);
+    color: var(--t-2);
     background: transparent;
     border: none;
     border-bottom: 2px solid transparent;
@@ -342,14 +260,14 @@
   }
   .item-topo:hover, .gatilho-nav:hover:not(:disabled)
   {
-    color: #fff;
-    background: rgb(255 255 255 / 4%);
+    color: var(--t-1);
+    background: var(--s-hover);
   }
   .item-topo.ativo, .gatilho-nav.ativo
   {
-    color: #fff;
+    color: var(--t-1);
     border-bottom-color: var(--marca);
-    font-weight: 700;
+    font-weight: 600;
   }
   .grupo-nav
   {
@@ -358,14 +276,20 @@
   }
   .seta
   {
-    font-size: 0.72rem;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
     opacity: 0.75;
     transition: transform 0.15s;
   }
   .seta.aberta
   {
     transform: rotate(180deg);
-    color: var(--marca);
+    color: var(--t-1);
   }
   .painel-nav
   {
@@ -374,9 +298,8 @@
     left: 0;
     min-width: 260px;
     padding: 6px;
-    background: var(--superficie);
-    border: 1px solid var(--borda-forte);
-    border-top: 2px solid var(--marca);
+    background: var(--s-elevada);
+    border: 1px solid var(--l-divisor);
     border-radius: 0 0 var(--raio) var(--raio);
     box-shadow: var(--sombra);
     display: grid;
@@ -396,8 +319,9 @@
   }
   .subitem-nav b
   {
-    font-family: var(--fonte-maquina);
-    font-size: 0.88rem;
+    font-family: var(--fonte-ui);
+    font-weight: 500;
+    font-size: 0.875rem;
   }
   .subitem-nav small
   {
@@ -411,7 +335,7 @@
   }
   .subitem-nav.ativo b
   {
-    color: var(--marca);
+    color: var(--t-1);
   }
   .direita
   {
@@ -421,15 +345,25 @@
   }
   .tema
   {
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     padding: 0;
     display: grid;
     place-items: center;
-    border-radius: 50%;
+    border: none;
+    border-radius: var(--raio-controle);
     background: transparent;
-    border-color: rgb(255 255 255 / 12%);
-    color: #c9d3cd;
+    color: var(--t-2);
+    overflow: hidden;
+  }
+  .tema:focus
+  {
+    outline: none;
+  }
+  .tema:focus-visible
+  {
+    outline: 2px solid var(--marca);
+    outline-offset: 2px;
   }
   .tema svg
   {
@@ -442,8 +376,9 @@
   }
   .tema:hover:not(:disabled)
   {
-    color: #fff;
-    border-color: var(--marca);
+    color: var(--t-1);
+    background: var(--s-hover);
+    border: none;
   }
   /* o gatilho e o menu do Bits UI ficam fora do escopo deste componente */
   :global(.usuario)
@@ -452,15 +387,15 @@
     align-items: center;
     gap: var(--size-2);
     padding: 3px 12px 3px 3px;
-    border-radius: var(--radius-round);
-    background: rgb(255 255 255 / 5%);
-    border: 1px solid rgb(255 255 255 / 12%);
-    color: #e4ebe7;
-    font-family: var(--fonte-maquina);
+    border-radius: var(--raio);
+    background: transparent;
+    border: 1px solid var(--l-controle);
+    color: var(--t-1);
+    font-family: var(--fonte-ui);
   }
   :global(.usuario:hover)
   {
-    border-color: var(--marca) !important;
+    border-color: var(--t-2) !important;
   }
   .inicial
   {
@@ -469,8 +404,8 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
-    background: var(--marca);
-    color: var(--sobre-marca);
+    background: var(--s-hover);
+    color: var(--t-1);
     font-weight: 700;
   }
   :global(.menu-conta)
@@ -486,7 +421,7 @@
   }
   .menu-titulo
   {
-    font-family: var(--fonte-maquina);
+    font-family: var(--fonte-ui);
     font-size: 0.78rem;
     color: var(--suave);
     padding: var(--size-1) var(--size-2) var(--size-2);
@@ -510,8 +445,8 @@
   }
   :global(.menu-item[data-highlighted])
   {
-    background: var(--marca-clara);
-    color: var(--marca);
+    background: var(--marca-suave);
+    color: var(--t-1);
   }
   :global(.menu-item.perigo)
   {

@@ -76,6 +76,19 @@ const campos: [keyof CardSnapshot, string][] = [
   ['etapasTotal', 'total de etapas'],
 ];
 
+const rotuloValor: Record<string, string> = {
+  no_ritmo: 'No ritmo',
+  em_risco: 'Em risco',
+  atrasado: 'Atrasada',
+  concluido: 'Concluída',
+  em_execucao: 'Em andamento',
+  a_iniciar: 'A iniciar',
+  vence_15_dias: 'Vence em 15 dias',
+  sem_data: 'Sem data',
+};
+
+const legivel = (valor: unknown) => rotuloValor[String(valor)] ?? String(valor);
+
 // o que é novo e o que já tinha aparecido (no mesmo envio ou em registros anteriores), com o que mudou
 export function compararComAnteriores(cards: CardSnapshot[], anteriores: CardSnapshot[]): { novos: string[]; repetidos: { codigo: string; mudou: string[] }[] }
 {
@@ -92,7 +105,7 @@ export function compararComAnteriores(cards: CardSnapshot[], anteriores: CardSna
     }
     const mudou = campos
       .filter(([k]) => c[k] !== undefined && a[k] !== undefined && c[k] !== a[k])
-      .map(([k, nome]) => `${nome}: ${String(a[k])} → ${String(c[k])}`);
+      .map(([k, nome]) => `${nome}: ${legivel(a[k])} para ${legivel(c[k])}`);
     repetidos.push({ codigo: c.codigo, mudou });
   }
   return { novos, repetidos };
@@ -109,14 +122,13 @@ export function unirCapturas(capturas: CapturaLida[], opcoes: { motivo?: string;
   capturas.forEach((c, i) =>
   {
     const o = nomesOrigem[c.origem] ?? c.origem;
+    const nomeArquivo = /csv/i.test(c.nome) ? 'Planilha do painel' : c.nome.split(' · ')[0];
     const lido = [
-      c.cards.length && `${c.cards.length} ${c.cards.length === 1 ? 'card' : 'cards'}`,
-      c.totais.length && `${c.totais.length} ${c.totais.length === 1 ? 'indicador' : 'indicadores'}`,
+      c.cards.length && `${c.cards.length} ${c.cards.length === 1 ? 'demanda' : 'demandas'}`,
       c.ondas && `${c.ondas} ${c.ondas === 1 ? 'onda' : 'ondas'}`,
     ].filter(Boolean).join(', ');
-    const linhas = [`${i + 1}) ${c.nome.split(' · ')[0]} - ${o}${lido ? ` (${lido})` : ''}`];
-    // só o código de cada tarefa: o título cortado deixava a linha longa demais
-    if (c.porPessoa?.length) for (const p of c.porPessoa) linhas.push(`- ${p.pessoa}: ${p.tarefas.map((t) => t.split(' ')[0]).join(', ')}`);
+    const linhas = [`${i + 1}) ${nomeArquivo} - ${o}${lido ? ` (${lido})` : ''}`];
+    if (c.porPessoa?.length) for (const p of c.porPessoa) linhas.push(`- ${p.pessoa}: ${p.tarefas.join('; ')}`);
     else if (c.cards.length) linhas.push(`- Cards: ${c.cards.slice(0, 10).join(', ')}${c.cards.length > 10 ? '...' : ''}`);
     if (c.oQueVaiFazer?.trim()) linhas.push(`- O que vai fazer: ${c.oQueVaiFazer.trim()}`);
     if (c.porque?.trim()) linhas.push(`- Por quê: ${c.porque.trim()}`);

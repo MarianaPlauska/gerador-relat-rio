@@ -61,9 +61,8 @@
 </script>
 
 <main>
-  <span class="prompt">&gt; cards</span>
   <header>
-    <h1>Quem está cuidando de quê<span class="cursor">_</span></h1>
+    <h1>Quem está cuidando de quê</h1>
     <label>Foto de
       <select bind:value={dataFoto}>
         {#each dados.fotos as f (f.data)}<option value={f.data}>{dataCurta(f.data)}</option>{/each}

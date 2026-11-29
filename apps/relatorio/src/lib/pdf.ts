@@ -16,10 +16,24 @@ import { svgDoFluxo } from './fluxograma.ts';
 import { cores, svgBarrasComparadas, svgBarrasEmpilhadas, svgLinha } from './graficos.ts';
 import { etapasDoItem, historicoDasSemanas, metaDoMes } from './governanca.ts';
 import { dataCurta, dataMedia, semaforoDoRelatorio, type Contexto } from './semana.ts';
+import { atrasosComCausa, fotosPorSemana, pontosDeDemora, relacoesEntreTarefas } from './historicoDemandas.ts';
+import { MODELOS_EXECUTIVOS, painelExecutivo } from './textosExecutivo.ts';
 
 const LARGURA = 515;
 const corTendencia: Record<Tendencia, string> = { melhorou: cores.verde, piorou: cores.vermelho, igual: cores.suave, neutra: cores.suave };
-const nomesSemaforo: Record<CorSemaforo, string> = { verde: 'NO CAMINHO', amarelo: 'ATENÇÃO', vermelho: 'FORA DA META' };
+const nomesSemaforo: Record<CorSemaforo, string> = { verde: 'No caminho', amarelo: 'Atenção', vermelho: 'Em risco' };
+
+const limparTextoGestao = (texto: string) => texto
+  .replaceAll('→', ' para ')
+  .replaceAll('➔', ' para ')
+  .replace(/\bno_ritmo\b/g, 'No ritmo')
+  .replace(/\bem_risco\b/g, 'Em risco')
+  .replace(/\b\d+\s+indicadores?\b/gi, '')
+  .replace(/CSV\s+demandas-plbrasil[^)\s,;]*/gi, 'Planilha do painel')
+  .replace(/\(\s*,/g, '(')
+  .replace(/\s{2,}/g, ' ')
+  .replace(/\s+([,.;])/g, '$1')
+  .trim();
 const corSemaforo: Record<CorSemaforo, string> = { verde: cores.verde, amarelo: cores.amarelo, vermelho: cores.vermelho };
 const nomesOrdemTarefas: Record<CriterioOrdenacaoCards, string> = {
   prioridade_maior: 'prioridade e tempo, da maior para a menor',
@@ -29,7 +43,8 @@ const nomesOrdemTarefas: Record<CriterioOrdenacaoCards, string> = {
   datas_proximas: 'prazo mais próximo primeiro',
   datas_distantes: 'prazo mais longo primeiro',
 };
-const nomesRitmo: Record<Ritmo, string> ={ no_ritmo: 'no ritmo', em_risco: 'em risco', atrasado: 'atrasado' };
+const nomesRitmo: Record<Ritmo, string> = { no_ritmo: 'No ritmo', em_risco: 'Em risco', atrasado: 'Atrasado' };
+const RETICULO = '<svg viewBox="0 0 64 64" width="18" height="18"><path d="M32 8a24 24 0 0 1 21 12M56 32a24 24 0 0 1-12 21M32 56A24 24 0 0 1 11 44M8 32A24 24 0 0 1 20 11" fill="none" stroke="#236A43" stroke-width="2" stroke-linecap="round"/><path d="M32 18v8M32 38v8M18 32h8M38 32h8" fill="none" stroke="#236A43" stroke-width="2" stroke-linecap="round" opacity="0.45"/><rect x="28.5" y="28.5" width="7" height="7" rx="1.5" fill="#236A43"/><circle cx="52.5" cy="19.5" r="2.5" fill="none" stroke="#236A43" stroke-width="2"/></svg>';
 const corRitmo: Record<Ritmo, string> = { no_ritmo: cores.verde, em_risco: cores.amarelo, atrasado: cores.vermelho };
 const nomesStatus: Record<ItemPlano['status'], string> = { a_fazer: 'a fazer', fazendo: 'fazendo', feito: 'feito', bloqueado: 'bloqueado', adiado: 'adiado' };
 const corStatus = (s: ItemPlano['status']) => (s === 'feito' ? cores.verde : s === 'bloqueado' || s === 'adiado' ? cores.vermelho : cores.suave);
@@ -86,7 +101,7 @@ const layoutOficial: CustomTableLayout = {
   hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0.8 : 0.4),
   vLineWidth: () => 0,
   hLineColor: (i, node) => (i === 0 || i === node.table.body.length ? cores.tinta : cores.grade),
-  fillColor: (i) => (i === 0 ? cores.tinta : i % 2 === 0 ? '#f4f6f5' : null),
+  fillColor: (i) => (i === 0 ? '#F3F4F6' : i % 2 === 0 ? '#F7F8FA' : null),
   paddingLeft: () => 4,
   paddingRight: () => 4,
   paddingTop: () => 4,
@@ -149,7 +164,15 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   const { atual, anterior, comp, livre } = ctx;
   const t: TotaisPainel = atual.foto?.totais ?? {};
   const ta: TotaisPainel = anterior?.foto?.totais ?? {};
-  const cards = atual.foto?.cards ?? [];
+  const revisoes = notas.revisoes ?? {};
+  const cards = (atual.foto?.cards ?? [])
+    .filter((c) => !revisoes[c.codigo]?.fora)
+    .map((c) =>
+    {
+      const revisao = revisoes[c.codigo];
+      if (!revisao) return c;
+      return { ...c, ...(revisao.titulo !== undefined ? { titulo: revisao.titulo } : {}), ...(revisao.porque !== undefined ? { porque: revisao.porque } : {}) };
+    });
   const porCodigo = new Map(cards.map((c) => [c.codigo, c]));
   const nomePessoa = (id?: string) => dados.pessoas.find((p) => p.id === id)?.nome ?? id ?? '-';
   const primeiroNome = (id?: string) => nomePessoa(id).split(' ')[0] ?? '';
@@ -184,7 +207,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     nSub = 0;
     return {
       stack: [
-        { text: `${nSecao}. ${texto.toUpperCase()}`, style: 'h1', tocItem: true, tocStyle: { bold: true, fontSize: 9, lineHeight: 1.1 }, tocNumberStyle: { bold: true, fontSize: 9, lineHeight: 1.1 }, tocMargin: [0, 3, 0, 0], headlineLevel: 1 },
+        { text: `${nSecao}. ${texto}`, style: 'h1', tocItem: true, tocStyle: { bold: true, fontSize: 11, lineHeight: 1.1 }, tocNumberStyle: { bold: true, fontSize: 11, lineHeight: 1.1 }, tocMargin: [0, 3, 0, 0], headlineLevel: 1 },
         { canvas: [{ type: 'line', x1: 0, y1: 3, x2: LARGURA, y2: 3, lineWidth: 1.2, lineColor: cores.marca }] },
       ],
       margin: [0, 18, 0, 8],
@@ -201,7 +224,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     const precisaQuebra = conteudo.length > 0 && !ultimoTemQuebra();
     return {
       stack: [
-        { text: `ANEXO ${letra} - ${texto.toUpperCase()}`, style: 'h1', tocItem: true, tocStyle: { bold: true, fontSize: 9, lineHeight: 1.1 }, tocNumberStyle: { bold: true, fontSize: 9, lineHeight: 1.1 }, tocMargin: [0, 3, 0, 0] },
+        { text: `Anexo ${letra}. ${texto}`, style: 'h1', tocItem: true, tocStyle: { bold: true, fontSize: 11, lineHeight: 1.1 }, tocNumberStyle: { bold: true, fontSize: 11, lineHeight: 1.1 }, tocMargin: [0, 3, 0, 0] },
         { canvas: [{ type: 'line', x1: 0, y1: 3, x2: LARGURA, y2: 3, lineWidth: 1.2, lineColor: cores.marca }] },
       ],
       margin: [0, 0, 0, 8],
@@ -255,21 +278,38 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     layout: layoutFicha,
   });
   const situacao: TableCell = semaforo
-    ? { text: nomesSemaforo[semaforo], font: 'Maquina', bold: true, color: corSemaforo[semaforo] }
+    ? { text: nomesSemaforo[semaforo], bold: true, color: corSemaforo[semaforo] }
     : { text: 'não definida', color: cores.suave };
   const comparadoCom = livre
     ? (anterior?.foto ? `foto do painel de ${dataMedia(anterior.foto.data)} (${anterior.foto.data < atual.inicio ? 'última antes do início' : 'primeira do período'})` : 'sem foto anterior ao período')
     : (anterior ? `semana de ${dataMedia(anterior.inicio)} a ${dataMedia(somarDias(anterior.inicio, 4))}` : 'sem semana anterior registrada');
 
   // capa
-  if (modelo.capa === 'completa')
+  if (modelo.id === 'diretoria')
   {
     conteudo.push(
-      { text: 'RELATÓRIO TÉCNICO', font: 'Maquina', bold: true, fontSize: 10, color: cores.marca, characterSpacing: 2, absolutePosition: { x: 50, y: 80 } },
-      { text: modelo.titulo, font: 'Maquina', bold: true, fontSize: 30, color: '#ffffff', absolutePosition: { x: 50, y: 100 } },
-      { text: `${ident.area} (${dados.prefixo})`, font: 'Maquina', fontSize: 16, color: '#cfd8d3', absolutePosition: { x: 50, y: 142 } },
-      { text: `${livre ? 'Período' : 'Semana'} de ${periodo}`, fontSize: 11, color: '#ffffff', absolutePosition: { x: 50, y: 190 } },
-      { text: `Nº ${numero}`, font: 'Maquina', fontSize: 10, color: cores.marca, absolutePosition: { x: 50, y: 210 } },
+      { text: `Projeto ${dados.prefixo}`, fontSize: 9, color: cores.suave, margin: [0, 36, 0, 8] },
+      { text: modelo.titulo, fontSize: 26, bold: true, color: cores.tinta, margin: [0, 0, 0, 6] },
+      { text: `${livre ? 'Período' : 'Semana'} de ${periodo}`, fontSize: 12, color: cores.tinta, margin: [0, 0, 0, 28] },
+      ficha(130, [
+        ['Elaborado por', [ident.elaboradoPor, ident.cargo].filter(Boolean).join(' - ') || 'Supervisão'],
+        ['Destinatário', ident.destinatario || 'Diretoria / Gestão'],
+        ['Documento', { text: numero, font: 'Maquina' }],
+        ['Situação geral', situacao],
+        ['Emissão', emissao],
+      ]),
+      { text: '', pageBreak: 'after' },
+    );
+  }
+  else if (modelo.capa === 'completa')
+  {
+    conteudo.push(
+      { svg: RETICULO, width: 22, height: 22, absolutePosition: { x: 50, y: 48 } },
+      { text: 'OrbisOS', fontSize: 9, bold: true, color: cores.marca, absolutePosition: { x: 80, y: 52 } },
+      { text: modelo.titulo, fontSize: 28, bold: true, color: cores.tinta, absolutePosition: { x: 50, y: 88 } },
+      { text: `${ident.area} (${dados.prefixo})`, fontSize: 12, color: cores.suave, absolutePosition: { x: 50, y: 128 } },
+      { text: `${livre ? 'Período' : 'Semana'} de ${periodo}`, fontSize: 11, color: cores.tinta, absolutePosition: { x: 50, y: 168 } },
+      { text: numero, font: 'Maquina', fontSize: 10, color: cores.suave, absolutePosition: { x: 50, y: 188 } },
       {
         absolutePosition: { x: 50, y: 320 },
         stack: [
@@ -296,11 +336,32 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   {
     // capa curta: faixa no topo da primeira página e ficha resumida
     conteudo.push(
-      { text: 'RELATÓRIO TÉCNICO', font: 'Maquina', bold: true, fontSize: 9, color: cores.marca, characterSpacing: 2, absolutePosition: { x: 40, y: 30 } },
-      { text: modelo.titulo, font: 'Maquina', bold: true, fontSize: 22, color: '#ffffff', absolutePosition: { x: 40, y: 46 } },
-      { text: `${ident.area} (${dados.prefixo})  |  ${livre ? 'período' : 'semana'} de ${periodo}  |  Nº ${numero}`, font: 'Maquina', fontSize: 9, color: '#cfd8d3', absolutePosition: { x: 40, y: 80 } },
       {
-        margin: [0, 50, 0, 6],
+        columns: [
+          { svg: RETICULO, width: 18, height: 18 },
+          {
+            width: '*',
+            margin: [8, 0, 8, 0],
+            stack: [
+              { text: 'OrbisOS', fontSize: 8, bold: true, color: cores.marca },
+              { text: modelo.titulo, fontSize: 16, bold: true, color: cores.tinta, margin: [0, 1, 0, 0] },
+            ],
+          },
+          {
+            width: 'auto',
+            alignment: 'right',
+            stack: [
+              { text: numero, font: 'Maquina', fontSize: 8, color: cores.suave, alignment: 'right' },
+              { text: `${ident.area} (${dados.prefixo})`, fontSize: 8, color: cores.suave, alignment: 'right' },
+              { text: periodo, fontSize: 8, color: cores.tinta, alignment: 'right' },
+            ],
+          },
+        ],
+        margin: [0, 0, 0, 6],
+      },
+      { canvas: [{ type: 'line', x1: 0, y1: 2, x2: LARGURA, y2: 2, lineWidth: 0.6, lineColor: '#E4E7EC' }], margin: [0, 0, 0, 8] },
+      {
+        margin: [0, 8, 0, 6],
         columns: [
           ficha(80, [['Elaborado por', [ident.elaboradoPor, ident.cargo].filter(Boolean).join(' - ') || '-'], ['Destinatário', ident.destinatario || '-']]),
           ficha(80, [['Emissão', emissao], ['Situação geral', situacao]]),
@@ -366,6 +427,38 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     const total = c.etapas?.length ?? c.etapasTotal;
     return total ? `${c.etapasConcluidas ?? 0}/${total}` : '-';
   };
+
+  const kpis = (itens: { rotulo: string; valor: string; detalhe: string; cor?: string }[]): Content => ({
+    table: {
+      widths: itens.map(() => '*'),
+      body: [itens.map((item) => ({
+        stack: [
+          { text: item.rotulo, fontSize: 7, color: cores.suave },
+          { text: item.valor, font: 'Maquina', fontSize: 13, bold: true, color: item.cor ?? cores.tinta, margin: [0, 3, 0, 2] },
+          { text: item.detalhe, fontSize: 7, color: cores.suave },
+        ],
+        margin: [6, 6, 6, 6],
+      }))],
+    },
+    layout: {
+      hLineWidth: () => 0.4,
+      vLineWidth: () => 0.4,
+      hLineColor: () => '#E4E7EC',
+      vLineColor: () => '#E4E7EC',
+      fillColor: () => '#F7F8FA',
+    },
+    margin: [0, 2, 0, 10],
+  });
+
+  function resumoObjetivo(): string
+  {
+    const ativas = cards.filter((c) => c.situacao !== 'concluido' && !/resolvido|cancelado|conclu/i.test(c.statusCard ?? ''));
+    const atencao = ativas.filter((c) => c.ritmoPainel === 'em_risco' || c.ritmoPainel === 'atrasado' || c.situacao === 'atrasado' || (c.motivosRisco?.length ?? 0) > 0);
+    const pessoas = [...new Set(ativas.map((c) => nomePessoa(donoDoCard(c))).filter((n) => n && n !== '-'))];
+    const ids = atencao.slice(0, 4).map((c) => c.codigo);
+    const idsTexto = ids.length > 1 ? `${ids.slice(0, -1).join(', ')} e ${ids.at(-1)}` : ids[0] ?? '';
+    return `${ativas.length} ${ativas.length === 1 ? 'demanda ativa' : 'demandas ativas'} no projeto ${dados.prefixo}${pessoas.length ? `, sob responsabilidade de ${pessoas.join(', ')}` : ''}${atencao.length ? `; ${atencao.length} em atenção ou risco${idsTexto ? ` (${idsTexto})` : ''}` : '; nenhuma em risco'}.`;
+  }
 
   const desenhar: Record<SecaoPadrao, () => void> = {
   prazos: () =>
@@ -498,6 +591,126 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     }
     conteudo.push(pequeno(`Extrato apresentado na segunda: ${gov.extratoSegundaApresentado ? 'sim' : 'ainda não'}${gov.revisaoSextaFeita ? '. Plano revisado na sexta anterior.' : '.'}`));
   },
+  extratoSegunda: () =>
+  {
+    const painel = painelExecutivo(dados, ctx, notas.qualidadePct, notas.revisoes);
+    conteudo.push(h1(titulo('extratoSegunda')));
+    conteudo.push(p(resumo.trim() || painel.resumoExtrato));
+    conteudo.push(kpis([
+      { rotulo: 'Demandas da semana', valor: String(painel.demandas), detalhe: 'Abertas na leitura atual' },
+      { rotulo: 'Carga estimada', valor: painel.capacidade ? `${painel.horas}h / ${painel.capacidade}h` : `${painel.horas}h`, detalhe: 'Horas estimadas contra a capacidade', cor: painel.capacidade && painel.horas > painel.capacidade ? cores.vermelho : cores.tinta },
+      { rotulo: 'Em risco, 48h', valor: String(painel.riscos.length), detalhe: 'Prazo curto, prioridade alta ou sobrecarga', cor: painel.riscos.length ? cores.amarelo : cores.verde },
+      { rotulo: 'Backlog', valor: painel.entradas !== undefined || painel.saidas !== undefined ? `${painel.entradas ?? '-'} / ${painel.saidas ?? '-'}` : '-', detalhe: painel.cresceu2 ? 'Cresceu 2 semanas seguidas' : 'Entradas / saídas', cor: painel.cresceu2 ? cores.vermelho : cores.tinta },
+    ]));
+    conteudo.push(h2('Quem fica com o quê'));
+    if (!painel.grupos.length) conteudo.push(p('Nenhuma demanda aberta nesta leitura.'));
+    for (const grupo of painel.grupos)
+    {
+      conteudo.push(h2(grupo.nome));
+      conteudo.push(tabela(`O que ${grupo.nome} vai fazer`, ['Demanda', 'Prioridade', 'Prazo e estimativa', 'Por quê vamos fazer', 'Etapas e ações'], grupo.linhas.map((linha) => [
+        { stack: [{ text: linha.id, font: 'Maquina', bold: true, fontSize: 8 }, { text: linha.titulo, fontSize: 8 }] },
+        { text: linha.prioridade, fontSize: 8 },
+        { stack: [{ text: linha.prazo, font: 'Maquina', fontSize: 8 }, pequeno(linha.horas)] },
+        { text: linha.porque, fontSize: 8 },
+        { text: linha.etapas, fontSize: 8 },
+      ]), [110, 52, 62, '*', 110], 'plano da semana'));
+    }
+    conteudo.push(h2('Riscos com 48h de antecedência'));
+    if (!painel.riscos.length) conteudo.push(p('Nenhum card crítico, com prazo em 48h ou com responsável sobrecarregado.'));
+    else conteudo.push(tabela('O que pede destrave ainda nesta semana', ['ID', 'Por quê', 'Ação sugerida'], painel.riscos.map((risco) => [
+      { text: risco.codigo, font: 'Maquina', bold: true },
+      risco.motivo,
+      risco.acao,
+    ]), [58, '*', 160], 'leitura do período'));
+  },
+  fechamentoSexta: () =>
+  {
+    const painel = painelExecutivo(dados, ctx, notas.qualidadePct, notas.revisoes);
+    const prazoCor = painel.prazo === undefined ? cores.tinta : painel.prazo >= painel.meta ? cores.verde : cores.vermelho;
+    const qualidadeCor = painel.qualidade === undefined ? cores.tinta : painel.qualidade >= 95 ? cores.verde : cores.vermelho;
+    const filaCor = painel.saidas !== undefined && painel.entradas !== undefined && painel.saidas < painel.entradas ? cores.vermelho : cores.verde;
+    conteudo.push(h1(titulo('fechamentoSexta')));
+    conteudo.push(p(resumo.trim() || painel.resumoFechamento));
+    conteudo.push(kpis([
+      { rotulo: 'Entregas no prazo', valor: painel.prazo !== undefined ? `${painel.prazo}%` : '-', detalhe: `Meta do mês: ${painel.meta}%`, cor: prazoCor },
+      { rotulo: 'Qualidade', valor: painel.qualidade !== undefined ? `${painel.qualidade}%` : '-', detalhe: 'Meta: 95%. Sem retrabalho, ou o valor ajustado.', cor: qualidadeCor },
+      { rotulo: 'Saídas e entradas', valor: painel.saidas !== undefined || painel.entradas !== undefined ? `${painel.saidas ?? '-'} / ${painel.entradas ?? '-'}` : '-', detalhe: 'Saídas precisam cobrir as entradas', cor: filaCor },
+      { rotulo: 'Concluídas', valor: String(painel.comparativo.filter((linha) => linha.realizado === 'Concluído').length), detalhe: `${painel.comparativo.filter((linha) => linha.realizado !== 'Concluído').length} ainda abertas` },
+    ]));
+    conteudo.push(h2('Estimado e realizado'));
+    if (!painel.comparativo.length) conteudo.push(p('Nenhuma demanda lida neste período.'));
+    else conteudo.push(tabela('Estimado na segunda e realizado até sexta', ['Demanda', 'Responsável', 'Estimado', 'Realizado', 'Desvio'], painel.comparativo.map((linha) => [
+      { stack: [{ text: linha.id, font: 'Maquina', bold: true, fontSize: 8 }, { text: linha.titulo, fontSize: 8 }] },
+      { text: linha.responsavel, fontSize: 8 },
+      { text: linha.estimado, fontSize: 8 },
+      { text: linha.realizado, fontSize: 8, color: linha.realizado.startsWith('Concluído') ? cores.verde : linha.realizado.startsWith('Parado') ? cores.vermelho : cores.tinta },
+      { text: linha.desvio, fontSize: 8 },
+    ]), [100, 70, '*', 90, 80], 'extrato de segunda e leitura de sexta'));
+  },
+  diretoria: () =>
+  {
+    const painel = painelExecutivo(dados, ctx, notas.qualidadePct, notas.revisoes);
+    const relacoes = relacoesEntreTarefas(cards);
+    const demoras = pontosDeDemora(dados.fotos, atual.inicio);
+    const atrasos = atrasosComCausa(cards);
+    const semanas = fotosPorSemana(dados.fotos).filter((s) => s.semana <= atual.inicio);
+    const fila = historicoDasSemanas(dados, atual.inicio);
+    conteudo.push(h1('Resumo da gestão'));
+    conteudo.push(p(resumo.trim() || painel.resumoExtrato));
+    conteudo.push(h2('O que a semana sustenta'));
+    if (!painel.grupos.length) conteudo.push(p('Nenhuma demanda aberta nesta leitura.'));
+    for (const grupo of painel.grupos)
+    {
+      conteudo.push(h2(grupo.nome));
+      conteudo.push(tabela(`${grupo.nome}: o que entra, por quê e em quais etapas`, ['Demanda', 'Por quê', 'Etapas', 'Estimativa e prazo'], grupo.linhas.map((linha) => [
+        { stack: [{ text: linha.id, font: 'Maquina', bold: true, fontSize: 8 }, linha.titulo, pequeno(linha.prioridade)] },
+        { text: linha.porque, fontSize: 8 },
+        { text: linha.etapas, fontSize: 8 },
+        { stack: [linha.horas, { text: linha.prazo, font: 'Maquina', fontSize: 8 }] },
+      ]), [120, '*', 120, 70], 'leitura da semana'));
+    }
+    conteudo.push(h1('Entre as semanas'));
+    if (semanas.length < 2) conteudo.push(p('Esta é a semana 1 do histórico. A curva passa a comparar assim que a próxima semana for salva.'));
+    if (!relacoes.length) conteudo.push(p('Nenhuma relação explícita entre as demandas desta leitura.'));
+    else conteudo.push(tabela('Relações entre tarefas', ['De', 'Para', 'Por quê'], relacoes.map((r) => [r.de, r.para, r.motivo]), [70, 70, '*'], 'cards e textos da semana'));
+    if (demoras.length) conteudo.push(tabela('Pontos de atenção por demora', ['ID', 'Demanda', 'Semanas abertas', 'Leitura'], demoras.map((d) => [{ text: d.codigo, font: 'Maquina', bold: true }, d.titulo, String(d.semanasAbertas), d.motivo]), [70, '*', 70, 140], 'snapshots semanais'));
+    else conteudo.push(p('Nenhuma demanda permanece aberta por mais de uma semana.'));
+    if (atrasos.length) conteudo.push(tabela('Atrasos e causa', ['ID', 'Demanda', 'Por quê do atraso'], atrasos.map((a) => [{ text: a.codigo, font: 'Maquina', bold: true }, a.titulo, a.porque]), [70, 140, '*'], 'ritmo, atraso e flags do card'));
+    conteudo.push(h1('Telemetria da equipe'));
+    const horas = painel.horas;
+    const capacidade = painel.capacidade || 1;
+    conteudo.push(kpis([
+      { rotulo: 'Carga da equipe', valor: `${Math.round((horas / capacidade) * 100)}%`, detalhe: `${horas}h de ${painel.capacidade}h`, cor: horas > capacidade ? cores.vermelho : cores.tinta },
+      { rotulo: 'Desvios reais', valor: String(painel.riscos.length), detalhe: 'Em risco ou com flag de atenção', cor: painel.riscos.length ? cores.amarelo : cores.verde },
+      { rotulo: 'Prazo no mês', valor: painel.prazo !== undefined ? `${painel.prazo}%` : '-', detalhe: `Meta ${painel.meta}%` },
+      { rotulo: 'Qualidade', valor: painel.qualidade !== undefined ? `${painel.qualidade}%` : '-', detalhe: 'Meta 95%' },
+    ]));
+    if (painel.grupos.length)
+    {
+      conteudo.push(figura('Carga por pessoa, na capacidade configurada', svgBarrasComparadas(painel.grupos.map((g) =>
+      {
+        const estimada = g.linhas.reduce((s, l) => s + Number.parseFloat(l.horas) || 0, 0);
+        const pessoa = dados.pessoas.find((p) => p.nome === g.nome);
+        return { rotulo: g.nome.split(' ')[0] ?? g.nome, agora: estimada, antes: pessoa?.capacidadeHorasSemana ?? 40 };
+      }), { largura: 450, fonte: 'Texto', max: Math.max(40, ...painel.grupos.map((g) => g.linhas.reduce((s, l) => s + Number.parseFloat(l.horas) || 0, 0)), ...dados.pessoas.map((p) => p.capacidadeHorasSemana || 40)), sufixo: 'h', legendaAntes: 'capacidade', legendaAgora: 'estimado' }), 450, 'capacidade cadastrada e horas da semana'));
+    }
+    const seriePrazo = fila.filter((h) => h.prazoPct !== undefined).map((h) => ({ rotulo: dataCurta(h.semana), valor: h.prazoPct! }));
+    const pontos = seriePrazo.length ? seriePrazo : [{ rotulo: 'Semana 1', valor: painel.prazo ?? 0 }];
+    conteudo.push(figura('Entregas no prazo ao longo das semanas salvas', svgLinha(pontos, { largura: 450, fonte: 'Texto', meta: painel.meta, sufixo: '%', cor: cores.marca }), 450, 'fotos semanais'));
+    if (fila.some((h) => h.entradas !== undefined || h.saidas !== undefined))
+    {
+      conteudo.push(figura('Entradas e saídas do backlog', svgBarrasComparadas(fila.filter((h) => h.entradas !== undefined || h.saidas !== undefined).map((h) => ({ rotulo: dataCurta(h.semana), antes: h.entradas ?? 0, agora: h.saidas ?? 0 })), { largura: 450, fonte: 'Texto', max: Math.max(1, ...fila.map((h) => Math.max(h.entradas ?? 0, h.saidas ?? 0))), sufixo: '', legendaAntes: 'entradas', legendaAgora: 'saídas' }), 450, 'governança semanal'));
+    }
+    conteudo.push(h1('Encaminhamentos'));
+    conteudo.push(h2('Decisões e apoio da diretoria'));
+    conteudo.push(p(notas.decisoes?.trim() || painel.decisoes));
+    conteudo.push(h2('Riscos monitorados, com 48h'));
+    if (!painel.riscos.length) conteudo.push(p('Nenhum risco com 48h, prioridade crítica ou sobrecarga nesta leitura.'));
+    else conteudo.push({ ul: painel.riscos.map((r) => `${r.codigo}: ${r.motivo}. ${r.acao}`), style: 'p' });
+    conteudo.push(h2('Próximos passos'));
+    conteudo.push(p(notas.proximosPassos?.trim() || painel.proximos));
+    conteudo.push(p(`Elaborado por ${ident.elaboradoPor || 'Supervisão'} para ${ident.destinatario || 'a diretoria'}.`));
+  },
   resumo: () =>
   {
   conteudo.push(h1(nomesSecoes.resumo));
@@ -507,7 +720,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       table: {
         widths: ['auto', '*'],
         body: [[
-          { text: nomesSemaforo[semaforo], font: 'Maquina', bold: true, color: '#fff', fillColor: corSemaforo[semaforo], margin: [6, 3, 6, 3] },
+          { text: nomesSemaforo[semaforo], bold: true, color: '#fff', fillColor: corSemaforo[semaforo], margin: [6, 3, 6, 3] },
           { text: `Situação geral ${livre ? 'do período' : 'da semana'}${ctx.meta !== undefined && t.dentroDoPrazoPct !== undefined ? `: ${t.dentroDoPrazoPct}% dentro do prazo para uma meta de ${ctx.meta}%` : ''}.`, margin: [6, 4, 0, 0] },
         ]],
       },
@@ -515,7 +728,9 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       margin: [0, 0, 0, 8],
     });
   }
-  if (resumo.trim()) conteudo.push(p(resumo));
+  conteudo.push(p(resumoObjetivo()));
+  const textoUsuario = limparTextoGestao(resumo);
+  if (textoUsuario && !/no_ritmo|em_risco|indicador|demandas-plbrasil|\.csv|Mudou desde antes/i.test(resumo)) conteudo.push(p(textoUsuario));
   const registrosResumo = blocos.some((b) => b.tipo === 'anotacao') ? [] : filtrarRegistros(dados.registros, { de: atual.inicio, ate: ctx.fim });
   if (registrosResumo.length)
   {
@@ -830,7 +1045,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       if (ritmo.length)
       {
         conteudo.push(h2('Ritmo das demandas por responsável'));
-        conteudo.push(figura('Demandas em execução por ritmo (verde: no ritmo; amarelo: em risco; vermelho: atrasado; cinza: sem ritmo)', svgBarrasEmpilhadas(ritmo.map((r) => ({
+        conteudo.push(figura('Demandas em execução por ritmo (verde: No ritmo; amarelo: Em risco; vermelho: Atrasado; cinza: sem ritmo)', svgBarrasEmpilhadas(ritmo.map((r) => ({
           rotulo: r.pessoa.nome,
           partes: [
             { valor: r.contagem.no_ritmo, cor: cores.verde },
@@ -952,8 +1167,14 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   notas: () =>
   {
     conteudo.push(h1(titulo('notas')));
-    const blocos: [string, string | undefined][] = [[`Destaques ${livre ? 'do período' : 'da semana'}`, notas.destaques], ['Decisões e apoio necessários da gestão', notas.decisoes], ['Próximos passos', notas.proximosPassos]];
-    const escritos = blocos.filter(([, v]) => v?.trim());
+    const executivo = (MODELOS_EXECUTIVOS as readonly string[]).includes(modelo.id);
+    const auto = executivo ? painelExecutivo(dados, ctx, notas.qualidadePct) : undefined;
+    const blocosNotas: [string, string | undefined][] = [
+      [`Destaques ${livre ? 'do período' : 'da semana'}`, notas.destaques],
+      ['Riscos e decisões', notas.decisoes?.trim() || auto?.decisoes],
+      ['Próximos passos', notas.proximosPassos?.trim() || auto?.proximos],
+    ];
+    const escritos = blocosNotas.filter(([, v]) => v?.trim());
     for (const [rotulo, valor] of escritos)
     {
       conteudo.push(h2(rotulo));
@@ -1208,13 +1429,25 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     }
     for (const r of alvos)
     {
-      conteudo.push(h2(`${dataMedia(r.data)} · ${r.pasta}${r.motivo ? ` · ${r.motivo}` : ''}`));
-      // cada print vira um bloco: a primeira linha em destaque e as linhas com "-" em lista
+      conteudo.push(h2(`${dataMedia(r.data)} - ${r.pasta}${r.motivo ? ` - ${limparTextoGestao(r.motivo)}` : ''}`));
+      const porCodigo = new Map(dados.fotos.flatMap((f) => f.cards).map((c) => [c.codigo, c]));
+      const demandas = r.cards.map((codigo) => porCodigo.get(codigo)).filter((c): c is CardSnapshot => !!c);
+      if (demandas.length)
+      {
+        conteudo.push(tabela('Demandas do registro', ['ID', 'Demanda / Por quê', 'Responsável', 'Prioridade', 'Etapas / Estimativa', 'Prazo / Risco'], demandas.map((c) => [
+          { text: c.codigo, font: 'Maquina', bold: true, fontSize: 8 },
+          { stack: [c.assunto || c.titulo || '-', pequeno(c.porque)] },
+          nomePessoa(donoDoCard(c)),
+          c.prioridadeCard || '-',
+          `${c.etapasConcluidas ?? 0}/${c.etapas?.length ?? c.etapasTotal ?? 0} etapas${c.horasEstimadas ? ` - ${c.horasEstimadas}h` : ''}`,
+          { stack: [dataCurta(c.vencimento ?? c.previsao) || '-', pequeno(c.motivosRisco?.length ? c.motivosRisco.join(', ') : (c.ritmoPainel ? nomesRitmo[c.ritmoPainel] : ''))] },
+        ]), [52, '*', 70, 58, 78, 70], 'diário do painel'));
+      }
       for (const paragrafo of r.texto.split('\n\n').filter(Boolean))
       {
-        const linhas = paragrafo.split('\n').map((l) => l.trim()).filter(Boolean);
-        const itens = linhas.filter((l) => /^[-*]\s+/.test(l)).map((l) => l.replace(/^[-*]\s+/, ''));
-        const outras = linhas.filter((l) => !/^[-*]\s+/.test(l));
+        const linhas = paragrafo.split('\n').map((l) => limparTextoGestao(l)).filter(Boolean);
+        const itens = linhas.filter((l) => /^[-*]\s+/.test(l) && !/:\s*[A-Z]{2,}-\d+/.test(l)).map((l) => l.replace(/^[-*]\s+/, ''));
+        const outras = linhas.filter((l) => !/^[-*]\s+/.test(l) && !/:\s*[A-Z]{2,}-\d+/.test(l));
         if (outras.length) conteudo.push({ text: outras.join('\n'), style: 'p', bold: itens.length > 0, margin: [0, 4, 0, itens.length ? 3 : 6] });
         if (itens.length) conteudo.push({ ul: itens, style: 'p', margin: [8, 0, 0, 8] });
       }
@@ -1228,7 +1461,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
             legendaFigura([
               cap.nome.split(' · ')[0],
               cap.cardPaiManual ? `tarefa ${cap.cardPaiManual}` : '',
-              cap.trouxe ? `preencheu: ${cap.trouxe}` : `${cap.cards.length} cards, ${cap.totais.length} indicadores`,
+              cap.trouxe ? limparTextoGestao(cap.trouxe) : `${cap.cards.length} demandas`,
             ].filter(Boolean).join(' · ')),
             { image: cap.imagemDataUrl!, fit: [LARGURA, 430], alignment: 'center', margin: [0, 2, 0, 4] },
             ...(cap.comentario?.trim() ? [pequeno(`Comentário: ${cap.comentario.trim()}`)] : []),
@@ -1241,7 +1474,8 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
 
   // o resumo executivo escrito na tela sempre entra no documento, mesmo em modelo sem a seção de resumo
   const resumoEscrito = notas.resumo?.trim();
-  if (resumoEscrito && !blocos.some((b) => b.tipo === 'secao' && b.secao === 'resumo'))
+  const capaExecutiva = blocos.some((b) => b.tipo === 'secao' && (b.secao === 'extratoSegunda' || b.secao === 'fechamentoSexta'));
+  if (resumoEscrito && !capaExecutiva && !blocos.some((b) => b.tipo === 'secao' && b.secao === 'resumo'))
   {
     conteudo.push(h1(nomesSecoes.resumo));
     conteudo.push(p(resumoEscrito));
@@ -1288,57 +1522,47 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     }
   }
 
-  const curta = modelo.capa === 'curta';
+  if (notas.anexarPrints) desenharAnotacao({ tipo: 'anotacao', comImagens: true, titulo: 'Anexo: prints do período' });
+
+  const abnt = modelo.id === 'diretoria';
+  const margemEsquerda = abnt ? 85 : 40;
+  const margemDireita = abnt ? 57 : 40;
+  const larguraLinha = 595.28 - margemEsquerda - margemDireita;
   return {
     pageSize: 'A4',
-    pageMargins: [40, 60, 40, 54],
+    pageMargins: abnt ? [85, 85, 57, 57] : [40, 60, 40, 54],
     info: { title: `Relatório ${numero}`, author: ident.elaboradoPor || ident.cargo, subject: `${modelo.titulo} ${periodo}` },
-    defaultStyle: { font: 'Texto', fontSize: 9, color: cores.tinta, lineHeight: 1.2 },
+    defaultStyle: { font: 'Texto', fontSize: abnt ? 12 : 9, color: cores.tinta, lineHeight: abnt ? 1.5 : 1.2 },
     styles: {
-      th: { font: 'Maquina', bold: true, fontSize: 7.5, color: '#ffffff' },
-      h1: { font: 'Maquina', bold: true, fontSize: 13, color: cores.tinta },
-      h2: { font: 'Maquina', bold: true, fontSize: 10.5, color: cores.tinta, margin: [0, 10, 0, 5] },
-      h3: { bold: true, fontSize: 9.5, margin: [0, 6, 0, 3] },
-      p: { fontSize: 9.5, lineHeight: 1.35, alignment: 'left', margin: [0, 0, 0, 6] },
-      legenda: { font: 'Maquina', bold: true, fontSize: 8, color: cores.tinta, margin: [0, 4, 0, 3] },
+      th: { font: 'Texto', bold: true, fontSize: abnt ? 11 : 7.5, color: '#1B1F27' },
+      h1: { font: 'Texto', bold: true, fontSize: abnt ? 14 : 16, color: cores.tinta },
+      h2: { font: 'Texto', bold: true, fontSize: 12, color: cores.tinta, margin: [0, abnt ? 12 : 10, 0, abnt ? 6 : 5] },
+      h3: { bold: true, fontSize: abnt ? 12 : 9.5, margin: [0, 6, 0, 3] },
+      p: { fontSize: abnt ? 12 : 9.5, lineHeight: abnt ? 1.5 : 1.35, alignment: abnt ? 'justify' : 'left', margin: [0, 0, 0, abnt ? 8 : 6] },
+      legenda: { font: 'Texto', italics: true, fontSize: abnt ? 10 : 8, color: cores.tinta, margin: [0, 4, 0, 3] },
     },
-    background: (pagina) => (pagina !== 1 ? null : curta
-      ? {
-        canvas: [
-          { type: 'rect', x: 0, y: 0, w: 595.28, h: 100, color: '#0e1311' },
-          { type: 'rect', x: 0, y: 100, w: 595.28, h: 4, color: cores.marca },
-        ],
-      }
-      : {
-        canvas: [
-          { type: 'rect', x: 0, y: 0, w: 595.28, h: 270, color: '#0e1311' },
-          { type: 'rect', x: 0, y: 270, w: 595.28, h: 5, color: cores.marca },
-          { type: 'rect', x: 0, y: 816, w: 595.28, h: 25, color: '#0e1311' },
-        ],
-      }),
+    background: () => null,
     header: (pagina) => (pagina === 1 ? null : {
-      margin: [40, 24, 40, 0],
+      margin: [margemEsquerda, abnt ? 36 : 24, margemDireita, 0],
       stack: [
         {
           columns: [
-            { text: [{ text: `${modelo.titulo.toUpperCase()}  `, bold: true }, { text: numero, color: cores.suave }], font: 'Maquina', fontSize: 7.5 },
-            { text: 'USO INTERNO', alignment: 'right', font: 'Maquina', bold: true, fontSize: 7.5, color: cores.marca },
+            { text: modelo.titulo, bold: true, fontSize: abnt ? 10 : 8 },
+            { text: abnt ? String(pagina) : periodo, alignment: 'right', fontSize: abnt ? 12 : 7.5, color: cores.tinta },
           ],
         },
-        { canvas: [{ type: 'line', x1: 0, y1: 5, x2: LARGURA, y2: 5, lineWidth: 0.5, lineColor: cores.grade }] },
+        { canvas: [{ type: 'line', x1: 0, y1: 5, x2: larguraLinha, y2: 5, lineWidth: 0.5, lineColor: cores.grade }] },
       ],
     }),
-    footer: (pagina, total) => (pagina === 1 && !curta
-      ? { text: [{ text: 'gerado por ' }, { text: 'OrbisOS', bold: true, color: '#ffffff' }, { text: '_', bold: true, color: cores.marca }], font: 'Maquina', fontSize: 8, color: '#9aa39e', margin: [50, 34, 0, 0] }
+    footer: (pagina, total) => abnt
+      ? { text: 'orbis', alignment: 'center', italics: true, fontSize: 9, color: cores.suave, margin: [0, 16, 0, 0] }
       : {
-      margin: [40, 18, 40, 0],
-      columns: [
-        pagina === 1
-          ? { text: [{ text: 'gerado por ' }, { text: 'OrbisOS', bold: true }, { text: '_', bold: true, color: cores.marca }], font: 'Maquina', fontSize: 7, color: cores.suave }
-          : { text: `${ident.area} (${dados.prefixo}) - ${dePeriodo}`, fontSize: 7, color: cores.suave },
-        { text: `Página ${pagina} de ${total}`, alignment: 'right', font: 'Maquina', fontSize: 8, color: cores.suave },
-      ],
-    }),
+        margin: [margemEsquerda, 18, margemDireita, 0],
+        columns: [
+          { text: `${ident.area} (${dados.prefixo}) - ${dePeriodo}`, fontSize: 7, color: cores.suave },
+          { text: `${pagina} de ${total}`, alignment: 'right', fontSize: 8, color: cores.suave },
+        ],
+      },
     // título ou legenda no fim da página vai para a próxima junto com o conteúdo (sem gerar página em branco)
     pageBreakBefore: (no) => !!no.headlineLevel && !no.pageBreak && no.startPosition.top > 120 && no.startPosition.verticalRatio > (no.headlineLevel === 1 ? 0.75 : 0.84),
     content: conteudo,

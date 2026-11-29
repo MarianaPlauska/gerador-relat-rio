@@ -1,4 +1,6 @@
 <script lang="ts">
+  import OrbitaIcone from '#lib/OrbitaIcone.svelte';
+
   let { linkInicio = true }: { linkInicio?: boolean } = $props();
 
   const GITHUB = 'https://github.com/MarianaPlauska/gerador-relat-rio';
@@ -8,7 +10,7 @@
 <footer>
   <div class="rodape">
     <p class="sobre">
-      <a href={linkInicio ? '/' : undefined} class="marca">OrbisOS<span>_</span></a>
+      <a href={linkInicio ? '/' : undefined} class="marca"><OrbitaIcone tamanho={14} />OrbisOS</a>
       Do print ao relatório em um minuto: o painel da equipe vira decisão.
     </p>
 
@@ -32,7 +34,7 @@
     flex-shrink: 0;
     background: var(--barra);
     border-top: 1px solid var(--borda-forte);
-    color: #9aa5b4;
+    color: var(--t-2);
     font-size: 0.82rem;
   }
   .rodape
@@ -56,15 +58,14 @@
   }
   .marca
   {
-    font-family: var(--fonte-maquina);
-    font-weight: 700;
-    font-size: 0.98rem;
-    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--fonte-ui);
+    font-weight: 600;
+    font-size: 0.875rem;
+    color: var(--t-1);
     text-decoration: none;
-  }
-  .marca span
-  {
-    color: var(--marca);
   }
   .links
   {
@@ -78,19 +79,19 @@
     align-items: center;
     gap: 8px;
     padding: 4px 10px;
-    background: rgb(255 255 255 / 4%);
-    border: 1px solid rgb(255 255 255 / 12%);
-    border-radius: var(--raio-pequeno);
+    background: transparent;
+    border: 1px solid var(--l-controle);
+    border-radius: var(--raio-controle);
     text-decoration: none;
-    color: #e4ebe7;
-    font-family: var(--fonte-maquina);
+    color: var(--t-1);
+    font-family: var(--fonte-ui);
     font-size: 0.76rem;
     transition: border-color 0.15s, color 0.15s;
   }
   .link-externo:hover
   {
-    border-color: var(--marca);
-    color: var(--marca);
+    border-color: var(--t-2);
+    color: var(--t-1);
   }
   svg
   {

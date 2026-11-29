@@ -111,7 +111,7 @@
 </svelte:head>
 
 <header class="topo">
-  <span class="marca">OrbisOS<span>_</span></span>
+  <span class="marca">OrbisOS</span>
   <span class="dica">relatório recebido por link</span>
 </header>
 
@@ -130,8 +130,8 @@
     </section>
   {:else if publicacao}
     {@const r = publicacao.conteudo}
-    <span class="prompt">&gt; {r.subtitulo || 'relatório'}</span>
-    <h1>{r.titulo}<span class="cursor">_</span></h1>
+    <p class="apoio">{r.subtitulo || 'Relatório'}</p>
+    <h1>{r.titulo}</h1>
     <p class="meta">
       {r.periodo}
       {#if r.situacao}<span class="pilula situacao">{r.situacao}</span>{/if}
@@ -256,14 +256,10 @@
   }
   .marca
   {
-    font-family: var(--fonte-maquina);
-    font-weight: 700;
-    font-size: 1.1rem;
-    color: #fff;
-  }
-  .marca span
-  {
-    color: var(--suave);
+    font-family: var(--fonte-ui);
+    font-weight: 600;
+    font-size: 0.9375rem;
+    color: var(--t-1);
   }
   .leitura
   {

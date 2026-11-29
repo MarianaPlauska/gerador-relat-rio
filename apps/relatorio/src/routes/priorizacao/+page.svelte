@@ -171,8 +171,8 @@
 
     <header>
       <div class="cabecalho-esq">
-        <span class="prompt">&gt; <a href="/priorizacao">priorização</a></span>
-        <h1>{m.nome}<span class="cursor">_</span></h1>
+        <p class="apoio"><a href="/priorizacao">Priorização</a></p>
+        <h1>{m.nome}</h1>
       </div>
       <div class="acoes-topo">
         <button class="principal" onclick={() => copiarTeams(m)}>Copiar pro Teams</button>
@@ -343,8 +343,7 @@
   {:else}
     <header>
       <div class="cabecalho-esq">
-        <span class="prompt">&gt; priorização</span>
-        <h1>Matriz de Priorização<span class="cursor">_</span></h1>
+        <h1>Matriz de priorização</h1>
       </div>
       <div class="acoes-topo">
         <button class="principal" onclick={novaMatriz}>+ Nova matriz</button>
@@ -470,7 +469,8 @@
   .box-q.evitar .q-nome { color: var(--vermelho); }
   .box-q strong
   {
-    font-family: var(--fonte-pixel);
+    font-family: var(--fonte-mono);
+    font-variant-numeric: tabular-nums;
     font-size: 1.7rem;
     line-height: 1.1;
   }

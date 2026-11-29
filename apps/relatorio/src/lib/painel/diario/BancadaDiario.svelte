@@ -1,0 +1,209 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import Button from '#lib/ui/Button.svelte';
+  import Drawer from '#lib/ui/Drawer.svelte';
+  import Tabs from '#lib/ui/Tabs.svelte';
+  import type { LeituraViva } from './leitura.ts';
+
+  let {
+    contexto,
+    entrada,
+    diario,
+    telemetria,
+    grafico,
+    fechar,
+    leitura,
+    temArquivos = false,
+    movel = $bindable('entrada'),
+  }: {
+    contexto: Snippet;
+    entrada: Snippet;
+    diario: Snippet;
+    telemetria: Snippet<[LeituraViva]>;
+    grafico: Snippet<[LeituraViva]>;
+    fechar: Snippet;
+    leitura: LeituraViva;
+    temArquivos?: boolean;
+    movel?: 'entrada' | 'fechar' | 'diario' | 'telemetria' | 'grafico';
+  } = $props();
+
+  let gaveta = $state(false);
+  let painelDireito = $state('diario');
+  let tinhaArquivo = false;
+
+  const abasDireita = $derived([
+    ...(temArquivos ? [{ id: 'fechar', label: 'Fechar registro' }] : []),
+    { id: 'diario', label: 'Histórico' },
+    { id: 'telemetria', label: 'Telemetria' },
+    { id: 'grafico', label: 'Gráfico' },
+  ]);
+
+  const abasMoveis = $derived([
+    { id: 'entrada', label: 'Registro' },
+    ...(temArquivos ? [{ id: 'fechar', label: 'Fechar' }] : []),
+    { id: 'diario', label: 'Histórico' },
+    { id: 'telemetria', label: 'Telemetria' },
+    { id: 'grafico', label: 'Gráfico' },
+  ]);
+
+  const abaDireita = $derived(movel === 'entrada' ? painelDireito : movel);
+
+  $effect(() =>
+  {
+    if (temArquivos && !tinhaArquivo) painelDireito = 'fechar';
+    if (!temArquivos && (painelDireito === 'fechar' || movel === 'fechar'))
+    {
+      painelDireito = 'diario';
+      if (movel === 'fechar') movel = 'entrada';
+    }
+    tinhaArquivo = temArquivos;
+  });
+</script>
+
+<div class="bancada">
+  <div class="barra">
+    <Button variant="secondary" onclick={() => (gaveta = true)}>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M5 10h10M7 15h6" /></svg>
+      Contexto KITU
+    </Button>
+    <div class="seletor-movel">
+      <Tabs items={abasMoveis} bind:value={movel} label="Zonas do diário" />
+    </div>
+  </div>
+
+  <section class="entrada" class:ativa={movel === 'entrada'}>
+    {@render entrada()}
+  </section>
+  <section class="painel-direito" class:ativa={movel !== 'entrada'}>
+    <div class="abas-desktop">
+      <Tabs items={abasDireita} bind:value={painelDireito} label="Painel do projeto" />
+    </div>
+    <div class="conteudo-direito">
+      {#if abaDireita === 'fechar'}
+        {@render fechar()}
+      {:else if abaDireita === 'telemetria'}
+        {@render telemetria(leitura)}
+      {:else if abaDireita === 'grafico'}
+        {@render grafico(leitura)}
+      {:else}
+        {@render diario()}
+      {/if}
+    </div>
+  </section>
+</div>
+
+<Drawer bind:open={gaveta} title="Contexto do projeto">
+  {@render contexto()}
+</Drawer>
+
+<style>
+  .bancada
+  {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-rows: auto auto;
+    align-items: start;
+    border: 1px solid var(--l-divisor);
+    border-radius: var(--raio);
+    background: var(--s-canvas);
+  }
+  .barra
+  {
+    grid-column: 1 / -1;
+    min-height: 50px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--l-divisor);
+    background: var(--s-painel);
+  }
+  .barra :global(.ui-button svg)
+  {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
+  .seletor-movel
+  {
+    display: none;
+  }
+  .entrada
+  {
+    min-width: 0;
+    padding: var(--size-5);
+    border-right: 1px solid var(--l-divisor);
+  }
+  .painel-direito
+  {
+    position: sticky;
+    top: calc(var(--header-altura) + 12px);
+    max-height: calc(100vh - var(--header-altura) - var(--status-altura) - 24px);
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--s-painel);
+  }
+  .conteudo-direito
+  {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+    padding: var(--size-4) var(--size-5) var(--size-5);
+  }
+  .abas-desktop
+  {
+    overflow-x: auto;
+  }
+  .abas-desktop :global(.tabs)
+  {
+    min-width: max-content;
+  }
+  @media (max-width: 840px)
+  {
+    .bancada
+    {
+      grid-template-columns: 1fr;
+    }
+    .barra
+    {
+      gap: 10px;
+      align-items: stretch;
+      flex-direction: column;
+    }
+    .seletor-movel
+    {
+      display: block;
+    }
+    .abas-desktop
+    {
+      display: none;
+    }
+    .entrada, .painel-direito
+    {
+      display: none;
+      border-right: none;
+    }
+    .painel-direito
+    {
+      position: static;
+      top: auto;
+      max-height: none;
+      overflow: visible;
+    }
+    .entrada.ativa, .painel-direito.ativa
+    {
+      display: block;
+      padding: 16px;
+    }
+    .painel-direito.ativa
+    {
+      display: flex;
+      padding: 0;
+    }
+  }
+</style>

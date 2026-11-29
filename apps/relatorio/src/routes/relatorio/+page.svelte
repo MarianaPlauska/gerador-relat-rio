@@ -11,6 +11,7 @@
   import { baixarPdf, gerarPdf } from '#lib/pdf.ts';
   import { baixarTexto, copiar, textoPacote, textoTeams } from '#lib/saidas.ts';
   import { contextoDoRelatorio, dataCurta, hoje, periodoDaSemana, semaforoDoRelatorio, semanasDisponiveis, type Periodo } from '#lib/semana.ts';
+  import { MODELOS_EXECUTIVOS, painelExecutivo } from '#lib/textosExecutivo.ts';
 
   let dados = $state<Dados>(carregar());
   // quem chega de um relatório vivo traz o período na URL
@@ -51,6 +52,10 @@
   const blocos = $derived(blocosDoRelatorio(modelo, notas));
   const mexido = $derived(!!notas.blocos?.[modelo.id]);
   const sugestao = $derived(resumoSugerido(ctx.frases));
+  const executivo = $derived((MODELOS_EXECUTIVOS as readonly string[]).includes(modelo.id));
+  const painel = $derived(executivo ? painelExecutivo(dados, ctx, notas.qualidadePct, notas.revisoes) : undefined);
+  const demandasPdf = $derived(ctx.atual.foto?.cards ?? []);
+  const resumoPronto = $derived(painel ? (modelo.id === 'fechamento-sexta' ? painel.resumoFechamento : painel.resumoExtrato) : sugestao);
   const semaforoAuto = $derived(semaforoDoRelatorio(ctx, {}));
   const nomesSemaforo: Record<CorSemaforo, string> = { verde: 'No caminho', amarelo: 'Atenção', vermelho: 'Fora da meta' };
   const pastas = $derived([...new Set([dados.prefixo, ...dados.registros.map((r) => r.pasta)])]);
@@ -137,7 +142,7 @@
     dados: $state.snapshot(dados) as Dados,
     ctx,
     notas: $state.snapshot(notas) as NotasRelatorio,
-    resumo: notas.resumo ?? sugestao,
+    resumo: notas.resumo ?? resumoPronto,
     modelo: $state.snapshot(modelo),
     blocos: $state.snapshot(blocos) as Bloco[],
   });
@@ -201,8 +206,7 @@
 
 <main>
   <aside>
-    <span class="prompt">&gt; relatório</span>
-    <h1>Gerador de PDF<span class="cursor">_</span></h1>
+    <h1>Gerador de PDF</h1>
 
     <div class="grupo">
       <label>Modelo
@@ -241,17 +245,51 @@
     <div class="bloco">
       <div class="titulo-bloco">
         <h2>Resumo executivo</h2>
-        <button class="link" onclick={() => anotar('resumo', sugestao)} disabled={!sugestao}>usar texto sugerido</button>
+        <button class="link" onclick={() => anotar('resumo', resumoPronto)} disabled={!resumoPronto}>usar texto sugerido</button>
       </div>
       <textarea
         rows="5"
-        value={notas.resumo ?? ''}
-        placeholder={sugestao || 'Em 2 ou 3 frases: como a semana está e o que muda para a gestão.'}
+        value={notas.resumo ?? resumoPronto}
+        placeholder={resumoPronto || 'Em 2 ou 3 frases: como a semana está e o que muda para a gestão.'}
         oninput={(e) => anotar('resumo', e.currentTarget.value || undefined)}
       ></textarea>
       <EscreverComIa instrucao="Escreva um resumo executivo de 3 a 4 frases sobre o período: como está o prazo contra a meta, o que mudou e o que pede atenção." fatos={() => textoPacote(dados, ctx, notas, true)} aceitar={(t) => anotar('resumo', t)} />
-      <p class="dica">Se ficar vazio, o PDF usa o texto sugerido pelo sistema.</p>
+      <p class="dica">{executivo ? 'Este texto já entra no PDF. Apague uma frase só se quiser reescrever.' : 'Se ficar vazio, o PDF usa o texto sugerido pelo sistema.'}</p>
+      {#if executivo}
+        <label class="marcavel">
+          <input type="checkbox" checked={!!notas.anexarPrints} onchange={(e) => anotar('anexarPrints', e.currentTarget.checked || undefined)} />
+          Incluir anexos de prints no final
+        </label>
+        {#if modelo.id === 'fechamento-sexta'}
+          <label>Qualidade (%)
+            <input type="number" min="0" max="100" value={notas.qualidadePct ?? painel?.qualidade ?? ''} oninput={(e) => anotar('qualidadePct', e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value))} />
+          </label>
+          <p class="dica">Meta de 95%. O número vem das entregas sem reabertura; ajuste se a leitura não bastar.</p>
+        {/if}
+      {/if}
     </div>
+
+    {#if executivo && demandasPdf.length}
+      <div class="bloco">
+        <h2>Demandas neste PDF</h2>
+        <p class="dica">Desmarque para tirar do documento. O título e o porquê podem ser reescritos antes de baixar.</p>
+        {#each demandasPdf as card (card.codigo)}
+          {@const revisao = notas.revisoes?.[card.codigo]}
+          <label class="marcavel">
+            <input type="checkbox" checked={!revisao?.fora} onchange={() => anotar('revisoes', { ...notas.revisoes, [card.codigo]: { ...revisao, fora: !revisao?.fora } })} />
+            <span class="maquina">{card.codigo}</span>
+          </label>
+          {#if !revisao?.fora}
+            <label>Título
+              <input value={revisao?.titulo ?? card.titulo ?? ''} oninput={(e) => anotar('revisoes', { ...notas.revisoes, [card.codigo]: { ...revisao, titulo: e.currentTarget.value } })} />
+            </label>
+            <label>Por quê
+              <textarea rows="2" value={revisao?.porque ?? card.porque ?? ''} oninput={(e) => anotar('revisoes', { ...notas.revisoes, [card.codigo]: { ...revisao, porque: e.currentTarget.value } })}></textarea>
+            </label>
+          {/if}
+        {/each}
+      </div>
+    {/if}
 
     <div class="bloco">
       <h2>O que o sistema percebeu</h2>
@@ -312,11 +350,11 @@
       <label>Destaques da semana
         <textarea rows="3" value={notas.destaques ?? ''} oninput={(e) => anotar('destaques', e.currentTarget.value || undefined)} placeholder="Entregas, avanços e o que deu certo."></textarea>
       </label>
-      <label>Decisões e apoio necessários
-        <textarea rows="3" value={notas.decisoes ?? ''} oninput={(e) => anotar('decisoes', e.currentTarget.value || undefined)} placeholder="O que a gestão precisa decidir ou destravar, com prazo."></textarea>
+      <label>Riscos e decisões
+        <textarea rows="3" value={notas.decisoes ?? painel?.decisoes ?? ''} oninput={(e) => anotar('decisoes', e.currentTarget.value || undefined)} placeholder="O que a gestão precisa decidir ou destravar, com prazo."></textarea>
       </label>
       <label>Próximos passos
-        <textarea rows="3" value={notas.proximosPassos ?? ''} oninput={(e) => anotar('proximosPassos', e.currentTarget.value || undefined)} placeholder="O que será feito, por quem, até quando e para quê."></textarea>
+        <textarea rows="3" value={notas.proximosPassos ?? painel?.proximos ?? ''} oninput={(e) => anotar('proximosPassos', e.currentTarget.value || undefined)} placeholder="O que será feito, por quem, até quando e para quê."></textarea>
       </label>
     </div>
 
@@ -385,7 +423,7 @@
     display: grid;
     grid-template-columns: 440px 1fr;
     gap: var(--size-5);
-    height: calc(100vh - 58px);
+    height: calc(100vh - 68px);
   }
   aside
   {
@@ -394,12 +432,7 @@
   }
   h1
   {
-    font-size: 2rem;
     margin: 4px 0 14px;
-  }
-  .cursor
-  {
-    color: var(--marca);
   }
   .grupo
   {

@@ -80,6 +80,7 @@ export interface CardSnapshot
   porque?: string | undefined;
   origens: OrigemLeitura[];
   avisosLeitura?: string[];
+  motivosRisco?: string[] | undefined;
 }
 
 export interface EtapaCard

@@ -183,8 +183,7 @@
 </script>
 
 <main>
-  <span class="prompt">&gt; perfil</span>
-  <h1>Meu perfil e painel pessoal<span class="cursor">_</span></h1>
+  <h1>Meu perfil e painel pessoal</h1>
 
   <!-- DASHBOARD PESSOAL: MEUS PEDIDOS, LISTAS E RETORNOS DE LINKS -->
   <section class="cartao painel-pessoal">

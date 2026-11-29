@@ -97,8 +97,8 @@
     {@const atraso = diasSemRegistro(v, dia, definicoesPadrao.feriados)}
     <header>
       <div>
-        <span class="prompt">&gt; <a href="/vivos">checklist diário</a> / {acharModelo(dados, v.modeloId).nome}</span>
-        <h1>{v.nome}<span class="cursor">_</span></h1>
+        <p class="apoio"><a href="/vivos">Checklist diário</a> · {acharModelo(dados, v.modeloId).nome}</p>
+        <h1>{v.nome}</h1>
       </div>
       <button class="principal" onclick={() => abrirNoRelatorio(v)}>Abrir no Relatório</button>
     </header>
@@ -192,8 +192,7 @@
       </aside>
     </div>
   {:else}
-    <span class="prompt">&gt; vivos</span>
-    <h1>Checklist diário<span class="cursor">_</span></h1>
+    <h1>Checklist diário</h1>
     <p class="dica">Um relatório que fica aberto: você registra um pouco por dia, marca o checklist e, no fim, gera o PDF.</p>
 
     <section class="cartao">

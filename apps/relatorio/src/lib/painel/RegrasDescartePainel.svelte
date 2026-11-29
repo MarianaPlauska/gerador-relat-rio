@@ -3,12 +3,13 @@
   import { lerColagem } from '#lib/colagem.ts';
   import { lerImagem } from '#lib/ocr.ts';
 
-  let { regras, prefixo, aoAdicionarRegras, aoRemoverRegra, aoLimparRegras }: {
+  let { regras, prefixo, aoAdicionarRegras, aoRemoverRegra, aoLimparRegras, iniciaAberta = false }: {
     regras: string[];
     prefixo: string;
     aoAdicionarRegras: (novas: string[]) => void;
     aoRemoverRegra: (regra: string) => void;
     aoLimparRegras: () => void;
+    iniciaAberta?: boolean;
   } = $props();
 
   let textoDigitado = $state('');
@@ -78,7 +79,7 @@
   }
 </script>
 
-<details class="cartao regras-descarte-box">
+<details class="regras-descarte-box" open={iniciaAberta}>
   <summary>
     Regras de descarte nos prints ({regras.length} {regras.length === 1 ? 'regra ativa' : 'regras ativas'}) · escreva ou cole um print do que deve ser ignorado
   </summary>
@@ -153,7 +154,7 @@
 
 <style>
   .regras-descarte-box { padding: 10px 14px; margin-bottom: 12px; }
-  summary { cursor: var(--cursor-clique); color: var(--marca); font-weight: 600; font-size: 0.88rem; }
+  summary { cursor: var(--cursor-clique); color: var(--t-1); font-weight: 600; font-size: 0.875rem; }
   .dica { margin: 8px 0 6px; font-size: 0.82rem; color: var(--suave); }
   .linha-regras-input { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
   .zona-regras { width: 100%; background: var(--superficie-2); border: 1.5px dashed var(--borda-forte); border-radius: var(--raio-pequeno); padding: 8px 10px; font-size: 0.84rem; resize: vertical; }

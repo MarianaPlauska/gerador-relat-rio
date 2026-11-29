@@ -1,13 +1,17 @@
 <script lang="ts">
   import type { ResumoPessoaProjeto } from '@supervisao/core';
+  import ChevronIcon from '../icones/ChevronIcon.svelte';
+  import InputGroup from '#lib/ui/InputGroup.svelte';
+  import ProgressBar from '#lib/ui/ProgressBar.svelte';
   import DetalhePessoa from './DetalhePessoa.svelte';
 
-  let { pessoas, projeto, expandida = $bindable(null), aoAdicionar, aoUmAUm }: {
+  let { pessoas, projeto, expandida = $bindable(null), aoAdicionar, aoUmAUm, aoCapacidade }: {
     pessoas: ResumoPessoaProjeto[];
     projeto: string;
     expandida?: string | null;
     aoAdicionar: (nome: string) => void;
     aoUmAUm: (pessoaId: string) => void;
+    aoCapacidade: (pessoaId: string, horas: string) => void;
   } = $props();
 
   let novo = $state('');
@@ -35,7 +39,7 @@
         <tr>
           <th>Pessoa</th>
           <th class="d">Tarefas</th>
-          <th class="d" title="Tempo estipulado na semana / capacidade semanal">Horas</th>
+          <th class="d" title="Horas estimadas e carga horária semanal editável">Carga h/sem</th>
           <th title="No ritmo, em risco e atrasadas">Ritmo</th>
           <th class="d" title="Nível de entrega na semana">Entrega</th>
           <th></th>
@@ -44,15 +48,26 @@
       <tbody>
         {#each pessoas as p (p.pessoa.id)}
           {@const aberta = expandida === p.pessoa.id}
+          {@const carga = p.capacidadeHorasSemana > 0 ? Math.min(100, Math.round((p.horasEstipuladasSemana / p.capacidadeHorasSemana) * 100)) : 0}
           <tr class="pessoa" class:aberta class:livre={p.total === 0} onclick={() => (expandida = aberta ? null : p.pessoa.id)}>
             <td>
               <button type="button" class="nome" aria-expanded={aberta} onclick={(e) => { e.stopPropagation(); expandida = aberta ? null : p.pessoa.id; }}>
-                <span class="seta">{aberta ? '▾' : '▸'}</span>{p.pessoa.nome}
+                <span class="seta"><ChevronIcon aberto={aberta} /></span>{p.pessoa.nome}
               </button>
               {#if p.estagioCritico}<span class="pilula atrasado" title={p.motivoEstagioCritico}>sobrecarregada</span>{/if}
             </td>
             <td class="d">{p.total}</td>
-            <td class="d" title="{p.probabilidadeMaisServicosPct}% de chance de absorver mais serviços">{p.horasEstipuladasSemana}h / {p.capacidadeHorasSemana}h</td>
+            <td class="d carga" title="{p.probabilidadeMaisServicosPct}% de chance de absorver mais serviços">
+              <span class="capacidade" onclick={(e) => e.stopPropagation()}>
+                {p.horasEstipuladasSemana}h /
+                <input type="number" min="4" max="120" value={p.capacidadeHorasSemana || 40} aria-label="Carga horária semanal de {p.pessoa.nome}" onchange={(e) => aoCapacidade(p.pessoa.id, e.currentTarget.value)} />h
+              </span>
+              <ProgressBar
+                value={carga}
+                label={`Carga de ${p.pessoa.nome}`}
+                tone={carga > 90 ? 'danger' : carga > 75 ? 'warning' : 'brand'}
+              />
+            </td>
             <td>
               {#if p.total === 0}
                 <span class="mudo">livre na semana</span>
@@ -76,8 +91,14 @@
   </div>
 
   <div class="adicionar">
-    <input bind:value={novo} placeholder="Adicionar pessoa ao projeto {projeto}" onkeydown={(e) => e.key === 'Enter' && adicionar()} aria-label="Nome da pessoa" />
-    <button type="button" onclick={adicionar} disabled={!novo.trim()}>Adicionar</button>
+    <InputGroup
+      bind:value={novo}
+      placeholder="Adicionar pessoa ao projeto {projeto}"
+      label="Nome da pessoa"
+      actionLabel="Adicionar pessoa"
+      disabled={!novo.trim()}
+      onaction={adicionar}
+    />
   </div>
 </section>
 
@@ -145,6 +166,26 @@
   th.d
   {
     font-family: var(--fonte-texto);
+  }
+  .carga
+  {
+    min-width: 140px;
+    display: grid;
+    gap: 6px;
+    justify-items: end;
+  }
+  .capacidade
+  {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .capacidade input
+  {
+    width: 52px;
+    min-height: 28px;
+    padding: 2px 6px;
+    text-align: right;
   }
   .pessoa
   {
@@ -235,15 +276,8 @@
   }
   .adicionar
   {
-    display: flex;
-    gap: 8px;
     margin-top: 12px;
     padding-top: 12px;
     border-top: 1px solid var(--borda);
-  }
-  .adicionar input
-  {
-    flex: 1;
-    min-width: 0;
   }
 </style>

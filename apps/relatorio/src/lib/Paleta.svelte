@@ -26,7 +26,7 @@
   {
     const dados = carregar();
     const paginas: [string, string, string?][] = [
-      ['Início', '/'], ['Diário do painel', '/painel'], ['Cards', '/cards'], ['Semana', '/semana'], ['Calendário', '/calendario'], ['Atas e Combinados', '/atas'], ['Listas', '/listas'], ['Fluxos', '/fluxos'], ['Planilhas', '/planilhas'], ['Priorização', '/priorizacao'],
+      ['Início', '/'], ['Diário do painel', '/painel'], ['Cards', '/cards'], ['Semana', '/semana'], ['Calendário', '/calendario'], ['Atas e combinados', '/atas'], ['Listas', '/listas'], ['Fluxos', '/fluxos'], ['Planilhas', '/planilhas'], ['Priorização', '/priorizacao'],
       ['Checklist diário', '/vivos'], ['Relatório (PDF)', '/relatorio'], ['Visão do mês', '/mes'], ['Modelos de relatório', '/modelos'],
       ['Retornos dos links', '/retornos'], ['Meu perfil', '/perfil'], ['Roadmap', '/roadmap'],
     ];
@@ -190,7 +190,7 @@
     border-radius: 0;
     background: transparent;
     padding: var(--size-4);
-    font-family: var(--fonte-maquina);
+    font-family: var(--fonte-ui);
     font-size: 1rem;
   }
   .paleta-busca:focus
@@ -226,11 +226,9 @@
   }
   .grupo
   {
-    font-family: var(--fonte-maquina);
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--marca);
+    font-family: var(--fonte-ui);
+    font-size: 0.75rem;
+    color: var(--t-2);
   }
   .nome
   {

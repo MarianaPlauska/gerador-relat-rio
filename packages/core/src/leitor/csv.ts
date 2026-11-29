@@ -1,4 +1,5 @@
 import type { CardSnapshot, Pessoa } from '../tipos';
+import { classificarRiscos, lerSinaisDaDescricao } from './descricao';
 import { numeroBr, semAcento } from './normalizar';
 
 // o Excel em português costuma exportar "CSV" com ; em vez de , (o , é o separador decimal no Brasil): olha a primeira linha e usa o que aparece mais
@@ -73,7 +74,7 @@ export interface LeituraCsv
 }
 
 // "Exportar CSV" da lista de Demandas do painel
-export function lerCsvDemandas(texto: string, opcoes: { prefixo: string; pessoas: Pessoa[] }): LeituraCsv
+export function lerCsvDemandas(texto: string, opcoes: { prefixo: string; pessoas: Pessoa[]; hoje?: string }): LeituraCsv
 {
   const [cabecalho, ...linhas] = lerCsv(texto.replace(/^﻿/, ''));
   const col = (nome: string) => cabecalho!.findIndex((c) => semAcento(c.trim()) === semAcento(nome));
@@ -104,7 +105,14 @@ export function lerCsvDemandas(texto: string, opcoes: { prefixo: string; pessoas
     {
       if (valor !== undefined && valor !== '') card[chave] = valor;
     };
-    definir('titulo', l[i.descricao]?.split('\n').map((x) => x.trim()).find(Boolean));
+    const descricao = l[i.descricao]?.trim() ?? '';
+    const sinais = lerSinaisDaDescricao(descricao, l[i.tipo]?.trim() ?? '');
+    definir('titulo', descricao.split('\n').map((x) => x.trim()).find(Boolean));
+    definir('descricaoCompleta', descricao);
+    definir('porque', sinais.porque);
+    definir('previsao', sinais.prazo);
+    if (sinais.dataFixada) card.dataFixada = true;
+    if (sinais.flags.length) card.avisosLeitura = sinais.flags;
     definir('sistema', l[i.tipo]?.trim());
     definir('abertura', dataCsv(l[i.abertura] ?? ''));
     definir('statusCard', l[i.status]?.trim());
@@ -114,5 +122,6 @@ export function lerCsvDemandas(texto: string, opcoes: { prefixo: string; pessoas
     porCodigo.set(codigo, card);
   }
   const outrosPrefixos = daPasta.length ? [] : [...new Set(comId.map((l) => codigoDe(l).split('-')[0]!))];
-  return { cards: [...porCodigo.values()], repetidos, ...(outrosPrefixos.length ? { outrosPrefixos } : {}) };
+  const cards = classificarRiscos([...porCodigo.values()], { hoje: opcoes.hoje, pessoas: opcoes.pessoas });
+  return { cards, repetidos, ...(outrosPrefixos.length ? { outrosPrefixos } : {}) };
 }

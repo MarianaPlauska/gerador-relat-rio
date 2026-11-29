@@ -1,88 +1,48 @@
-/* base do design do OrbisOS: escala da Open Props (espaços, raios, sombras, curvas) e as cores nossas.
-   As telas usam só as variáveis abaixo; o tema troca os valores, não as telas. */
+/* OrbisOS: bancada operacional. Superfícies neutras, assinatura esmeralda e cor semântica só para estado.
+   Os nomes antigos (--fundo, --marca, --fonte-maquina) continuam e apontam para os tokens novos. */
 @import 'open-props/sizes';
 @import 'open-props/borders';
 @import 'open-props/shadows';
 @import 'open-props/easings';
+@import './lib/ui/tokens.css';
+@import './lib/ui/primitives.css';
 
-/* escuro tecnológico refinado (carbono-obsidiana com esmeralda neon): sem tom azulado e sem tom de verde musgo velho, destacando a grade geométrica de quadrados */
 :root
 {
-  color-scheme: dark;
-  --fundo: #1c222a;
-  --superficie: #232a33;
-  --superficie-2: #2b333d;
-  --borda: #35404c;
-  --borda-forte: #485564;
-  --texto: #e6ebf0;
-  --suave: #a0abb7;
-  --marca: #00e599;
-  --sobre-marca: #011910;
-  --marca-escura: #07120e;
-  --barra: #181d24;
-  --marca-clara: rgb(0 229 153 / 14%);
-  --verde: #00e599;
-  --verde-fundo: rgb(0 229 153 / 13%);
-  --amarelo: #f59e0b;
-  --amarelo-fundo: rgb(245 158 11 / 14%);
-  --laranja: #f97316;
-  --laranja-fundo: rgb(249 115 22 / 14%);
-  --vermelho: #ef4444;
-  --vermelho-fundo: rgb(239 68 68 / 14%);
-  --azul: #38bdf8;
-  --azul-fundo: rgb(56 189 248 / 13%);
-  --grade-fundo: rgb(255 255 255 / 4%);
-  --sombra: 0 1px 2px rgb(0 0 0 / 28%);
-  --brilho: 0 0 0 1px var(--borda-forte);
-  --raio: var(--radius-2);
-  --raio-pequeno: 3px;
-  --fonte-pixel: "Pixelify Sans", "Courier Prime", monospace;
-  --brilho-mouse: rgb(255 255 255 / 3%);
-  --brilho-hover: rgb(255 255 255 / 6%);
+  --fundo: var(--s-canvas);
+  --superficie: var(--s-painel);
+  --superficie-2: var(--s-elevada);
+  --borda: var(--l-divisor);
+  --borda-forte: var(--l-controle);
+  --texto: var(--t-1);
+  --suave: var(--t-2);
+  --mudo: var(--t-3);
+  --sobre-marca: var(--sobre-acao);
+  --barra: var(--s-painel);
+  --marca-clara: var(--marca-suave);
+  --verde: var(--ok);
+  --verde-fundo: var(--ok-fundo);
+  --amarelo: var(--alerta);
+  --amarelo-fundo: var(--alerta-fundo);
+  --laranja: var(--alerta);
+  --laranja-fundo: var(--alerta-fundo);
+  --vermelho: var(--erro);
+  --vermelho-fundo: var(--erro-fundo);
+  --azul: var(--info);
+  --azul-fundo: var(--info-fundo);
+  --grade-fundo: transparent;
+  --sombra: none;
+  --brilho: none;
+  --fonte-maquina: var(--fonte-mono);
+  --fonte-texto: var(--fonte-ui);
+  --cor-barra: var(--marca);
+  --fundo-barra: var(--s-campo);
+  --brilho-mouse: transparent;
+  --brilho-hover: transparent;
   --espaco: var(--size-5);
-  --curva: var(--ease-3);
-  --fonte-maquina: "Courier Prime", "Courier New", monospace;
-  --fonte-texto: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
-  --cor-barra: #00e599;
-  --fundo-barra: #2b333d;
-  --cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2720%27%20height%3D%2722%27%20viewBox%3D%270%200%2026%2028%27%3E%3Cpath%20d%3D%27M3%202%20L3%2021%20L8%2016%20L12%2025%20L16%2023.5%20L12%2015%20L19%2015%20Z%27%20fill%3D%27%230b0e11%27%20stroke%3D%27%2300e599%27%20stroke-width%3D%272%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") 2 2, auto;
-  --cursor-clique: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2720%27%20height%3D%2722%27%20viewBox%3D%270%200%2026%2028%27%3E%3Cpath%20d%3D%27M3%202%20L3%2021%20L8%2016%20L12%2025%20L16%2023.5%20L12%2015%20L19%2015%20Z%27%20fill%3D%27%2300e599%27%20stroke%3D%27%230b0e11%27%20stroke-width%3D%272%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") 2 2, pointer;
-}
-
-:root[data-tema='claro']
-{
-  color-scheme: light;
-  --fundo: #f5f4f1;
-  --superficie: #ffffff;
-  --superficie-2: #f8f7f4;
-  --borda: #e6e2db;
-  --borda-forte: #d2cdc4;
-  --texto: #121614;
-  --suave: #646a70;
-  --marca: #12a454;
-  --sobre-marca: #ffffff;
-  --marca-escura: #0e1311;
-  --barra: #141922;
-  --marca-clara: #e3f6ea;
-  --verde: #1a7f43;
-  --verde-fundo: #e7f5ec;
-  --amarelo: #9a6700;
-  --amarelo-fundo: #fff6d9;
-  --laranja: #b8651c;
-  --laranja-fundo: #fdf0e3;
-  --vermelho: #c0261a;
-  --vermelho-fundo: #fdecea;
-  --azul: #175cd3;
-  --azul-fundo: #eaf1fd;
-  --grade-fundo: rgb(14 19 17 / 3.5%);
-  --sombra: 0 1px 2px rgb(14 19 17 / 5%), 0 4px 16px rgb(14 19 17 / 7%);
-  --brilho: 0 0 0 1px rgb(18 164 84 / 35%), 0 0 0 4px rgb(18 164 84 / 8%);
-  --cor-barra: #12a454;
-  --fundo-barra: #dceee3;
-  --brilho-mouse: rgb(18 164 84 / 5%);
-  --brilho-hover: rgb(18 164 84 / 12%);
-  --cursor: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2720%27%20height%3D%2722%27%20viewBox%3D%270%200%2026%2028%27%3E%3Cpath%20d%3D%27M3%202%20L3%2021%20L8%2016%20L12%2025%20L16%2023.5%20L12%2015%20L19%2015%20Z%27%20fill%3D%27%2310141a%27%20stroke%3D%27%2312a454%27%20stroke-width%3D%272%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") 2 2, auto;
-  --cursor-clique: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2720%27%20height%3D%2722%27%20viewBox%3D%270%200%2026%2028%27%3E%3Cpath%20d%3D%27M3%202%20L3%2021%20L8%2016%20L12%2025%20L16%2023.5%20L12%2015%20L19%2015%20Z%27%20fill%3D%27%2312a454%27%20stroke%3D%27%2310141a%27%20stroke-width%3D%272%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") 2 2, pointer;
+  --curva: var(--motion-ease);
+  --cursor: auto;
+  --cursor-clique: pointer;
 }
 
 *
@@ -138,20 +98,10 @@ body
   transition: background-color var(--curva) 0.2s, color var(--curva) 0.2s;
 }
 
-/* fundo limpo: efeito tecnológico sutil que acompanha apenas o movimento do mouse */
-body::before
-{
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background: radial-gradient(460px circle at var(--mx, -999px) var(--my, -999px), var(--brilho-mouse), transparent 70%);
-}
-
 a
 {
   color: var(--marca);
+  text-underline-offset: 2px;
 }
 
 h1, h2, h3
@@ -163,11 +113,11 @@ h1, h2, h3
 }
 h1
 {
-  font-family: var(--fonte-pixel);
-  font-weight: 700;
-  font-size: clamp(2rem, 4.2vw, 2.9rem);
-  line-height: 1.05;
-  letter-spacing: 0.01em;
+  font-family: var(--fonte-display);
+  font-weight: 600;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
 }
 h2
 {
@@ -240,6 +190,7 @@ button, .botao
   font-family: var(--fonte-texto);
   font-weight: 500;
   font-size: 0.88rem;
+  text-decoration: none;
   padding: var(--size-2) var(--size-3);
   border-radius: var(--raio-pequeno);
   border: 1px solid var(--borda-forte);
@@ -247,12 +198,16 @@ button, .botao
   color: var(--texto);
   cursor: var(--cursor-clique);
   display: inline-block;
-  transition: border-color 0.15s var(--curva), color 0.15s var(--curva), background 0.15s var(--curva), transform 0.1s var(--curva);
+  transition:
+    border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease),
+    background var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
 }
 button:hover:not(:disabled), .botao:hover
 {
-  border-color: var(--suave);
-  background: color-mix(in srgb, var(--superficie-2) 80%, var(--texto));
+  border-color: var(--l-forte);
+  background: var(--s-hover);
 }
 button:active:not(:disabled)
 {
@@ -260,23 +215,29 @@ button:active:not(:disabled)
 }
 button:disabled
 {
-  opacity: 0.45;
+  opacity: 1;
+  color: var(--t-3);
+  background: var(--s-campo);
+  border-color: var(--l-divisor);
   cursor: var(--cursor);
 }
 button.principal, a.botao.principal
 {
-  background: var(--marca);
-  border-color: var(--marca);
-  color: var(--sobre-marca);
-  font-weight: 700;
+  background: var(--acao);
+  border-color: var(--acao);
+  color: var(--sobre-acao);
+  font-weight: 600;
 }
 button.principal:hover:not(:disabled), a.botao.principal:hover
 {
-  filter: brightness(1.1);
+  filter: none;
+  background: var(--acao-hover);
+  border-color: var(--acao-hover);
+  color: var(--sobre-acao);
 }
-button.principal:hover:not(:disabled), a.botao.principal:hover
+:focus:not(:focus-visible)
 {
-  border-color: var(--marca);
+  outline: none;
 }
 :focus-visible
 {
@@ -289,16 +250,24 @@ input, select, textarea
   font: inherit;
   font-size: 0.9rem;
   color: var(--texto);
-  background: var(--superficie-2);
+  background: var(--s-campo);
   border: 1px solid var(--borda-forte);
   border-radius: var(--raio-pequeno);
   padding: var(--size-1) var(--size-2);
+  transition:
+    border-color var(--motion-fast) var(--motion-ease),
+    background var(--motion-fast) var(--motion-ease),
+    box-shadow var(--motion-fast) var(--motion-ease);
+}
+input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled)
+{
+  border-color: var(--l-forte);
 }
 input:focus, select:focus, textarea:focus
 {
   outline: none;
   border-color: var(--marca);
-  box-shadow: 0 0 0 3px var(--marca-clara);
+  box-shadow: 0 0 0 3px var(--marca-suave);
 }
 input::placeholder, textarea::placeholder
 {
@@ -307,7 +276,7 @@ input::placeholder, textarea::placeholder
 }
 input[type="checkbox"], input[type="radio"]
 {
-  accent-color: var(--marca);
+  accent-color: var(--t-1);
 }
 label
 {
@@ -324,10 +293,10 @@ table
 th
 {
   text-align: left;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--suave);
+  letter-spacing: 0.04em;
+  color: var(--t-2);
   font-weight: 600;
 }
 th, td
@@ -352,30 +321,32 @@ th, td
   border-color: var(--borda-forte);
 }
 
-/* cabeçalho padrão das telas: "> nome" + título + linha de apoio */
-.prompt
+.prompt, .apoio
 {
-  font-family: var(--fonte-maquina);
-  font-size: 0.85rem;
-  color: var(--marca);
+  display: block;
+  margin: 0 0 8px;
+  font-family: var(--fonte-ui);
+  font-size: 0.8125rem;
+  color: var(--t-2);
 }
-.cursor
+.apoio .maquina, .prompt .maquina
 {
-  color: var(--marca);
-  animation: piscar 1.1s steps(1) infinite;
+  color: var(--t-1);
 }
-@keyframes piscar
+.apoio a
 {
-  50%
-  {
-    opacity: 0;
-  }
+  color: var(--t-1);
+  text-decoration: none;
+}
+.apoio a:hover
+{
+  text-decoration: underline;
 }
 
 .dica
 {
-  color: var(--suave);
-  font-size: 0.86rem;
+  color: var(--t-2);
+  font-size: 0.8125rem;
 }
 
 .aviso
@@ -424,11 +395,9 @@ th, td
 
 .etiqueta
 {
-  font-size: 0.74rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 0.8125rem;
   font-weight: 500;
-  color: var(--suave);
+  color: var(--t-2);
 }
 
 /* os gráficos svg têm cores fixas (o mesmo desenho vai para o PDF); na tela, seguem o tema */
@@ -468,25 +437,4 @@ th, td
 ::-webkit-scrollbar-track
 {
   background: transparent;
-}
-
-/* placas de número: cantos cortados e uma luz de estado */
-.kpi
-{
-  position: relative;
-}
-.kpi::after
-{
-  content: '';
-  position: absolute;
-  top: 14px;
-  right: 16px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--marca);
-}
-.kpi.alerta::after
-{
-  background: var(--amarelo);
 }

@@ -261,8 +261,7 @@
 <svelte:window onclick={() => (menu = undefined)} onkeydown={(e) => e.key === 'Escape' && (menu = undefined)} />
 
 <main>
-  <span class="prompt">&gt; listas</span>
-  <h1>Listas de checagem<span class="cursor">_</span></h1>
+  <h1>Listas de checagem</h1>
   <p class="dica">
     Fases com data, etapas suas, uma linha por empresa e um diário com tudo o que você marcou e anotou.
     <span class="pilula" class:verde={nuvem.estado === 'ok'} class:amarelo={nuvem.estado === 'sincronizando' || nuvem.estado === 'sem_login'} class:atencao={nuvem.estado === 'erro'}>
@@ -664,20 +663,9 @@
   {
     padding-bottom: 96px;
   }
-  .prompt
-  {
-    font-family: var(--fonte-maquina);
-    font-size: 0.85rem;
-    color: var(--marca);
-  }
   h1
   {
-    font-size: 2rem;
     margin: 4px 0 6px;
-  }
-  .cursor
-  {
-    color: var(--marca);
   }
   h2
   {

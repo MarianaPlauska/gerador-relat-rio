@@ -3,9 +3,13 @@
 </script>
 
 <section class="vazio">
+  <svg class="marca" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+    <circle cx="16" cy="16" r="10" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="16" cy="16" r="2.2" fill="currentColor" />
+  </svg>
   <div class="texto">
-    <h2>Nenhum print salvo para {projeto}</h2>
-    <p>Sem uma leitura do painel não há o que medir. Cole o primeiro print ou arquivo CSV no diário: a tela passa a mostrar a saúde da semana, as tarefas e a carga de cada pessoa.</p>
+    <h2>Sem leitura de <span class="maquina">{projeto}</span></h2>
+    <p>A posição, o período e o desvio aparecem quando o primeiro print ou CSV entra no diário.</p>
   </div>
   <a href="/painel" class="botao principal">Abrir diário do painel</a>
 </section>
@@ -13,33 +17,50 @@
 <style>
   .vazio
   {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
-    gap: 16px 32px;
-    padding: 20px 22px;
-    background: var(--superficie);
-    border: 1px dashed var(--borda-forte);
+    gap: 16px;
+    padding: 16px 20px;
+    background: var(--s-painel);
+    border: 1px solid var(--l-divisor);
     border-radius: var(--raio);
+  }
+  .marca
+  {
+    color: var(--t-2);
   }
   .texto
   {
-    max-width: 62ch;
+    min-width: 0;
   }
   h2
   {
     margin: 0 0 4px;
-    font-size: 1.05rem;
+    font-size: 1rem;
+    font-weight: 600;
   }
   p
   {
     margin: 0;
-    color: var(--suave);
-    font-size: 0.92rem;
+    color: var(--t-2);
+    font-size: 0.875rem;
   }
   a
   {
     text-decoration: none;
+    white-space: nowrap;
+  }
+  @media (max-width: 720px)
+  {
+    .vazio
+    {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    a
+    {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
   }
 </style>

@@ -83,8 +83,7 @@
 <main>
   <header>
     <div>
-      <span class="prompt">&gt; calendário</span>
-      <h1>Calendário<span class="cursor">_</span></h1>
+      <h1>Calendário</h1>
     </div>
     <div class="nav-mes">
       <button type="button" onclick={() => mudarMes(-1)}>Anterior</button>
@@ -102,7 +101,8 @@
 
   <div class="filtros">
     {#each tiposEventoCalendario as tipo (tipo.id)}
-      <button type="button" class="filtro ev-{tipo.id}" class:ligado={ativos[tipo.id]} aria-pressed={ativos[tipo.id]} onclick={() => (ativos[tipo.id] = !ativos[tipo.id])}>
+      <button type="button" class="filtro" class:ligado={ativos[tipo.id]} aria-pressed={ativos[tipo.id]} onclick={() => (ativos[tipo.id] = !ativos[tipo.id])}>
+        <i class="ponto {tipo.id}" aria-hidden="true"></i>
         {tipo.nome} <span class="num">{contagem[tipo.id]}</span>
       </button>
     {/each}
@@ -112,7 +112,7 @@
   <p class="dica">{noMes.length} {noMes.length === 1 ? 'marca' : 'marcas'} em {rotuloMes(mes)}{#if ocultos} · {ocultos} {ocultos === 1 ? 'concluído oculto' : 'concluídos ocultos'}{/if}</p>
 
   {#if eventos.length === 0}
-    <p class="aviso">Ainda não há datas. Clique num dia para marcar algo, ou cole um print do painel, monte o plano da semana ou registre uma ata.</p>
+    <p class="vazio-datas">Ainda não há datas. Clique num dia para marcar algo, ou cole um print do painel, monte o plano da semana ou registre uma ata.</p>
   {/if}
 
   <GradeCalendario {vista} {hojeIso} rotulo={rotuloMes(mes)} bind:diaAberto />
@@ -131,7 +131,11 @@
   {
     min-width: 12rem;
     text-align: center;
-    font-family: var(--fonte-maquina);
+    font-family: var(--fonte-display);
+    font-size: 1rem;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--t-1);
   }
   .origem
   {
@@ -147,12 +151,40 @@
   }
   .filtro
   {
-    opacity: 0.55;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 30px;
+    padding: 4px 10px;
+    background: var(--s-elevada);
+    border: 1px solid var(--l-divisor);
+    color: var(--t-3);
+  }
+  .filtro:hover:not(:disabled)
+  {
+    background: var(--s-hover);
+    border-color: var(--l-controle);
+    color: var(--t-2);
   }
   .filtro.ligado
   {
-    opacity: 1;
+    background: var(--s-hover);
+    border-color: var(--t-2);
+    color: var(--t-1);
   }
+  .ponto
+  {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--t-3);
+  }
+  .ponto.vencimento { background: var(--erro); }
+  .ponto.previsao, .ponto.reuniao { background: var(--info); }
+  .ponto.plano { background: var(--ok); }
+  .ponto.combinado, .ponto.risco { background: var(--alerta); }
+  .ponto.inicio, .ponto.marca { background: var(--marca); }
+  .ponto.onda, .ponto.ausencia { background: var(--t-2); }
   .filtro .num
   {
     font-variant-numeric: tabular-nums;
@@ -163,5 +195,15 @@
     align-items: center;
     gap: var(--size-1);
     margin-left: var(--size-2);
+  }
+  .vazio-datas
+  {
+    max-width: 68rem;
+    margin: 4px 0 16px;
+    padding: 12px 14px;
+    background: var(--s-elevada);
+    border-left: 2px solid var(--l-controle);
+    color: var(--t-2);
+    font-size: 0.8125rem;
   }
 </style>

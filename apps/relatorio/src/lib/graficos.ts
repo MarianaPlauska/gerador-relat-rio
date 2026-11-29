@@ -3,7 +3,7 @@ export const cores = {
   tinta: '#121614',
   suave: '#6b6f76',
   grade: '#e7e4de',
-  marca: '#12a454',
+  marca: '#236A43',
   marcaClara: '#b5e6c8',
   verde: '#2e9e5b',
   amarelo: '#d99a00',

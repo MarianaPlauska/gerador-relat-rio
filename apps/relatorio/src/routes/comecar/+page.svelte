@@ -57,8 +57,7 @@
 
 <div class="tela-comecar">
   <main class="caixa-comecar">
-    <span class="prompt">&gt; comecar</span>
-    <h1>Vamos começar<span class="cursor">_</span></h1>
+    <h1>Vamos começar</h1>
 
     <section class="cartao caixa-inicio">
       <div class="passos" role="list" aria-label="Passos">
@@ -128,11 +127,6 @@
   {
     width: 100%;
     max-width: 680px;
-  }
-  .caixa-comecar > .prompt
-  {
-    display: block;
-    margin-bottom: var(--size-1);
   }
   .caixa-comecar > h1
   {

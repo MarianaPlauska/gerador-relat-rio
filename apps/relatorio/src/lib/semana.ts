@@ -72,5 +72,11 @@ export const dataMedia = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.sli
 
 export function semaforoDoRelatorio(ctx: Contexto, notas: NotasRelatorio): CorSemaforo | undefined
 {
-  return notas.semaforo ?? semaforoPrazo(ctx.atual.foto?.totais.dentroDoPrazoPct, ctx.meta, definicoesPadrao.semaforo.amareloAte);
+  if (notas.semaforo) return notas.semaforo;
+  const cards = ctx.atual.foto?.cards ?? [];
+  const atrasoOuBloqueio = cards.some((c) => c.ritmoPainel === 'atrasado' || c.situacao === 'atrasado' || /cr[ií]tica/i.test(c.prioridadeCard ?? '') || c.motivosRisco?.some((m) => /bloqueio|cr[ií]tica/i.test(m)));
+  const emRisco = cards.some((c) => c.ritmoPainel === 'em_risco' || (c.motivosRisco?.length ?? 0) > 0);
+  if (atrasoOuBloqueio) return 'vermelho';
+  if (emRisco) return 'amarelo';
+  return semaforoPrazo(ctx.atual.foto?.totais.dentroDoPrazoPct, ctx.meta, definicoesPadrao.semaforo.amareloAte) ?? (cards.length ? 'verde' : undefined);
 }

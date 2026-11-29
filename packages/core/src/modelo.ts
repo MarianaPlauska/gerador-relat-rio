@@ -4,6 +4,9 @@ import type { PlanoPessoa, PlanoSemana, TotaisPainel } from './tipos';
 export const nomesSecoes = {
   resumo: 'Resumo executivo',
   extrato: 'Extrato da semana',
+  extratoSegunda: 'Plano semanal da equipe',
+  fechamentoSexta: 'Fechamento semanal',
+  diretoria: 'Acompanhamento para a diretoria',
   prazos: 'Prazos das tarefas',
   tarefas: 'Tarefas por pessoa',
   apresentacao: 'Apresentação e metodologia',
@@ -29,6 +32,9 @@ export type SecaoPadrao = keyof typeof nomesSecoes;
 export const descricoesSecoes: Record<SecaoPadrao, string> = {
   resumo: 'semáforo, resumo escrito, quadro-resumo dos indicadores-chave e principais constatações',
   extrato: 'extrato da reunião de segunda: metas do mês, quem fica com o quê com estimado x realizado e etapas, riscos de prazo e avisos de 48 h, backlog, entradas e saídas, e o que cada pessoa vai fazer e por quê',
+  extratoSegunda: 'plano de segunda: demandas da semana, carga contra a capacidade, quem fica com o quê, riscos com 48 h de antecedência e saldo do backlog',
+  fechamentoSexta: 'fechamento de sexta: entregas no prazo contra a meta do mês, qualidade, saúde do backlog e estimado contra realizado',
+  diretoria: 'relatório para a diretoria: capa, resumo da supervisão, listagem da semana, relações e atrasos entre semanas, telemetria e encaminhamentos',
   prazos: 'o que já passou do prazo, o que vence neste período e o que vence depois, pela previsão de resolução lida nos prints',
   tarefas: 'as tarefas de cada pessoa na ordem escolhida no painel, com etapas, prazo e situação',
   apresentacao: 'objetivo, fontes de dados e metodologia',
@@ -82,6 +88,39 @@ export interface Modelo
 const secoes = (...lista: SecaoPadrao[]): Bloco[] => lista.map((secao) => ({ tipo: 'secao', secao }));
 
 export const modelosProntos: Modelo[] = [
+  {
+    id: 'diretoria',
+    nome: 'Diretoria',
+    descricao: 'Acompanhamento semanal para a diretoria: capa, resumo da supervisão, o que cada pessoa faz, relações e atrasos entre semanas, telemetria e encaminhamentos.',
+    titulo: 'Acompanhamento Semanal de Desenvolvimento',
+    sigla: 'AD',
+    periodo: 'semana',
+    capa: 'completa',
+    sumario: false,
+    blocos: secoes('diretoria'),
+  },
+  {
+    id: 'extrato-segunda',
+    nome: 'Extrato semanal (segunda)',
+    descricao: 'Plano da semana para a reunião de segunda: demandas, carga, quem fica com o quê, riscos com 48 h e saldo do backlog. Preenchido com os prints e o CSV.',
+    titulo: 'Plano Semanal da Equipe',
+    sigla: 'EX',
+    periodo: 'semana',
+    capa: 'curta',
+    sumario: false,
+    blocos: secoes('extratoSegunda', 'notas'),
+  },
+  {
+    id: 'fechamento-sexta',
+    nome: 'Fechamento semanal (sexta)',
+    descricao: 'Fechamento de sexta: meta de prazo do mês, qualidade, saúde do backlog e estimado contra realizado. Preenchido com os prints e o CSV.',
+    titulo: 'Fechamento Semanal',
+    sigla: 'FS',
+    periodo: 'semana',
+    capa: 'curta',
+    sumario: false,
+    blocos: secoes('fechamentoSexta', 'notas'),
+  },
   {
     id: 'semanal',
     nome: 'Semanal completo',
@@ -209,7 +248,7 @@ export const modelosProntos: Modelo[] = [
     periodo: 'livre',
     capa: 'curta',
     sumario: false,
-    blocos: [{ tipo: 'anotacao', comImagens: true }],
+    blocos: [{ tipo: 'anotacao', comImagens: false }],
   },
   {
     id: 'interativo',

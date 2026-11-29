@@ -27,8 +27,14 @@
   });
 </script>
 
-<details class="cartao um-clique">
-  <summary><b>Captura em 1 clique</b> <span class="dica">ler a página do painel sem copiar nem printar</span></summary>
+<details class="um-clique">
+  <summary>
+    <span class="icone" aria-hidden="true">
+      <svg viewBox="0 0 20 20"><path d="M10 2.5v10M6.5 9l3.5 3.5L13.5 9M4 14v2.5h12V14" /></svg>
+    </span>
+    <span class="titulo"><b>Captura em 1 clique</b><small>Ler a página do painel sem copiar ou tirar print</small></span>
+    <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+  </summary>
   <ol>
     <li>Arraste este botão para a barra de favoritos do navegador: <a class="botao favorito" href={link} onclick={(e) => e.preventDefault()} title="Arraste para a barra de favoritos">Enviar ao OrbisOS</a></li>
     <li>No painel do gestor, abra a lista ou o card que quer registrar e clique no favorito.</li>
@@ -40,30 +46,93 @@
 <style>
   .um-clique
   {
-    padding: var(--size-3) var(--size-4);
+    margin-top: 24px;
+    padding-top: 16px;
+    border-top: 1px solid var(--l-divisor);
   }
   summary
   {
-    display: flex;
-    gap: var(--size-3);
-    align-items: baseline;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) 16px;
+    gap: 12px;
+    align-items: center;
+    margin: 0;
+    list-style: none;
+  }
+  summary::-webkit-details-marker
+  {
+    display: none;
+  }
+  .icone
+  {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--l-divisor);
+    border-radius: var(--raio);
+    background: var(--s-elevada);
+    color: var(--t-2);
+  }
+  svg
+  {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .titulo
+  {
+    display: grid;
+    gap: 1px;
+  }
+  .titulo b
+  {
+    font-size: 0.82rem;
+    font-weight: 500;
+  }
+  .titulo small
+  {
+    color: var(--t-3);
+    font-size: 0.75rem;
+    font-weight: 400;
+  }
+  .chevron
+  {
+    width: 14px;
+    height: 14px;
+    color: var(--t-3);
+    transition: transform 0.15s var(--curva);
+  }
+  details[open] .chevron
+  {
+    transform: rotate(180deg);
   }
   ol
   {
-    margin: var(--size-3) 0;
-    padding-left: var(--size-5);
+    margin: 16px 0 12px 44px;
+    padding-left: 18px;
     display: grid;
-    gap: var(--size-2);
-    font-size: 0.9rem;
+    gap: 8px;
+    color: var(--t-2);
+    font-size: 0.8rem;
+    line-height: 1.5;
   }
   .favorito
   {
     text-decoration: none;
-    font-weight: 700;
-    border-color: var(--marca);
-    color: var(--marca);
-    margin-left: var(--size-2);
+    font-weight: 500;
+    border-color: var(--l-controle);
+    color: var(--t-1);
+    margin-left: 4px;
     cursor: grab;
+  }
+  p
+  {
+    margin: 0 0 0 44px;
+    max-width: 72ch;
   }
 </style>

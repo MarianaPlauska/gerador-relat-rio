@@ -152,8 +152,7 @@
 </script>
 
 <main>
-  <span class="prompt">&gt; retornos</span>
-  <h1>Retornos dos links<span class="cursor">_</span></h1>
+  <h1>Retornos dos links</h1>
 
   {#if nuvem.estado === 'desligada'}
     <section class="cartao"><p>Os links dependem da nuvem, que ainda está desligada. Veja <a href="/perfil">Meu perfil</a>.</p></section>

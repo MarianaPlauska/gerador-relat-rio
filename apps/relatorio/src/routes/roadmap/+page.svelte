@@ -5,8 +5,7 @@
 </script>
 
 <main>
-  <span class="prompt">&gt; roadmap</span>
-  <h1>Roadmap<span class="cursor">_</span></h1>
+  <h1>Roadmap</h1>
   <p class="dica">O que o OrbisOS já faz em 2026 e o que vem em 2027. As datas são a intenção, não promessa.</p>
 
   {#each roadmap as etapa (etapa.periodo)}

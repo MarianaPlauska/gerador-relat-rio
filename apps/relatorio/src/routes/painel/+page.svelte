@@ -2,10 +2,10 @@
   import
   {
     adicionarEtapaAjustada, adicionarRegrasDescarte, agruparPorPessoa, agoraLocal, ajustarCampos, ajustarEtapa, ajustarHoras, analisarTimeNoProjeto, aplicarAjustes, aplicarRegrasDescarte, aplicarRelacionados,
-    aprenderEstimativas, calcularMetricasAutomaticasDosCards, calcularPeriodoHistoricoPessoa, calcularRelacoesEImpactoSemana, chaveDaEtapa,
+    aprenderEstimativas, calcularMetricasAutomaticasDosCards, calcularPeriodoHistoricoPessoa, calcularRelacoesEImpactoSemana, chaveDaEtapa, codigoLido,
     compararComAnteriores, consolidarArvoreDeCards, correlacionarLote, definicoesPadrao, desvincularAjustado,
     detectarOrigem, ehCsvDeDemandas, enriquecerCard, fotoVazia, idCurto, lerCards, lerCsvDemandas, lerOndas, lerTotais,
-    coberturaDaLeitura, linhasNaoReconhecidas, mesclarNaFoto, montarGanttSemana, nomesTotais, pessoasDoProjeto, removerCardAjustado, removerEtapaAjustada, removerRegraDescarte, segundaDaSemana, somarDias, sugerirDaCaptura, unirCapturas, vincularAjustado,
+    coberturaDaLeitura, fluxoDaFila, linhasNaoReconhecidas, mesclarNaFoto, montarGanttSemana, nomesTotais, pessoasDoProjeto, removerCardAjustado, removerEtapaAjustada, removerRegraDescarte, segundaDaSemana, somarDias, sugerirDaCaptura, unirCapturas, vincularAjustado,
     type Ajustes, type AjusteEtapa, type Ausencia, type CapturaLida, type CardSnapshot, type EtapaCard, type Onda, type OrigemLeitura, type Pessoa, type RegistroPainel, type SaidaCapturaLote, type Snapshot, type TotaisPainel,
   } from '@supervisao/core';
   import { goto } from '$app/navigation';
@@ -19,13 +19,21 @@
   import RetomarRascunho from '#lib/painel/RetomarRascunho.svelte';
   import { apagarRascunho, lerRascunho, salvarRascunho, type Rascunho } from '#lib/rascunho.ts';
   import CapturaUmClique from '#lib/painel/CapturaUmClique.svelte';
-  import EstadoNuvem from '#lib/EstadoNuvem.svelte';
   import type { AcoesCards, AnexosCard } from '#lib/painel/acoes.ts';
   import InspetorTarefaCard from '#lib/painel/InspetorTarefaCard.svelte';
   import ModalCapturaAmpliada from '#lib/painel/ModalCapturaAmpliada.svelte';
   import ModalGerenciarEquipe from '#lib/painel/ModalGerenciarEquipe.svelte';
   import PainelMetricasAutomaticas from '#lib/painel/PainelMetricasAutomaticas.svelte';
-  import RegrasDescartePainel from '#lib/painel/RegrasDescartePainel.svelte';
+  import BancadaDiario from '#lib/painel/diario/BancadaDiario.svelte';
+  import ColunaContexto from '#lib/painel/diario/ColunaContexto.svelte';
+  import FechoRegistro from '#lib/painel/diario/FechoRegistro.svelte';
+  import ListaRegistros from '#lib/painel/diario/ListaRegistros.svelte';
+  import TelemetriaDiario from '#lib/painel/diario/TelemetriaDiario.svelte';
+  import GraficoLeitura from '#lib/painel/diario/GraficoLeitura.svelte';
+  import ListaDemandas from '#lib/painel/diario/ListaDemandas.svelte';
+  import { cargaDaLeitura } from '#lib/painel/diario/leitura.ts';
+  import ZonaCaptura from '#lib/painel/diario/ZonaCaptura.svelte';
+  import ChevronIcon from '#lib/icones/ChevronIcon.svelte';
   import TabelaCards from '#lib/TabelaCards.svelte';
   import { dataCurta, dataMedia } from '#lib/semana.ts';
 
@@ -74,7 +82,9 @@
   }
 
   let dados = $state<Dados>(carregar());
-  let aba = $state<'novo' | 'diario'>('novo');
+  let painelMovel = $state<'entrada' | 'fechar' | 'diario' | 'telemetria' | 'grafico'>('entrada');
+  let capturaFocoId = $state<string | null>(null);
+  let capturasVistas = 0;
   let pastaAtual = $state('DEV');
   let inicializouPasta = $state(false);
   let novaPasta = $state('');
@@ -94,6 +104,10 @@
       pastaAtual = dados.registros.at(-1)?.pasta ?? dados.prefixo ?? 'DEV';
       inicializouPasta = true;
     }
+  });
+  $effect(() =>
+  {
+    if (pastaAtual) window.dispatchEvent(new CustomEvent('orbis-contexto', { detail: { projeto: pastaAtual } }));
   });
 
   let caixa = $state('');
@@ -157,8 +171,27 @@
   const indiceCapturaModal = $derived(capturas.findIndex((c) => c.id === capturaModalId));
   const metricasEnvio = $derived(calcularMetricasAutomaticasDosCards(cardsLidos, totaisLidos, dados.pessoas, modeloEstimativa));
   const metricasPastaDia = $derived(calcularMetricasAutomaticasDosCards(fotoNumeros.cards, fotoNumeros.totais, dados.pessoas, modeloEstimativa));
+  const coberturaMedia = $derived.by(() =>
+  {
+    const comCobertura = capturas.map((c) => c.coberturaPct).filter((n): n is number => typeof n === 'number');
+    if (!comCobertura.length) return null;
+    return Math.round(comCobertura.reduce((a, b) => a + b, 0) / comCobertura.length);
+  });
+  const capturaFoco = $derived(capturas.find((c) => c.id === capturaFocoId) ?? capturas.at(-1) ?? null);
+  const resumoFecho = $derived(
+    `${cardsLidos.length} ${cardsLidos.length === 1 ? 'demanda' : 'demandas'} · ${metricasEnvio.totais.ritmoEmRisco ?? 0} em risco · ${comentados}/${capturas.length} ${capturas.length === 1 ? 'conferido' : 'conferidos'}`,
+  );
+
+  $effect(() =>
+  {
+    const total = capturas.length;
+    const ultima = capturas.at(-1)?.id ?? null;
+    if (total > capturasVistas && ultima) capturaFocoId = ultima;
+    capturasVistas = total;
+  });
 
   const semanaRegistro = $derived(segundaDaSemana(dataRegistro));
+  const leitura = $derived(cargaDaLeitura(cardsLidos, pessoasDaPasta));
   const analiseEnvio = $derived(
     analisarTimeNoProjeto({
       pessoas: dados.pessoas,
@@ -270,7 +303,7 @@
   function lerConteudo(conteudo: string, origem: OrigemLeitura, pessoaId?: string, arquivoCsv?: boolean)
   {
     const vaiComoCsv = arquivoCsv || ehCsvDeDemandas(conteudo);
-    const csv = vaiComoCsv ? lerCsvDemandas(conteudo, { prefixo: pastaAtual, pessoas: dados.pessoas }) : undefined;
+      const csv = vaiComoCsv ? lerCsvDemandas(conteudo, { prefixo: pastaAtual, pessoas: dados.pessoas, hoje: dataRegistro }) : undefined;
     return {
       ehCsv: vaiComoCsv,
       avisoCsv: csv?.outrosPrefixos
@@ -344,9 +377,17 @@
   }
 
   // refaz os cards a partir do que foi lido (cardsBase), põe os ajustes manuais por cima e recalcula tempos, relações e totais
+  function cardComDonoNasEtapas(card: CardSnapshot): CardSnapshot
+  {
+    const campos = ajustes[codigoLido(ajustes, card.codigo)]?.campos;
+    if (!campos || !('responsavelEtapaAtual' in campos || 'responsaveis' in campos)) return card;
+    const dono = card.responsavelEtapaAtual;
+    return { ...card, etapas: card.etapas?.map((etapa) => ({ ...etapa, pessoa: dono })) };
+  }
+
   function sincronizarTotaisAutomaticos()
   {
-    const aplicados = aplicarAjustes(cardsBase, ajustes).map((c) => enriquecerCard(c, modeloEstimativa));
+    const aplicados = aplicarAjustes(cardsBase, ajustes).map((c) => enriquecerCard(cardComDonoNasEtapas(c), modeloEstimativa));
     cardsLidos = aplicarRelacionados(calcularRelacoesEImpactoSemana(aplicados), ajustes);
     totaisLidos = calcularMetricasAutomaticasDosCards(cardsLidos, totaisLidos, dados.pessoas, modeloEstimativa).totais;
   }
@@ -390,10 +431,23 @@
       },
     ];
     recalcular();
+    if (arquivoCsv || ehCsvDeDemandas(conteudo)) anotarFilaDoCsv();
     if (!cardSelecionadoCodigo && cardsLidos.length > 0)
     {
       cardSelecionadoCodigo = cardsLidos[0]!.codigo;
     }
+  }
+
+  function anotarFilaDoCsv()
+  {
+    const fluxo = fluxoDaFila(cardsLidos, fotoBase?.cards ?? []);
+    const sem = segundaDaSemana(dataRegistro);
+    dados.governancaSemanal ??= {};
+    const atual = dados.governancaSemanal[sem] ??= {};
+    atual.entradasSemana = fluxo.entradas;
+    atual.saidasSemana = fluxo.saidas;
+    atual.backlogFimSemana = fluxo.saldo;
+    dados.governancaSemanal = { ...dados.governancaSemanal };
   }
 
   function recalcular()
@@ -702,15 +756,88 @@
     await lerImagens([colado.imagem]);
   }
 
+  function receberArquivos(arquivos: File[], codigo?: string)
+  {
+    const imagens = arquivos.filter((f) => f.type.startsWith('image/'));
+    const csvs = arquivos.filter((f) => f.type === 'text/csv' || f.name.toLowerCase().endsWith('.csv'));
+    if (codigo)
+    {
+      for (const imagem of imagens) void lerPrintNoCard(codigo, imagem);
+      return;
+    }
+    if (imagens.length) void lerImagens(imagens);
+    for (const arquivo of csvs) void arquivo.text().then((texto) => registrarCaptura(texto, `CSV ${arquivo.name}`, undefined, undefined, true));
+  }
+
   function aoSoltar(e: DragEvent)
   {
     const arquivos = [...(e.dataTransfer?.files ?? [])];
-    const imagens = arquivos.filter((f) => f.type.startsWith('image/'));
-    const csvs = arquivos.filter((f) => f.type === 'text/csv' || f.name.toLowerCase().endsWith('.csv'));
-    if (!imagens.length && !csvs.length) return;
+    if (!arquivos.length) return;
     e.preventDefault();
-    if (imagens.length) lerImagens(imagens);
-    for (const f of csvs) void f.text().then((texto) => registrarCaptura(texto, `CSV ${f.name}`, undefined, undefined, true));
+    receberArquivos(arquivos);
+  }
+
+  function digitando(alvo: EventTarget | null)
+  {
+    const el = alvo instanceof HTMLElement ? alvo : null;
+    if (!el) return false;
+    return el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || !!el.closest('input, textarea, [contenteditable="true"]');
+  }
+
+  function colarGlobal(evento: ClipboardEvent)
+  {
+    if (digitando(evento.target)) return;
+    const colado = lerColagem(evento);
+    if (!colado) return;
+    evento.preventDefault();
+    const codigo = (modalCardAberto || arvoreAberta) ? cardSelecionado?.codigo : undefined;
+    if (codigo)
+    {
+      if (colado.tipo === 'imagem') void lerPrintNoCard(codigo, colado.imagem);
+      else registrarCaptura(colado.texto, `Texto do ${codigo}`, undefined, codigo);
+      return;
+    }
+    if (colado.tipo === 'texto') registrarCaptura(colado.texto, `Texto ${capturas.length + 1}`);
+    else void lerImagens([colado.imagem]);
+  }
+
+  let arrastandoJanela = $state(false);
+  let profundidadeArraste = 0;
+
+  function arrasteDeArquivo(evento: DragEvent)
+  {
+    return [...(evento.dataTransfer?.types ?? [])].includes('Files');
+  }
+
+  function entrarJanela(evento: DragEvent)
+  {
+    if (!arrasteDeArquivo(evento)) return;
+    evento.preventDefault();
+    profundidadeArraste += 1;
+    arrastandoJanela = true;
+  }
+
+  function sobreJanela(evento: DragEvent)
+  {
+    if (!arrasteDeArquivo(evento)) return;
+    evento.preventDefault();
+  }
+
+  function sairJanela()
+  {
+    profundidadeArraste = Math.max(0, profundidadeArraste - 1);
+    if (profundidadeArraste === 0) arrastandoJanela = false;
+  }
+
+  function soltarJanela(evento: DragEvent)
+  {
+    if (!arrasteDeArquivo(evento)) return;
+    evento.preventDefault();
+    profundidadeArraste = 0;
+    arrastandoJanela = false;
+    const arquivos = [...(evento.dataTransfer?.files ?? [])];
+    const codigo = (modalCardAberto || arvoreAberta) ? cardSelecionado?.codigo : undefined;
+    receberArquivos(arquivos, codigo);
   }
 
   // guarda o que está sendo estruturado, para não perder se a página fechar antes de guardar o registro
@@ -801,7 +928,7 @@
       return;
     }
     aviso = `Guardado no diário do projeto ${pastaAtual} (${dataMedia(registro.data)}).`;
-    aba = 'diario';
+    painelMovel = 'diario';
   }
 
   function emitirRelatorio(ids: string[])
@@ -810,13 +937,15 @@
     if (!rs.length) return;
     const datas = rs.map((r) => r.data).sort();
     const de = datas[0]!;
-    const ate = datas.at(-1)!;
-    const chave = `${de}_${ate}`;
-    const atuais = dados.relatorios[chave] ?? {};
-    dados.relatorios[chave] = { ...atuais, blocos: { ...atuais.blocos, registro: [{ tipo: 'anotacao', registroIds: ids, comImagens: true }] } };
-    dados.ultimoModelo = 'registro';
+    const semana = segundaDaSemana(de);
+    const notas = dados.relatorios[semana] ?? {};
+    dados.relatorios[semana] = {
+      ...notas,
+      resumo: notas.resumo?.trim() || rs.map((r) => r.motivo || r.texto).filter(Boolean).join('\n\n') || undefined,
+    };
+    dados.ultimoModelo = 'diretoria';
     salvar($state.snapshot(dados));
-    goto(`/relatorio?de=${de}&ate=${ate}`);
+    goto(`/relatorio?semana=${semana}`);
   }
 
   function apagarRegistro(id: string)
@@ -865,223 +994,177 @@
   }
 </script>
 
-<main>
-  <span class="prompt">&gt; diário do painel · projeto {pastaAtual}</span>
+<svelte:window
+  onpaste={colarGlobal}
+  ondragenter={entrarJanela}
+  ondragover={sobreJanela}
+  ondragleave={sairJanela}
+  ondrop={soltarJanela}
+/>
+
+{#if arrastandoJanela}
+  <div class="overlay-soltar">Solte o CSV ou print aqui para importar</div>
+{/if}
+
+<main class="diario-pagina">
   <header>
     <div>
-      <h1>Diário do painel<span class="cursor">_</span></h1>
-      <p class="dica sub">Guarde prints e comentários por projeto. As pessoas e tarefas são agrupadas automaticamente sem repetição.</p>
-    </div>
-    <div class="topo-controles">
-      <label>Projeto
-        <select bind:value={pastaAtual}>{#each pastas as p (p)}<option value={p}>{p}</option>{/each}</select>
-      </label>
-      <input class="curto" bind:value={novaPasta} placeholder="Novo projeto" onkeydown={(e) => e.key === 'Enter' && criarPasta()} />
-      <button onclick={criarPasta} disabled={!novaPasta.trim()}>+ Projeto</button>
+      <h1>Diário do painel</h1>
+      <p class="dica sub">Solte o arquivo, revise as demandas e feche o registro à direita.</p>
     </div>
   </header>
 
-  <div class="barra-equipe-projeto">
-    <span class="etiqueta">Equipe ({pastaAtual}):</span>
-    {#each pessoasDaPasta as p (p.id)}
-      <span class="pilula pilula-pessoa-item">
-        <button
-          type="button"
-          class="btn-nome-pilula"
-          onclick={() => (pessoaExpandidaEnvio = pessoaExpandidaEnvio === p.id ? null : p.id)}
-          title="Clique para focar ou expandir esta pessoa"
-        >
-          {p.nome}
-        </button>
-        <button
-          type="button"
-          class="btn-remover-pilula"
-          onclick={() => solicitarRemocaoPessoa(p, 'projeto')}
-          title={`Remover ${p.nome} do projeto ${pastaAtual} (mantendo histórico)`}
-        >
-          ×
-        </button>
-      </span>
-    {/each}
-    <div class="add-pessoa-inline">
-      <input bind:value={novaPessoaNome} placeholder="Adicionar pessoa ao projeto" onkeydown={(e) => e.key === 'Enter' && adicionarPessoaNaPasta()} />
-      <button onclick={() => adicionarPessoaNaPasta()} disabled={!novaPessoaNome.trim()}>+ Pessoa</button>
-      <button type="button" class="btn-gerenciar-org" onclick={() => (modalGerenciarPessoas = true)}>
-        Gerenciar equipe e rendimento
-      </button>
-    </div>
-  </div>
-
-  <div class="abas" role="tablist">
-    <button role="tab" aria-selected={aba === 'novo'} class:ativa={aba === 'novo'} onclick={() => (aba = 'novo')}>Novo registro{capturas.length ? ` (${capturas.length} ${capturas.length === 1 ? 'print' : 'prints'})` : ''}</button>
-    <button role="tab" aria-selected={aba === 'diario'} class:ativa={aba === 'diario'} onclick={() => (aba = 'diario')}>Diário do projeto {pastaAtual} ({registrosDaPasta.length})</button>
-  </div>
-
-  <div class="nuvem-painel"><EstadoNuvem /></div>
   {#if pessoaDaSemana}
     <p class="aviso">Os prints que você colar agora são de <b>{dados.pessoas.find((p) => p.id === pessoaDaSemana)?.nome ?? pessoaDaSemana}</b> e entram no registro de {dataRegistro.split('-').reverse().join('/')}{semanaPedida ? `, na semana de ${semanaPedida.split('-').reverse().join('/')}` : ''}. Escreva o que a pessoa vai fazer e por quê em cada print e salve o registro.</p>
   {/if}
   {#if aviso}<p class="aviso">{aviso}</p>{/if}
 
-  <CapturaUmClique receber={(texto, url) => { aba = 'novo'; registrarCaptura(texto, 'Painel em 1 clique'); aviso = `Página do painel recebida (${url}). Confira a leitura e salve o registro.`; }} />
+  <section class="carga-equipe" aria-label="Carga horária semanal da equipe">
+    <h2>Carga horária semanal</h2>
+    {#if pessoasDaPasta.length}
+      <ul>
+        {#each pessoasDaPasta as pessoa (pessoa.id)}
+          <li>
+            <span>{pessoa.nome}</span>
+            <label>
+              <input type="number" min="4" max="120" value={pessoa.capacidadeHorasSemana || 40} aria-label="Horas semanais de {pessoa.nome}" onchange={(e) => atualizarCapacidadePessoa(pessoa.id, e.currentTarget.value)} />
+              h
+            </label>
+          </li>
+        {/each}
+      </ul>
+    {:else}
+      <p>Nenhuma pessoa neste projeto. Abra o contexto para incluir a equipe.</p>
+    {/if}
+  </section>
 
-  {#if aba === 'novo'}
+  <BancadaDiario bind:movel={painelMovel} temArquivos={capturas.length > 0} {leitura}>
+    {#snippet contexto()}
+      <ColunaContexto
+        bind:pastaAtual
+        {pastas}
+        bind:novaPasta
+        {criarPasta}
+        pessoas={pessoasDaPasta}
+        bind:pessoaFocada={pessoaExpandidaEnvio}
+        bind:novaPessoa={novaPessoaNome}
+        adicionarPessoa={() => adicionarPessoaNaPasta()}
+        removerPessoa={(p) => solicitarRemocaoPessoa(p, 'projeto')}
+        aoCapacidade={atualizarCapacidadePessoa}
+        abrirEquipe={() => (modalGerenciarPessoas = true)}
+        regras={dados.regrasDescarte ?? []}
+        aoAdicionarRegras={adicionarRegras}
+        aoRemoverRegra={removerRegra}
+        aoLimparRegras={limparRegras}
+      />
+    {/snippet}
+    {#snippet entrada()}
     {#if rascunho && capturas.length === 0 && !motivo.trim()}
       <RetomarRascunho {rascunho} aoContinuar={continuarRascunho} aoDescartar={descartarRascunho} />
     {/if}
     {#if capturas.length === 0}
-      <section class="cartao passo upload-reduzido">
-        <div class="linha-entre topo-upload">
-          <h2><span class="num">1</span> Envie os prints do painel</h2>
-          <span class="dica-rapida">Cole prints (Ctrl+V), arraste imagens/CSV ou selecione arquivos:</span>
-        </div>
-        <textarea
-          class="zona-compacta"
-          rows="2"
-          bind:value={caixa}
-          onpaste={aoColar}
-          ondrop={aoSoltar}
-          ondragover={(e) => e.preventDefault()}
-          placeholder="Clique aqui e cole com Ctrl+V (Win+Shift+S tira o print) ou solte imagens/CSV aqui"
-        ></textarea>
-        <div class="linha botoes-upload">
-          <label class="botao mini">Escolher imagens <input type="file" accept="image/*" multiple hidden onchange={(e) => { const arquivos = [...(e.currentTarget.files ?? [])]; e.currentTarget.value = ''; lerImagens(arquivos); }} /></label>
-          <label class="botao mini">Escolher CSV <input type="file" accept=".csv,text/csv" hidden onchange={async (e) => { const alvo = e.currentTarget; const f = alvo.files?.[0]; alvo.value = ''; if (f) registrarCaptura(await f.text(), `CSV ${f.name}`, undefined, undefined, true); }} /></label>
-          <button class="mini" onclick={() => { registrarCaptura(caixa, `Texto ${capturas.length + 1}`); caixa = ''; }} disabled={!caixa.trim()}>Ler o texto digitado</button>
-          {#if progresso !== null}<progress value={progresso}></progress>{/if}
-        </div>
-      </section>
+      <ZonaCaptura
+        {progresso}
+        aoImagens={lerImagens}
+        aoCsv={async (arquivo) => registrarCaptura(await arquivo.text(), `CSV ${arquivo.name}`, undefined, undefined, true)}
+      />
     {:else}
-      <section class="cartao passo upload-barra-compacta feito">
-        <div class="linha-entre barra-compacta-conteudo">
-          <div class="status-upload-linha">
-            <span class="num mini">✓</span>
-            <span class="status-txt"><b>{capturas.length} {capturas.length === 1 ? 'print enviado' : 'prints enviados'}</b></span>
-          </div>
-          <div class="acoes-upload-rapido">
-            <textarea
-              class="zona-micro"
-              rows="1"
-              bind:value={caixa}
-              onpaste={aoColar}
-              ondrop={aoSoltar}
-              ondragover={(e) => e.preventDefault()}
-              placeholder="＋ Cole mais prints (Ctrl+V) ou solte imagens/CSV aqui..."
-            ></textarea>
-            <div class="botoes-upload-feita">
-              <label class="botao mini">＋ Imagens <input type="file" accept="image/*" multiple hidden onchange={(e) => { const arquivos = [...(e.currentTarget.files ?? [])]; e.currentTarget.value = ''; lerImagens(arquivos); }} /></label>
-              <label class="botao mini">＋ CSV <input type="file" accept=".csv,text/csv" hidden onchange={async (e) => { const alvo = e.currentTarget; const f = alvo.files?.[0]; alvo.value = ''; if (f) registrarCaptura(await f.text(), `CSV ${f.name}`, undefined, undefined, true); }} /></label>
-              {#if caixa.trim()}
-                <button class="mini" onclick={() => { registrarCaptura(caixa, `Texto ${capturas.length + 1}`); caixa = ''; }}>Ler texto</button>
-              {/if}
-              {#if progresso !== null}<progress value={progresso}></progress>{/if}
-            </div>
-          </div>
+      <section class="zona-envio compacta">
+        <div class="barra-compacta-conteudo">
+          <p class="status-txt"><span class="maquina">{capturas.length}</span> {capturas.length === 1 ? 'arquivo' : 'arquivos'}</p>
+          <label class="botao mini adicionar">
+            + Adicionar arquivo
+            <input type="file" accept="image/*,.csv,text/csv" multiple hidden onchange={(e) => { const input = e.currentTarget; receberArquivos([...(input.files ?? [])]); input.value = ''; }} />
+          </label>
+          <span class="atalho-colagem">ou <kbd>Ctrl</kbd><kbd>V</kbd></span>
+          {#if progresso !== null}<progress value={progresso}></progress>{/if}
         </div>
       </section>
     {/if}
 
-    <RegrasDescartePainel
-      regras={dados.regrasDescarte ?? []}
-      prefixo={pastaAtual}
-      aoAdicionarRegras={adicionarRegras}
-      aoRemoverRegra={removerRegra}
-      aoLimparRegras={limparRegras}
-    />
-
     {#if capturas.length}
-      <section class="cartao passo" class:feito={comentados > 0}>
-        <h2><span class="num">{comentados ? '✓' : '2'}</span> Conferir os prints <small>({comentados}/{capturas.length} comentados)</small></h2>
-        <p class="dica">Confira o que foi lido em cada print, diga de quem é e por quê. Clique no print para ampliar.</p>
-
-
+      <ListaDemandas
+        cards={cardsLidos}
+        pessoas={dados.pessoas}
+        {leitura}
+        aoCampo={atualizarCampoCard}
+        aoHoras={atualizarHorasCard}
+        aoDescricaoEtapa={(codigo, ordem, descricao) => atualizarDescricaoEtapa(codigo, ordem, descricao)}
+        aoRemover={removerCardDaLista}
+      />
+      <details class="tecnico">
+        <summary>Leitura técnica do arquivo</summary>
         {#each capturas as cap, idx (cap.id)}
-          <CapturaItem {cap} indice={idx} {cardsLidos} {nomesOrigemPadrao} origensPersonalizadas={dados.origensPersonalizadas} {obterNomeOrigem} aoAmpliar={() => (capturaModalId = cap.id)} aoRecalcular={recalcular} aoRemover={() => removerCaptura(cap.id)} aoCriarOpcao={(nome) => criarOpcaoOrigem(cap.id, nome)} aoDescartarTexto={(l) => adicionarRegras([l])} pessoas={dados.pessoas} aoRelerImagem={() => relerImagem(cap.id)} abertaInicialmente={idx === capturas.length - 1} acoes={acoesCards} anexos={anexosCard} aoAbrirCard={irParaTarefa} />
+          <CapturaItem {cap} indice={idx} {cardsLidos} {nomesOrigemPadrao} origensPersonalizadas={dados.origensPersonalizadas} {obterNomeOrigem} aoAmpliar={() => (capturaModalId = cap.id)} aoRecalcular={recalcular} aoRemover={() => removerCaptura(cap.id)} aoCriarOpcao={(nome) => criarOpcaoOrigem(cap.id, nome)} aoDescartarTexto={(l) => adicionarRegras([l])} pessoas={dados.pessoas} aoRelerImagem={() => relerImagem(cap.id)} abertaInicialmente={false} acoes={acoesCards} anexos={anexosCard} aoAbrirCard={irParaTarefa} semFecho />
         {/each}
-
         {#if cardsLidos.length}
           <details class="conferir" id="arvore-envio" bind:open={arvoreAberta}>
-            <summary>Tarefas por pessoa: etapas, impacto na semana e cronograma ({cardsLidos.length} demandas)</summary>
+            <summary><ChevronIcon /><span>Tarefas por pessoa ({cardsLidos.length})</span></summary>
             <ArvoreEnvio {cardsLidos} {pessoasDaPasta} {pastaAtual} {dataRegistro} {analiseEnvio} gantt={ganttEnvio} acoes={acoesCards} anexos={anexosCard} bind:ordenacaoTarefas={dados.ordemTarefas} bind:selecionadoCodigo={cardSelecionadoCodigo} bind:pessoaExpandidaEnvio aoAmpliarModal={() => (modalCardAberto = true)} />
           </details>
         {/if}
-
-        <details class="conferir painel-inteligencia-auto">
-          <summary>
-            Indicadores calculados, prioridades, gargalos, gráfico em linha e checklist de etapas ({cardsLidos.length} demandas · {metricasEnvio.etapasConcluidasCount}/{metricasEnvio.etapasTotalCount} etapas concluídas · {metricasEnvio.totais.ritmoEmRisco ?? 0} em risco)
-          </summary>
-
-          <PainelMetricasAutomaticas
-            metricas={metricasEnvio}
-            aoSelecionarCard={(cod) => (cardSelecionadoCodigo = cod)}
-          />
-
+        <details class="conferir">
+          <summary><ChevronIcon /><span>Indicadores calculados</span></summary>
+          <PainelMetricasAutomaticas metricas={metricasEnvio} aoSelecionarCard={(cod) => (cardSelecionadoCodigo = cod)} />
           {#if cardsLidos.length}
             <TabelaCards cards={cardsLidos} pessoas={pessoasDaPasta} aoEditar={atualizarCampoCard} aoRemover={removerCardDaLista} />
           {/if}
         </details>
-      </section>
+      </details>
+    {:else}
+      <details class="tecnico">
+        <summary>Outras formas de capturar</summary>
+        <CapturaUmClique receber={(texto, url) => { painelMovel = 'entrada'; registrarCaptura(texto, 'Painel em 1 clique'); aviso = `Página do painel recebida (${url}). Confira a leitura e salve o registro.`; }} />
+      </details>
     {/if}
 
-    <section class="cartao passo" class:feito={!!motivo.trim()}>
-      <h2><span class="num">{motivo.trim() ? '✓' : capturas.length ? '3' : '2'}</span> Motivo e resumo do registro</h2>
-      <div class="duas">
-        <label>Motivo ou título deste registro <input bind:value={motivo} placeholder="Ex.: Fechamento da Onda 1, fila travada em homologação" /></label>
-        <label>Dia do registro <input type="date" bind:value={dataRegistro} /></label>
-      </div>
-      <label class="bloco">
-        <span class="linha-entre">Texto do registro (prints e comentários unidos){#if editouTexto}<button class="link" onclick={() => (editouTexto = false)}>refazer a partir dos comentários</button>{/if}</span>
-        <textarea rows="8" class="texto-registro" value={textoFinal} oninput={(e) => { textoFinal = e.currentTarget.value; editouTexto = true; }} placeholder="Montado automaticamente conforme você comenta os prints, ou digite livremente aqui."></textarea>
-      </label>
-    </section>
+    {/snippet}
+    {#snippet fechar()}
+    {#if capturaFoco}
+      <FechoRegistro
+        projeto={pastaAtual}
+        bind:motivo
+        bind:data={dataRegistro}
+        texto={textoFinal}
+        {editouTexto}
+        {podeSalvar}
+        resumo={resumoFecho}
+        arquivos={capturas.map((c) => ({ id: c.id, nome: c.nome.split(' · ')[0] ?? c.nome }))}
+        arquivoId={capturaFoco.id}
+        aoTrocarArquivo={(id) => (capturaFocoId = id)}
+        pessoaId={capturaFoco.pessoaId ?? ''}
+        pessoas={dados.pessoas}
+        aoPessoa={(id) => { capturaFoco.pessoaId = id || undefined; recalcular(); }}
+        comentario={capturaFoco.comentario ?? ''}
+        aoComentario={(texto) => { capturaFoco.comentario = texto; }}
+        sugestoes={capturaFoco.sugestoes}
+        aoAplicarSugestao={() => { capturaFoco.comentario = [capturaFoco.comentario, ...capturaFoco.sugestoes].filter(Boolean).join(' '); }}
+        oQueVaiFazer={capturaFoco.oQueVaiFazer ?? ''}
+        aoOQueVaiFazer={(texto) => { capturaFoco.oQueVaiFazer = texto || undefined; }}
+        porque={capturaFoco.porque ?? ''}
+        aoPorque={(texto) => { capturaFoco.porque = texto || undefined; }}
+        aoRefazer={() => (editouTexto = false)}
+        aoEditarTexto={(texto) => { textoFinal = texto; editouTexto = true; }}
+        aoSalvar={salvarRegistro}
+        aoLimpar={limpar}
+      />
+    {/if}
+    {/snippet}
+    {#snippet diario()}
+    <section class="lista-diario">
+      <ListaRegistros
+        projeto={pastaAtual}
+        bind:busca
+        registros={registrosFiltrados}
+        {marcados}
+        aoAlternarMarca={alternarMarca}
+        aoLimparMarcados={() => (marcados = [])}
+        aoEmitir={emitirRelatorio}
+        aoApagar={apagarRegistro}
+      />
 
-    <section class="cartao passo">
-      <h2><span class="num">{capturas.length ? '4' : '3'}</span> Guardar no diário</h2>
-      <div class="linha acoes-guardar">
-        <button class="principal" onclick={() => salvarRegistro(false)} disabled={!podeSalvar}>Guardar no projeto {pastaAtual}</button>
-        <button class="botao-pdf-destaque" onclick={() => salvarRegistro(true)} disabled={!podeSalvar}>Guardar e emitir PDF deste registro</button>
-        {#if podeSalvar}<button class="link perigo" onclick={limpar}>descartar</button>{/if}
-      </div>
-    </section>
-  {:else}
-    <section class="cartao">
-      <div class="linha-entre">
-        <h2>Diário da pasta {pastaAtual}</h2>
-        <input class="busca" bind:value={busca} placeholder="Buscar por data, motivo, card ou texto" />
-      </div>
-      {#if marcados.length}
-        <div class="barra-marcados">
-          <b>{marcados.length} {marcados.length === 1 ? 'registro marcado' : 'registros marcados'}</b>
-          <button class="principal" onclick={() => emitirRelatorio(marcados)}>Gerar relatório com os marcados</button>
-          <button class="link" onclick={() => (marcados = [])}>limpar marcação</button>
-        </div>
-      {/if}
-      {#each registrosFiltrados as r (r.id)}
-        <article class="registro">
-          <div class="linha-entre">
-            <label class="marcar"><input type="checkbox" checked={marcados.includes(r.id)} onchange={() => alternarMarca(r.id)} /> <b>{dataCurta(r.data)}</b> {r.motivo || r.resumo || 'Sem motivo'}</label>
-            <span class="linha">
-              <span class="dica">{r.capturas.length} prints · {r.cards.length} cards</span>
-              <button class="link" onclick={() => emitirRelatorio([r.id])}>PDF deste registro</button>
-              <button class="link perigo" onclick={() => apagarRegistro(r.id)}>apagar</button>
-            </span>
-          </div>
-          {#if r.capturas.some((c) => c.imagemDataUrl)}
-            <div class="miniaturas">{#each r.capturas.filter((c) => c.imagemDataUrl) as c (c.id)}<img src={c.imagemDataUrl} alt={c.nome} />{/each}</div>
-          {/if}
-          <details>
-            <summary>Ver e editar o texto</summary>
-            <label class="bloco">Motivo <input bind:value={r.motivo} /></label>
-            <textarea rows="6" bind:value={r.texto}></textarea>
-          </details>
-        </article>
-      {:else}
-        <p class="dica">{busca ? 'Nada encontrado para essa busca.' : `Nenhum registro na pasta ${pastaAtual} ainda. Use "Novo registro" para guardar o primeiro.`}</p>
-      {/each}
-    </section>
-
-    <details class="cartao avancado" open>
-      <summary>Números automáticos, etapas ticáveis, prioridades, gráfico em linha e cards da pasta ({pastaAtual})</summary>
+    <details class="avancado">
+      <summary><ChevronIcon /> Números do dia</summary>
       <p class="dica">O sistema calcula automaticamente o em risco, a média, o tempo e as etapas conforme você acrescenta prints ou marca etapas concluídas abaixo.</p>
       <label>Dia <select bind:value={dataNumeros}>
         {#each [...new Set([dataNumeros, ...fotosDaPasta.map((f) => f.data)])].sort().reverse() as d (d)}<option value={d}>{dataMedia(d)}</option>{/each}
@@ -1152,7 +1235,20 @@
         <label class="botao">Importar JSON <input type="file" accept="application/json" onchange={aoImportar} hidden /></label>
       </div>
     </details>
-  {/if}
+    </section>
+    {/snippet}
+    {#snippet telemetria(dados)}
+      <TelemetriaDiario
+        arquivos={capturas.length}
+        conferidos={comentados}
+        coberturaPct={coberturaMedia}
+        leitura={dados}
+      />
+    {/snippet}
+    {#snippet grafico(dados)}
+      <GraficoLeitura leitura={dados} />
+    {/snippet}
+  </BancadaDiario>
 
   {#if indiceCapturaModal >= 0 && capturas[indiceCapturaModal]}
     <ModalCapturaAmpliada
@@ -1194,6 +1290,7 @@
           aoDesvincularRelacionado={desvincularCardRelacionado}
           aoSelecionarOutroCard={(cod) => (cardSelecionadoCodigo = cod)}
           aoFechar={() => (modalCardAberto = false)}
+          aoAmpliarPrint={(id) => (capturaModalId = id)}
           anexos={anexosCard}
         />
       </div>
@@ -1222,45 +1319,63 @@
 <style>
   header, .linha, .topo-controles, .chips { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   header { justify-content: space-between; margin-bottom: 12px; }
+  .carga-equipe
+  {
+    display: grid;
+    gap: 8px;
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--l-divisor);
+    border-radius: var(--raio);
+    background: var(--s-painel);
+  }
+  .carga-equipe h2 { margin: 0; font-size: 0.84rem; }
+  .carga-equipe p { margin: 0; color: var(--t-3); font-size: 0.78rem; }
+  .carga-equipe ul { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
+  .carga-equipe li { display: flex; align-items: center; gap: 8px; color: var(--t-2); font-size: 0.78rem; }
+  .carga-equipe input { width: 58px; min-height: 32px; padding: 2px 6px; text-align: right; }
   h1 { margin: 0; }
   .sub { margin: 2px 0 0; max-width: 60ch; }
   .linha-entre { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
-  .abas { display: flex; gap: 6px; border-bottom: 1px solid var(--borda); margin-bottom: 12px; }
-  .abas button { border: none; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 10px 16px; font-weight: 600; color: var(--suave); }
-  .abas button.ativa { color: var(--marca); border-bottom-color: var(--marca); }
-  .passo h2 { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
-  .passo h2 small { font-weight: 400; color: var(--suave); font-size: 0.8rem; }
-  .num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--superficie-2); color: var(--marca); font-family: var(--fonte-maquina); font-size: 0.95rem; }
-  .passo.feito .num { background: var(--marca); color: var(--sobre-marca); }
-  .num.mini { width: 22px; height: 22px; font-size: 0.8rem; }
-  textarea { width: 100%; background: var(--superficie-2); font-size: 0.9rem; margin: 6px 0; }
+  textarea { width: 100%; background: var(--s-campo); font-size: 0.875rem; margin: 8px 0; border: 1px solid var(--l-controle); resize: none; }
 
-  .upload-reduzido { padding: 12px 16px; }
-  .topo-upload h2 { margin: 0; font-size: 1.05rem; }
-  .dica-rapida { font-size: 0.8rem; color: var(--suave); }
-  .zona-compacta { border: 1.5px dashed var(--borda-forte); text-align: center; padding: 10px 14px; min-height: 48px; margin: 6px 0; border-radius: var(--raio-pequeno); resize: none; font-size: 0.84rem; }
+  .zona-envio { display: grid; gap: 8px; margin-bottom: 16px; }
+  .conferencia h2 { margin: 0; font-size: 1rem; }
+  .zona-compacta { border: 1px solid var(--l-controle); text-align: left; padding: 12px; min-height: 72px; margin: 0; border-radius: var(--raio-controle); font-size: 0.875rem; background: var(--s-campo); }
   .botoes-upload { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; }
 
-  .upload-barra-compacta { padding: 8px 14px; margin-bottom: 12px; background: var(--superficie); border-left: 3px solid var(--marca); }
+  .zona-envio.compacta { padding-bottom: 8px; border-bottom: 1px solid var(--l-divisor); }
   .barra-compacta-conteudo { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
-  .status-upload-linha { display: flex; align-items: center; gap: 8px; flex: none; }
-  .status-txt { font-size: 0.86rem; color: var(--texto); }
-  .texto-registro { line-height: 1.55; font-size: 0.9rem; }
-  .acoes-upload-rapido { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1; justify-content: flex-end; }
-  .zona-micro { width: 260px; min-width: 180px; height: 32px; padding: 5px 8px; font-size: 0.78rem; border: 1.5px dashed var(--borda-forte); border-radius: 4px; resize: none; margin: 0; }
-  .botoes-upload-feita { display: flex; align-items: center; gap: 6px; }
+  .status-txt { margin: 0; font-size: 0.8125rem; color: var(--t-2); }
+  .acoes-upload-rapido { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; flex: 1; min-width: 0; justify-content: flex-end; }
+  .adicionar { cursor: pointer; }
+  .atalho-colagem { display: inline-flex; align-items: center; gap: 4px; color: var(--t-3); font-size: 0.75rem; }
+  .atalho-colagem kbd { padding: 1px 5px; border: 1px solid var(--l-controle); border-radius: 3px; background: var(--s-elevada); font-family: var(--fonte-mono); font-size: 0.68rem; }
+  .overlay-soltar
+  {
+    position: fixed;
+    z-index: 80;
+    inset: var(--header-altura) 12px var(--status-altura);
+    display: grid;
+    place-items: center;
+    border: 1.5px solid var(--marca);
+    border-radius: var(--raio);
+    background: color-mix(in srgb, var(--s-canvas) 82%, transparent);
+    color: var(--t-1);
+    font-size: 1.05rem;
+    pointer-events: none;
+  }
 
 
-  .barra-equipe-projeto { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; margin-bottom: 12px; background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio-pequeno); }
-  .pilula-pessoa-item { display: inline-flex; align-items: center; gap: 4px; background: var(--superficie-2); border: 1px solid var(--borda); color: var(--texto); padding: 2px 8px; }
-  .btn-nome-pilula { border: none; background: none; color: var(--texto); padding: 0; font-size: 0.8rem; cursor: var(--cursor-clique); }
-  .btn-nome-pilula:hover { color: var(--marca); }
-  .btn-remover-pilula { border: none; background: none; color: var(--suave); padding: 0 2px; font-size: 0.9rem; line-height: 1; cursor: var(--cursor-clique); }
-  .btn-remover-pilula:hover { color: var(--vermelho); }
-  .add-pessoa-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
-  .add-pessoa-inline input { font-size: 0.8rem; padding: 3px 8px; width: 190px; }
-  .add-pessoa-inline button { font-size: 0.78rem; padding: 3px 8px; }
-  .btn-gerenciar-org { background: var(--superficie-2); border: 1px solid var(--marca); color: var(--marca); font-weight: 600; }
+  .conferencia { display: grid; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--l-divisor); }
+  .tecnico { margin-top: 16px; color: var(--t-3); font-size: 0.8rem; }
+  .tecnico > summary { cursor: pointer; margin-bottom: 8px; }
+  .conferir > summary { display: flex; align-items: flex-start; gap: 8px; list-style: none; }
+  .conferir > summary::-webkit-details-marker, .conferir > summary::marker { display: none; content: ''; }
+  .conferir[open] > summary :global(svg) { transform: rotate(90deg); }
+  .conferir > summary :global(svg) { margin-top: 2px; }
+
+  .lista-diario { display: grid; align-content: start; gap: 12px; min-height: 100%; }
 
 
 
@@ -1283,26 +1398,17 @@
   .modal-medio { max-width: 780px; }
 
 
-  .acoes-guardar { gap: 12px; }
-  .botao-pdf-destaque { background: var(--marca-clara); border: 1.5px solid var(--marca); color: var(--marca); font-weight: 700; padding: var(--size-2) var(--size-4); cursor: var(--cursor-clique); }
-  .botao-pdf-destaque:hover:not(:disabled) { background: var(--marca); color: var(--sobre-marca); }
   .mini { font-size: 0.78rem; display: flex; gap: 6px; align-items: center; }
   .chips { margin: 8px 0; }
   .pilula.novo { background: var(--verde-fundo); color: var(--verde); }
   .pilula.repetido { background: var(--amarelo-fundo); color: var(--amarelo); }
   .alerta { color: var(--vermelho); font-size: 0.86rem; margin: 4px 0; }
-  .duas { display: grid; grid-template-columns: 1fr 200px; gap: 12px; margin: 8px 0; }
-  .duas label, .bloco { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 0.86rem; }
-  .bloco { margin-top: 8px; }
   .conferir, .avancado { margin-top: 10px; }
   .avancado { padding: 12px 16px; }
-  summary { cursor: var(--cursor-clique); color: var(--marca); font-weight: 600; margin: 6px 0; }
-  .busca { min-width: 280px; }
-  .barra-marcados { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 14px; margin: 10px 0; border-radius: var(--raio); background: var(--marca-clara); }
-  .registro { padding: 12px 14px; margin: 10px 0; border: 1px solid var(--borda); border-radius: var(--raio); background: var(--superficie-2); }
-  .marcar { display: flex; gap: 8px; align-items: center; font-weight: 400; }
-  .miniaturas { display: flex; gap: 8px; margin: 8px 0; overflow-x: auto; }
-  .miniaturas img { height: 70px; border-radius: 4px; border: 1px solid var(--borda); }
+  .avancado > summary { display: flex; align-items: center; gap: 8px; list-style: none; }
+  .avancado > summary::-webkit-details-marker, .avancado > summary::marker { display: none; content: ''; }
+  .avancado[open] > summary :global(svg) { transform: rotate(90deg); }
+  summary { cursor: var(--cursor-clique); color: var(--t-1); font-weight: 500; margin: 8px 0; }
   .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 20px; margin: 10px 0; }
   .grade label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   fieldset { border: 1px solid var(--borda); border-radius: 10px; margin: 10px 0; padding: 4px 14px 8px; }
@@ -1312,5 +1418,4 @@
   .link { border: none; background: none; padding: 0; margin-left: 6px; text-decoration: underline; font-size: 0.84rem; }
   .perigo { color: var(--vermelho); }
   .aviso { margin: 10px 0; }
-  @media (max-width: 800px) { .duas { grid-template-columns: 1fr; } }
 </style>

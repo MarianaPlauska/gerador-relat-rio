@@ -175,7 +175,9 @@ export function costurarTextos(textos: string[]): string
 // une as etapas de vários prints do mesmo card pela ordem; em caso de repetição fica a que traz mais informação
 export function unirEtapas(listas: EtapaCard[][]): EtapaCard[]
 {
+  const reais = listas.filter((lista) => lista.some((e) => e.origemEtapa === 'print' || e.origemEtapa === 'manual' || (e.origemEtapa !== 'automatica' && lista.length > 3)));
   const mapa = new Map<number, EtapaCard>();
+  listas = reais.length ? reais : listas;
   const informacao = (e: EtapaCard): number =>
     (e.descricao ? 1 : 0) + (e.pessoa ? 1 : 0) + (e.tempoRodandoHoras !== undefined ? 1 : 0) + (e.desde ? 1 : 0) + (e.origemEtapa === 'manual' ? 3 : 0);
   for (const lista of listas)

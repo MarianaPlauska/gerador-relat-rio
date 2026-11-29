@@ -911,22 +911,21 @@ export function juntarCard(antigo: CardSnapshot, novo: CardSnapshot): CardSnapsh
     ? (novo.descricaoCompleta ?? antigo.descricaoCompleta)
     : antigo.descricaoCompleta;
 
-  // Preserva etapas vindas de print ou editadas manualmente quando o novo card só traz etapas automáticas ou nenhuma
-  let etapasMescladas = novo.etapas ?? antigo.etapas;
-  if (antigo.etapas?.length && novo.etapas?.length)
-  {
-    const antigoEhPrintOuManual = antigo.etapas.some((e) => e.origemEtapa === 'print' || e.origemEtapa === 'manual');
-    const novoEhPrintOuManual = novo.etapas.some((e) => e.origemEtapa === 'print' || e.origemEtapa === 'manual');
-    if (antigoEhPrintOuManual && !novoEhPrintOuManual)
-    {
-      etapasMescladas = antigo.etapas;
-    }
-  }
+  // CSV não traz etapas reais: não pode apagar as que o print ou a edição já gravaram, nem as horas e o porquê
+  const novoSoGenerico = !novo.etapas?.some((e) => e.origemEtapa === 'print' || e.origemEtapa === 'manual');
+  const preservarEtapas = (antigo.etapas?.length ?? 0) > 0 && novoSoGenerico;
 
   return {
     ...antigo,
     ...definidos,
-    ...(etapasMescladas ? { etapas: etapasMescladas } : {}),
+    ...(preservarEtapas ? {
+      etapas: antigo.etapas,
+      etapasTotal: antigo.etapasTotal ?? antigo.etapas?.length,
+      etapasConcluidas: antigo.etapasConcluidas,
+      etapaAtual: antigo.etapaAtual,
+    } : novo.etapas ? { etapas: novo.etapas } : antigo.etapas ? { etapas: antigo.etapas } : {}),
+    ...(antigo.horasEstimadas && novo.origemHoras !== 'manual' ? { horasEstimadas: antigo.horasEstimadas, origemHoras: antigo.origemHoras, notaHoras: antigo.notaHoras } : {}),
+    ...(antigo.porque?.trim() ? { porque: antigo.porque } : {}),
     ...(descricaoCompleta ? { descricaoCompleta } : {}),
     ...(fontes.length ? { fontesCorrelacionadas: fontes } : {}),
     responsaveis: [...new Set([...antigo.responsaveis, ...novo.responsaveis])],

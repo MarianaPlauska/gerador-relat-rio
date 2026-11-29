@@ -14,6 +14,10 @@ export interface NotasRelatorio
   destaques?: string;
   decisoes?: string;
   proximosPassos?: string;
+  qualidadePct?: number;
+  anexarPrints?: boolean;
+  // o que muda só neste relatório: tirar uma demanda ou reescrever título e porquê antes do PDF
+  revisoes?: Record<string, { titulo?: string; porque?: string; fora?: boolean }>;
   // antigo: seções desmarcadas antes dos modelos; vale até o relatório ganhar blocos próprios
   secoesOcultas?: string[];
   frasesOcultas?: string[];
@@ -45,6 +49,28 @@ export interface GovernancaSemana
   etapasPorItem?: Record<string, { texto: string; feita: boolean; horasEstimadas?: number | undefined; horasReais?: number | undefined }[]> | undefined;
   horasReaisPorItem?: Record<string, number> | undefined;
   sinalizado48hPorItem?: Record<string, string> | undefined;
+  extrato?: ExtratoSemana | undefined;
+}
+
+export interface LinhaExtrato
+{
+  codigo: string;
+  titulo: string;
+  responsavel: string;
+  prioridade: string;
+  status: string;
+  porque: string;
+  etapas: string;
+  horas: number;
+  prazo?: string;
+  motivos: string[];
+  reaberto?: boolean;
+}
+
+export interface ExtratoSemana
+{
+  em: string;
+  linhas: LinhaExtrato[];
 }
 
 // cada espaço compartilhado tem a própria cópia local; o espaço próprio mantém a chave de sempre

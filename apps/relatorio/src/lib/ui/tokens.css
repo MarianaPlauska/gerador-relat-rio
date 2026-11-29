@@ -1,0 +1,97 @@
+:root
+{
+  color-scheme: dark;
+
+  --s-canvas: #161b22;
+  --s-painel: #1e242d;
+  --s-elevada: #262d38;
+  --s-hover: #303844;
+  --s-campo: #1a2028;
+  --l-divisor: rgb(255 255 255 / 9%);
+  --l-controle: rgb(255 255 255 / 17%);
+  --l-forte: rgb(255 255 255 / 27%);
+
+  --t-1: #d8dce3;
+  --t-2: #a9b0bc;
+  --t-3: #777f8d;
+
+  --marca: #66b982;
+  --marca-hover: #77c791;
+  --marca-ativa: #55a873;
+  --marca-suave: rgb(102 185 130 / 13%);
+  --acao: var(--marca);
+  --acao-hover: var(--marca-hover);
+  --sobre-acao: #12171d;
+  --marca-escura: #08120d;
+
+  --ok: #54a977;
+  --ok-fundo: rgb(84 169 119 / 14%);
+  --alerta: #d2a552;
+  --alerta-fundo: rgb(210 165 82 / 14%);
+  --erro: #d56a6a;
+  --erro-fundo: rgb(213 106 106 / 14%);
+  --info: #7c8aa0;
+  --info-fundo: rgb(124 138 160 / 14%);
+
+  --fonte-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --fonte-display: "Space Grotesk", "IBM Plex Sans", system-ui, sans-serif;
+  --fonte-mono: "IBM Plex Mono", ui-monospace, "Courier New", monospace;
+
+  --raio: 6px;
+  --raio-pequeno: 4px;
+  --raio-controle: 5px;
+  --status-altura: 44px;
+  --header-altura: 48px;
+
+  --motion-fast: 150ms;
+  --motion-normal: 190ms;
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+  --sombra-flutuante: 0 18px 48px rgb(0 0 0 / 34%);
+}
+
+:root[data-tema='claro']
+{
+  color-scheme: light;
+
+  --s-canvas: #f5f6f8;
+  --s-painel: #ffffff;
+  --s-elevada: #f0f2f5;
+  --s-hover: #e7eaf0;
+  --s-campo: #fbfcfd;
+  --l-divisor: rgb(15 23 42 / 10%);
+  --l-controle: rgb(15 23 42 / 18%);
+  --l-forte: rgb(15 23 42 / 28%);
+
+  --t-1: #1b1f27;
+  --t-2: #4d5563;
+  --t-3: #727b8a;
+
+  --marca: #236a43;
+  --marca-hover: #195735;
+  --marca-ativa: #13482b;
+  --marca-suave: rgb(35 106 67 / 10%);
+  --acao: var(--marca);
+  --acao-hover: var(--marca-hover);
+  --sobre-acao: #ffffff;
+  --marca-escura: #123a25;
+
+  --ok: #28784d;
+  --ok-fundo: #e5f3ea;
+  --alerta: #926715;
+  --alerta-fundo: #fff4d5;
+  --erro: #b43f3f;
+  --erro-fundo: #fbe8e8;
+  --info: #59677a;
+  --info-fundo: #e9edf2;
+
+  --sombra-flutuante: 0 18px 48px rgb(25 32 44 / 16%);
+}
+
+@media (prefers-reduced-motion: reduce)
+{
+  :root
+  {
+    --motion-fast: 0ms;
+    --motion-normal: 0ms;
+  }
+}

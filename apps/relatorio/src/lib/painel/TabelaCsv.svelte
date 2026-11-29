@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CardSnapshot } from '@supervisao/core';
+  import ChevronIcon from '../icones/ChevronIcon.svelte';
   import type { AcoesCards, AnexosCard } from './acoes';
   import DetalheLinhaCsv from './DetalheLinhaCsv.svelte';
 
@@ -33,6 +34,14 @@
   {#if podeAbrir}<p class="dica">Clique no ID (seta) para dizer por quê, continuar a descrição ou colar prints. Clique no nome da tarefa para abrir a inspeção completa dela.</p>{/if}
   <div class="rolagem">
     <table>
+      <colgroup>
+        <col class="c-id" />
+        <col class="c-tarefa" />
+        <col class="c-status" />
+        <col class="c-prio" />
+        <col class="c-resp" />
+        <col class="c-abertura" />
+      </colgroup>
       <thead>
         <tr><th>ID</th><th>Tarefa</th><th>Status</th><th>Prioridade</th><th>Responsável</th><th>Abertura</th></tr>
       </thead>
@@ -41,7 +50,7 @@
           <tr class:clicavel={podeAbrir} class:aberta={aberta === c.codigo}>
             <td class="codigo">
               <button type="button" disabled={!podeAbrir} aria-expanded={aberta === c.codigo} onclick={() => alternar(c.codigo)}>
-                {#if podeAbrir}<span class="seta">{aberta === c.codigo ? '▾' : '▸'}</span>{/if}{c.codigo}
+                {#if podeAbrir}<span class="seta"><ChevronIcon aberto={aberta === c.codigo} /></span>{/if}{c.codigo}
               </button>
             </td>
             <td class="tarefa">
@@ -51,7 +60,7 @@
             <td>{c.statusCard ?? '-'}</td>
             <td>{c.prioridadeCard ?? '-'}</td>
             <td>{c.responsaveis.map(nome).join(', ') || 'sem responsável'}</td>
-            <td>{data(c.abertura)}</td>
+            <td class="abertura">{data(c.abertura)}</td>
           </tr>
           {#if aberta === c.codigo && acoes && anexos}
             <tr class="linha-detalhe">
@@ -72,7 +81,8 @@
   }
   .rolagem
   {
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
     max-height: 420px;
     border: 1px solid var(--borda);
     border-radius: 6px;
@@ -81,16 +91,22 @@
   table
   {
     width: 100%;
+    table-layout: fixed;
     border-collapse: collapse;
     font-size: 0.82rem;
   }
+  .c-id { width: 7.25rem; }
+  .c-status { width: 6.25rem; }
+  .c-prio { width: 5.75rem; }
+  .c-resp { width: 7.5rem; }
+  .c-abertura { width: 6.5rem; }
   th, td
   {
     text-align: left;
     vertical-align: top;
     padding: 5px 8px;
     border-bottom: 1px solid var(--borda);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   th
   {
@@ -135,11 +151,17 @@
   .codigo
   {
     font-family: var(--fonte-maquina);
+    white-space: nowrap;
   }
   .tarefa
   {
     white-space: normal;
-    min-width: 220px;
+    min-width: 0;
+  }
+  .abertura
+  {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
   .tarefa small
   {

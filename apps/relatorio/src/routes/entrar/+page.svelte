@@ -1,16 +1,15 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { carregar, salvar } from '#lib/armazenamento.ts';
-  import { chuva } from '#lib/chuva.ts';
+  import OrbitaIcone from '#lib/OrbitaIcone.svelte';
   import { criarConta, entrarComEmail, nuvem, recuperarSenha, textoDoErro } from '#lib/nuvem.svelte.ts';
   import { abrirSessao } from '#lib/sessao.ts';
 
   const dados = carregar();
-  const comConta = nuvem.estado !== 'desligada';
+  const comConta = $derived(nuvem.estado !== 'desligada');
   const pedidoModo = page.url.searchParams.get('modo');
   let modo = $state<'entrar' | 'criar' | 'esqueci'>(pedidoModo === 'esqueci' ? 'esqueci' : pedidoModo === 'criar' ? 'criar' : 'entrar');
-  let semConta = $state(!comConta && pedidoModo !== 'conta' && pedidoModo !== 'esqueci');
+  let semConta = $state(nuvem.estado === 'desligada' && pedidoModo !== 'conta' && pedidoModo !== 'esqueci');
   let nome = $state(dados.identificacao.elaboradoPor);
   // o link do e-mail de nova senha volta para cá com o e-mail preenchido
   let email = $state(page.url.searchParams.get('email') ?? '');
@@ -27,13 +26,27 @@
     // o nome vai para "Elaborado por" do relatório e para a saudação da central
     if (!dados.identificacao.elaboradoPor) salvar({ ...dados, identificacao: { ...dados.identificacao, elaboradoPor: nomeFinal } });
     abrirSessao({ nome: nomeFinal, email: emailFinal, desde: new Date().toISOString() }, manter);
-    // conta (ou uso local) sem nenhuma pessoa cadastrada ainda: pergunta o uso antes de abrir a Início
-    goto(contaNova || !dados.pessoas.length ? '/comecar' : '/', { replaceState: true });
+    // A navegação completa evita uma corrida entre o guard de rota e a sessão recém-gravada.
+    location.replace(contaNova || !dados.pessoas.length ? '/comecar' : '/');
   }
 
   async function enviar(e: SubmitEvent)
   {
     e.preventDefault();
+    if (ocupado) return;
+
+    // Autofill pode pintar o campo sem disparar input. O submit lê o DOM para
+    // que a primeira tentativa sempre use os valores visíveis.
+    const formulario = e.currentTarget as HTMLFormElement;
+    const campos = new FormData(formulario);
+    const nomeForm = campos.get('nome');
+    const emailForm = campos.get('email');
+    const senhaForm = campos.get('senha');
+    if (typeof nomeForm === 'string') nome = nomeForm;
+    if (typeof emailForm === 'string') email = emailForm;
+    if (typeof senhaForm === 'string') senha = senhaForm;
+    manter = campos.has('manter');
+
     erro = '';
     if (semConta)
     {
@@ -69,12 +82,6 @@
     }
   }
 
-  const podeEnviar = $derived(
-    semConta ? !!nome.trim()
-      : modo === 'esqueci' ? /\S+@\S+\.\S+/.test(email.trim())
-      : modo === 'criar' ? !!nome.trim() && !!email.trim() && senha.length >= 6
-      : !!email.trim() && !!senha,
-  );
   function trocar(m: typeof modo)
   {
     modo = m;
@@ -85,21 +92,25 @@
 </script>
 
 <div class="tela">
-  <canvas use:chuva={{ fundo: 'rgba(16, 36, 32, 0.2)', cor: '#4cc38a', tamanho: 14, fps: 12 }}></canvas>
-
-  <div class="centro-tela">
-    <div class="marca">
-      <span class="prompt">&gt; acesso_restrito</span>
-      <h1>OrbisOS<span class="cursor">_</span></h1>
-      <p>Painel, plano da semana, riscos e relatório num lugar só.</p>
+  <section class="identidade">
+    <div class="marca-dagua" aria-hidden="true"><OrbitaIcone tamanho={320} /></div>
+    <div class="assinatura">
+      <OrbitaIcone tamanho={36} />
+      <h1>OrbisOS</h1>
     </div>
+    <div class="proposta">
+      <span class="sobretitulo">Supervisão operacional</span>
+      <h2>Decisões claras, antes que o trabalho saia da órbita.</h2>
+      <p>O painel do gestor é o núcleo. O OrbisOS organiza cada demanda por posição, período e desvio.</p>
+    </div>
+    <dl class="telemetria">
+      <div><dt>Posição</dt><dd>etapa atual</dd></div>
+      <div><dt>Período</dt><dd>prazo da entrega</dd></div>
+      <div><dt>Desvio</dt><dd>risco real</dd></div>
+    </dl>
+  </section>
 
-    <div class="janela">
-      <div class="barra">
-        <span class="luzes" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="caminho">orbisos://{semConta ? 'local' : modo === 'esqueci' ? 'recuperar' : modo}</span>
-        <span class="status-barra" class:on={comConta}>{comConta ? 'firebase on' : 'local'}</span>
-      </div>
+  <section class="acesso">
     <form class="caixa" onsubmit={enviar}>
       {#if modo === 'esqueci' && enviadoPara}
         <div class="enviado">
@@ -137,13 +148,13 @@
           <label>
             <span>Nome</span>
             <!-- svelte-ignore a11y_autofocus -->
-            <input bind:value={nome} autocomplete="name" placeholder="Como você quer ser chamada" autofocus />
+            <input name="nome" bind:value={nome} autocomplete="name" placeholder="Como você quer ser chamada" required autofocus />
           </label>
         {/if}
         {#if !semConta}
           <label>
             <span>E-mail</span>
-            <input type="email" bind:value={email} autocomplete="email" placeholder="voce@empresa.com" />
+            <input name="email" type="email" bind:value={email} autocomplete="email" placeholder="voce@empresa.com" required />
           </label>
           {#if modo !== 'esqueci'}
             <label>
@@ -152,19 +163,19 @@
                 {#if modo === 'entrar'}<button type="button" class="link" onclick={() => trocar('esqueci')}>Esqueci a senha</button>{/if}
               </span>
               <div class="campo-senha">
-                <input type={verSenha ? 'text' : 'password'} bind:value={senha} autocomplete={modo === 'criar' ? 'new-password' : 'current-password'} placeholder={modo === 'criar' ? 'pelo menos 6 caracteres' : ''} />
+                <input name="senha" type={verSenha ? 'text' : 'password'} bind:value={senha} autocomplete={modo === 'criar' ? 'new-password' : 'current-password'} placeholder={modo === 'criar' ? 'pelo menos 6 caracteres' : ''} minlength={modo === 'criar' ? 6 : undefined} required />
                 <button type="button" class="mostrar" onclick={() => (verSenha = !verSenha)}>{verSenha ? 'ocultar' : 'mostrar'}</button>
               </div>
             </label>
           {/if}
         {/if}
         {#if modo !== 'esqueci'}
-          <label class="manter"><input type="checkbox" bind:checked={manter} /> Manter conectada neste navegador</label>
+          <label class="manter"><input name="manter" type="checkbox" bind:checked={manter} /> Manter conectada neste navegador</label>
         {/if}
 
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
 
-        <button class="principal-login" disabled={!podeEnviar || ocupado}>
+        <button class="principal-login" disabled={ocupado}>
           {ocupado ? 'Aguarde...' : semConta ? 'Entrar' : modo === 'criar' ? 'Criar conta' : modo === 'esqueci' ? 'Enviar link' : 'Entrar'}
         </button>
 
@@ -176,197 +187,221 @@
       {/if}
       {#if erro && enviadoPara}<p class="erro" role="alert">{erro}</p>{/if}
     </form>
-    </div>
-  </div>
+  </section>
 </div>
 
 <style>
-  /* cobre a tela toda, inclusive a barra do topo; a chuva ocupa o fundo inteiro */
   .tela
   {
     position: fixed;
     inset: 0;
     z-index: 100;
     display: grid;
-    place-items: center;
-    background:
-      radial-gradient(ellipse at 50% 0%, #1d5a4c 0%, transparent 60%),
-      linear-gradient(160deg, #164a40 0%, #123a33 45%, #10241f 100%);
-    color: #14201c;
+    grid-template-columns: minmax(280px, 1.05fr) minmax(320px, 0.95fr);
+    background: var(--s-canvas);
+    color: var(--t-1);
     overflow: auto;
-    animation: surgir 0.4s ease-out;
   }
-  canvas
-  {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    opacity: 0.32;
-  }
-  .centro-tela
+  .identidade
   {
     position: relative;
-    width: min(440px, calc(100vw - 32px));
     display: grid;
-    gap: 22px;
-    padding: 32px 0;
-  }
-  .marca
-  {
-    display: grid;
-    gap: 6px;
-    justify-items: center;
-    text-align: center;
-    color: #e9f3ee;
-  }
-  .prompt
-  {
-    font-family: var(--fonte-maquina);
-    font-size: 0.8rem;
-    color: #8be6b8;
-  }
-  h1
-  {
-    margin: 0;
-    font-size: 3.2rem;
-    color: #fff;
-    text-shadow: 0 0 24px rgba(76, 195, 138, 0.35);
-  }
-  .cursor
-  {
-    color: #4cc38a;
-    animation: piscar 1s steps(1) infinite;
-  }
-  .marca p
-  {
-    margin: 0;
-    color: #c4d8cf;
-    font-size: 0.95rem;
-  }
-  /* o formulário é uma janela de terminal: barra com caminho e estado da nuvem */
-  .janela
-  {
-    border-radius: 14px;
+    grid-template-rows: auto 1fr auto;
+    gap: 48px;
+    min-height: 100%;
+    padding: clamp(32px, 5vw, 72px);
+    background: var(--s-painel);
+    border-right: 1px solid var(--l-divisor);
     overflow: hidden;
-    border: 1px solid rgba(139, 230, 184, 0.35);
-    box-shadow: 0 0 0 4px rgba(76, 195, 138, 0.08), 0 24px 60px rgba(0, 0, 0, 0.35);
-    animation: subir 0.5s ease-out;
   }
-  .barra
+  .identidade::before
+  {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--l-divisor) 1px, transparent 1px),
+      linear-gradient(90deg, var(--l-divisor) 1px, transparent 1px);
+    background-size: 48px 48px;
+    opacity: 0.18;
+    mask-image: linear-gradient(to bottom right, transparent 15%, #000 100%);
+    pointer-events: none;
+  }
+  .assinatura, .proposta, .telemetria
+  {
+    position: relative;
+    z-index: 1;
+  }
+  .marca-dagua
+  {
+    position: absolute;
+    z-index: 0;
+    top: clamp(24px, 4vw, 64px);
+    right: clamp(-120px, -6vw, -48px);
+    color: var(--t-1);
+    opacity: 0.035;
+    pointer-events: none;
+  }
+  .assinatura
   {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 9px 14px;
-    background: #0f2924;
-    font-family: var(--fonte-maquina);
-    font-size: 0.76rem;
-    color: #8fb3a5;
   }
-  .luzes
+  .assinatura :global(.orbita)
   {
-    display: flex;
-    gap: 6px;
+    color: var(--marca);
   }
-  .luzes i
+  h1
   {
-    width: 9px;
-    height: 9px;
-    background: #2c5248;
+    margin: 0;
+    font-family: var(--fonte-display);
+    font-size: 1rem;
+    letter-spacing: -0.03em;
   }
-  .luzes i:first-child
+  .proposta
   {
-    background: #4cc38a;
+    align-self: center;
+    max-width: 560px;
   }
-  .caminho
+  .sobretitulo
   {
-    flex: 1;
-    color: #d5ebe1;
+    display: block;
+    margin-bottom: 16px;
+    color: var(--t-3);
+    font-family: var(--fonte-mono);
+    font-size: 0.75rem;
   }
-  .status-barra
+  .proposta h2
   {
-    color: #8fb3a5;
+    font-family: var(--fonte-display);
+    max-width: 13ch;
+    margin: 0 0 20px;
+    font-size: clamp(2rem, 4.2vw, 3.75rem);
+    font-weight: 500;
+    line-height: 1.02;
+    letter-spacing: -0.045em;
   }
-  .status-barra.on
+  .proposta p
   {
-    color: #6fdba5;
+    max-width: 48ch;
+    margin: 0;
+    color: var(--t-2);
+    font-size: 1rem;
+    line-height: 1.6;
   }
-  .status-barra.on::before
+  .telemetria
   {
-    content: '';
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    margin-right: 6px;
-    border-radius: 50%;
-    background: #4cc38a;
-    box-shadow: 0 0 8px #4cc38a;
-    vertical-align: middle;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    max-width: 560px;
+    background: var(--l-divisor);
+    border: 1px solid var(--l-divisor);
+  }
+  .telemetria div
+  {
+    display: grid;
+    gap: 4px;
+    padding: 12px;
+    background: var(--s-painel);
+  }
+  .telemetria dt
+  {
+    color: var(--t-1);
+    font-family: var(--fonte-mono);
+    font-size: 0.75rem;
+  }
+  .telemetria dd
+  {
+    margin: 0;
+    color: var(--t-3);
+    font-size: 0.75rem;
+  }
+  .acesso
+  {
+    display: grid;
+    align-content: center;
+    padding: 48px 56px;
   }
   .caixa
   {
     display: grid;
     gap: 16px;
-    padding: 26px 26px 22px;
-    background: #ffffff;
+    width: min(400px, 100%);
+    margin: 0 auto;
   }
   header
   {
     display: grid;
-    gap: 6px;
+    gap: 8px;
   }
   h2
   {
     margin: 0;
-    font-size: 1.5rem;
-    color: #10241f;
+    font-family: var(--fonte-display);
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--t-1);
   }
   .sub, .enviado p
   {
     margin: 0;
-    font-size: 0.88rem;
-    color: #55665f;
+    font-size: 0.875rem;
+    color: var(--t-2);
     line-height: 1.45;
   }
   label
   {
     display: grid;
-    gap: 6px;
+    gap: 8px;
+    color: var(--t-2);
   }
   label > span
   {
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: #33433d;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--t-2);
   }
   .linha-rotulo
   {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
+    gap: 12px;
   }
   input:not([type='checkbox'])
   {
     width: 100%;
     box-sizing: border-box;
-    background: #f7faf9;
-    border: 1px solid #cdd9d4;
-    color: #10241f;
-    border-radius: 10px;
-    padding: 11px 12px;
-    font-size: 0.95rem;
+    background: var(--s-campo);
+    border: 1px solid var(--l-controle);
+    color: var(--t-1);
+    border-radius: var(--raio-controle);
+    padding: 8px 12px;
+    font-size: 0.875rem;
   }
   input:not([type='checkbox'])::placeholder
   {
-    color: #93a29c;
+    color: var(--t-3);
   }
   input:not([type='checkbox']):focus
   {
     outline: none;
-    background: #fff;
-    border-color: #1f9d68;
-    box-shadow: 0 0 0 3px rgba(31, 157, 104, 0.18);
+    background: var(--s-campo);
+    border-color: var(--marca);
+    box-shadow: 0 0 0 2px var(--marca-suave);
+  }
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus
+  {
+    -webkit-text-fill-color: var(--t-1);
+    caret-color: var(--t-1);
+    box-shadow: 0 0 0 1000px var(--s-campo) inset;
+    transition: background-color 9999s ease-out 0s;
   }
   .campo-senha
   {
@@ -376,47 +411,55 @@
   {
     padding-right: 76px;
   }
-  .mostrar
+  button.mostrar
   {
     position: absolute;
-    right: 6px;
+    right: 4px;
     top: 50%;
     transform: translateY(-50%);
     border: none;
     background: transparent;
-    color: #1f7a54;
-    font-size: 0.78rem;
+    color: var(--t-2);
+    font-size: 0.75rem;
     padding: 4px 8px;
+  }
+  button.mostrar:hover:not(:disabled)
+  {
+    background: transparent;
+    border: none;
+    color: var(--t-1);
   }
   .manter
   {
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 0.85rem;
-    color: #44554e;
+    font-size: 0.8125rem;
+    color: var(--t-2);
   }
   .manter input
   {
-    accent-color: #1f9d68;
+    accent-color: var(--acao);
   }
-  .principal-login
+  button.principal-login
   {
-    border-radius: 10px;
-    padding: 12px;
-    font-size: 0.95rem;
-    font-weight: 700;
-    background: #1f9d68;
-    border: 1px solid #1f9d68;
-    color: #fff;
+    border-radius: var(--raio-controle);
+    min-height: 42px;
+    padding: 8px 16px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    background: var(--acao);
+    border: 1px solid var(--acao);
+    color: var(--sobre-acao);
   }
-  .principal-login:hover:not(:disabled)
+  button.principal-login:hover:not(:disabled)
   {
-    background: #188457;
-    border-color: #188457;
-    color: #fff;
+    background: var(--acao-hover);
+    border-color: var(--acao-hover);
+    color: var(--sobre-acao);
+    filter: none;
   }
-  .principal-login:disabled
+  button.principal-login:disabled
   {
     opacity: 0.45;
   }
@@ -424,65 +467,74 @@
   {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    padding: 4px;
-    gap: 4px;
-    background: #edf2f0;
-    border-radius: 10px;
+    border-bottom: 1px solid var(--l-divisor);
   }
   .abas button
   {
     border: none;
-    border-radius: 7px;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
     background: transparent;
-    color: #55665f;
+    color: var(--t-2);
     padding: 8px;
-    font-weight: 600;
+    font-weight: 500;
+  }
+  .abas button:hover:not(:disabled)
+  {
+    background: transparent;
+    border-bottom-color: var(--l-controle);
+    color: var(--t-1);
   }
   .abas button.ativa
   {
-    background: #fff;
-    color: #10241f;
-    box-shadow: 0 1px 3px rgba(16, 36, 31, 0.12);
+    color: var(--t-1);
+    border-bottom-color: var(--marca);
+    background: transparent;
+    box-shadow: none;
   }
-  .link, .voltar
+  button.link, button.voltar
   {
     border: none;
-    background: none;
+    background: transparent;
     padding: 0;
-    color: #1f7a54;
-    font-size: 0.82rem;
-    font-weight: 600;
+    color: var(--marca);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    text-decoration: none;
+    box-shadow: none;
   }
-  .link:hover:not(:disabled), .voltar:hover, .mostrar:hover
+  button.link:hover:not(:disabled), button.voltar:hover:not(:disabled)
   {
-    color: #10241f;
-    text-decoration: underline;
+    background: transparent;
+    border: none;
+    color: var(--marca-hover);
   }
   .voltar
   {
     justify-self: start;
+    margin-bottom: 4px;
   }
   .centro
   {
     justify-self: center;
     font-weight: 500;
-    color: #55665f;
+    color: var(--t-2);
   }
   .erro
   {
     margin: 0;
-    padding: 9px 12px;
-    border-radius: 8px;
-    background: #fdecea;
-    color: #a3271b;
-    font-size: 0.84rem;
+    padding: 8px 12px;
+    border-radius: var(--raio-controle);
+    background: var(--erro-fundo);
+    color: var(--erro);
+    font-size: 0.8125rem;
   }
   .enviado
   {
     display: grid;
     gap: 12px;
-    text-align: center;
-    justify-items: center;
+    justify-items: start;
+    text-align: left;
   }
   .enviado .principal-login
   {
@@ -490,45 +542,44 @@
   }
   .icone-ok
   {
-    width: 56px;
-    height: 56px;
+    width: 32px;
+    height: 32px;
     display: grid;
     place-items: center;
-    border-radius: 50%;
-    background: #e3f5ec;
-    color: #1f9d68;
+    color: var(--ok);
   }
   .dica
   {
-    font-size: 0.8rem !important;
+    font-size: 0.8125rem !important;
+    color: var(--t-2) !important;
   }
-  @keyframes piscar
+  @media (max-width: 860px)
   {
-    50%
+    .tela
     {
-      opacity: 0;
+      grid-template-columns: 1fr;
+      align-content: start;
     }
-  }
-  @keyframes surgir
-  {
-    from
+    .identidade
     {
-      opacity: 0;
+      min-height: 0;
+      display: block;
+      padding: 24px 24px 16px;
+      border-right: none;
+      border-bottom: 1px solid var(--l-divisor);
     }
-  }
-  @keyframes subir
-  {
-    from
+    .proposta, .telemetria
     {
-      opacity: 0;
-      transform: translateY(12px);
+      display: none;
     }
-  }
-  @media (prefers-reduced-motion: reduce)
-  {
-    .tela, .cursor, .janela
+    .marca-dagua
     {
-      animation: none;
+      display: none;
+    }
+    .acesso
+    {
+      padding: 24px;
+      align-content: start;
     }
   }
 </style>

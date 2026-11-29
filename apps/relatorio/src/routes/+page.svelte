@@ -17,7 +17,6 @@
   import TabelaEquipe from '#lib/inicio/TabelaEquipe.svelte';
   import TarefasDaSemana from '#lib/inicio/TarefasDaSemana.svelte';
   import type { ItemResumo } from '#lib/inicio/tipos.ts';
-  import OrbitaIcone from '#lib/OrbitaIcone.svelte';
   import { guardarOrdem, ordemManualDoProjeto } from '#lib/fila.ts';
   import GanttSemana from '#lib/painel/GanttSemana.svelte';
   import { chaveDoRelatorio } from '#lib/modelos.ts';
@@ -26,6 +25,10 @@
 
   const dados = $state<Dados>(carregar());
   $effect(() => salvar($state.snapshot(dados)));
+  $effect(() =>
+  {
+    window.dispatchEvent(new CustomEvent('orbis-contexto', { detail: { projeto: projetoAtual, semana } }));
+  });
 
   const dia = hoje();
   let semana = $state(segundaDaSemana(dia));
@@ -146,6 +149,14 @@
     salvar($state.snapshot(dados));
   }
 
+  function atualizarCapacidade(pessoaId: string, valor: string)
+  {
+    const num = Number(valor);
+    if (Number.isNaN(num) || num < 4 || num > 120) return;
+    dados.pessoas = dados.pessoas.map((p) => (p.id === pessoaId ? { ...p, capacidadeHorasSemana: num } : p));
+    salvar($state.snapshot(dados));
+  }
+
   function adicionarPessoaAoProjeto(nome: string)
   {
     const id = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || idCurto();
@@ -211,10 +222,9 @@
 <main class="inicio">
   <header class="topo">
     <div class="boas-vindas">
-      <OrbitaIcone />
       <div>
-        <span class="prompt">&gt; {saudacao.toLowerCase()}, {primeiroNome.toLowerCase()} · projeto {projetoAtual.toLowerCase()}</span>
-        <h1>Visão Executiva<span class="cursor">_</span></h1>
+        <p class="apoio">{saudacao}, {primeiroNome} · projeto <span class="maquina">{projetoAtual}</span></p>
+        <h1>Visão executiva</h1>
       </div>
     </div>
 
@@ -250,12 +260,12 @@
     <ResumoSemana itens={resumo} />
     <div class="duas">
       <TarefasDaSemana cards={tarefasDaSemana} total={baseCards.length} projeto={projetoAtual} {vencimentos} />
-      <TabelaEquipe pessoas={pessoasProjeto} projeto={projetoAtual} bind:expandida={pessoaExpandida} aoAdicionar={adicionarPessoaAoProjeto} aoUmAUm={abrirUmAUm} />
+      <TabelaEquipe pessoas={pessoasProjeto} projeto={projetoAtual} bind:expandida={pessoaExpandida} aoAdicionar={adicionarPessoaAoProjeto} aoUmAUm={abrirUmAUm} aoCapacidade={atualizarCapacidade} />
     </div>
   {/if}
 
   {#if !ultimaFoto}
-    <TabelaEquipe pessoas={pessoasProjeto} projeto={projetoAtual} bind:expandida={pessoaExpandida} aoAdicionar={adicionarPessoaAoProjeto} aoUmAUm={abrirUmAUm} />
+    <TabelaEquipe pessoas={pessoasProjeto} projeto={projetoAtual} bind:expandida={pessoaExpandida} aoAdicionar={adicionarPessoaAoProjeto} aoUmAUm={abrirUmAUm} aoCapacidade={atualizarCapacidade} />
   {/if}
 
   {#if pessoasProjeto.some((p) => p.total > 0)}

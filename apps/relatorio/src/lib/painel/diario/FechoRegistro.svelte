@@ -1,0 +1,187 @@
+<script lang="ts">
+  import Button from '#lib/ui/Button.svelte';
+  import Field from '#lib/ui/Field.svelte';
+
+  let {
+    projeto,
+    motivo = $bindable(),
+    data = $bindable(),
+    texto,
+    editouTexto,
+    podeSalvar,
+    resumo,
+    arquivos = [],
+    arquivoId = '',
+    aoTrocarArquivo,
+    pessoaId = '',
+    pessoas = [],
+    aoPessoa,
+    comentario = '',
+    aoComentario,
+    sugestoes = [],
+    aoAplicarSugestao,
+    oQueVaiFazer = '',
+    aoOQueVaiFazer,
+    porque = '',
+    aoPorque,
+    aoRefazer,
+    aoEditarTexto,
+    aoSalvar,
+    aoLimpar,
+  }: {
+    projeto: string;
+    motivo: string;
+    data: string;
+    texto: string;
+    editouTexto: boolean;
+    podeSalvar: boolean;
+    resumo: string;
+    arquivos?: { id: string; nome: string }[];
+    arquivoId?: string;
+    aoTrocarArquivo?: (id: string) => void;
+    pessoaId?: string;
+    pessoas?: { id: string; nome: string }[];
+    aoPessoa?: (id: string) => void;
+    comentario?: string;
+    aoComentario?: (texto: string) => void;
+    sugestoes?: string[];
+    aoAplicarSugestao?: () => void;
+    oQueVaiFazer?: string;
+    aoOQueVaiFazer?: (texto: string) => void;
+    porque?: string;
+    aoPorque?: (texto: string) => void;
+    aoRefazer: () => void;
+    aoEditarTexto: (texto: string) => void;
+    aoSalvar: (emitirPdf: boolean) => void;
+    aoLimpar: () => void;
+  } = $props();
+</script>
+
+<section class="fecho">
+  <p class="resumo">{resumo}</p>
+
+  <Field label="Motivo">
+    <input class="ui-control" bind:value={motivo} placeholder="Fechamento da onda, fila travada em homologação" />
+  </Field>
+  <Field label="Dia">
+    <input class="ui-control" type="date" bind:value={data} />
+  </Field>
+
+  {#if arquivos.length > 1 && aoTrocarArquivo}
+    <Field label="Arquivo">
+      <select class="ui-control" value={arquivoId} onchange={(evento) => aoTrocarArquivo(evento.currentTarget.value)}>
+        {#each arquivos as arquivo (arquivo.id)}
+          <option value={arquivo.id}>{arquivo.nome}</option>
+        {/each}
+      </select>
+    </Field>
+  {/if}
+
+  {#if aoPessoa}
+    <Field label="De quem é">
+      <select class="ui-control" value={pessoaId} onchange={(evento) => aoPessoa(evento.currentTarget.value)}>
+        <option value="">Várias pessoas (ler do arquivo)</option>
+        {#each pessoas as pessoa (pessoa.id)}
+          <option value={pessoa.id}>{pessoa.nome}</option>
+        {/each}
+      </select>
+    </Field>
+  {/if}
+
+  {#if pessoaId && aoOQueVaiFazer && aoPorque}
+    <Field label="O que vai fazer na semana">
+      <textarea class="ui-control" rows="2" value={oQueVaiFazer} oninput={(evento) => aoOQueVaiFazer(evento.currentTarget.value)} placeholder="As entregas e etapas desta pessoa na semana"></textarea>
+    </Field>
+    <Field label="Por quê">
+      <textarea class="ui-control" rows="2" value={porque} oninput={(evento) => aoPorque(evento.currentTarget.value)} placeholder="Prioridade, prazo, pedido do cliente, risco"></textarea>
+    </Field>
+  {/if}
+
+  {#if aoComentario}
+    <Field label="Comentário geral">
+      <textarea class="ui-control" rows="3" value={comentario} oninput={(evento) => aoComentario(evento.currentTarget.value)} placeholder="Dependências, riscos, uso do tempo livre"></textarea>
+    </Field>
+    {#if sugestoes.length && aoAplicarSugestao}
+      <p class="sugestoes">{sugestoes.join(' ')}</p>
+      <Button variant="secondary" onclick={aoAplicarSugestao}>Aplicar sugestão</Button>
+    {/if}
+  {/if}
+
+  <details>
+    <summary>
+      Texto do registro
+      {#if editouTexto}
+        <Button variant="ghost" onclick={(evento) => { evento.preventDefault(); evento.stopPropagation(); aoRefazer(); }}>Refazer</Button>
+      {/if}
+    </summary>
+    <textarea
+      class="ui-control"
+      rows="4"
+      value={texto}
+      oninput={(evento) => aoEditarTexto(evento.currentTarget.value)}
+      placeholder="Montado a partir dos comentários, ou escrito aqui."
+    ></textarea>
+  </details>
+
+  <div class="acoes">
+    <Button variant="primary" onclick={() => aoSalvar(false)} disabled={!podeSalvar}>
+      Guardar no projeto {projeto}
+    </Button>
+    <Button onclick={() => aoSalvar(true)} disabled={!podeSalvar}>
+      Guardar e emitir PDF
+    </Button>
+    {#if podeSalvar}
+      <Button variant="danger" onclick={aoLimpar}>Descartar</Button>
+    {/if}
+  </div>
+</section>
+
+<style>
+  .fecho
+  {
+    display: grid;
+    gap: 12px;
+    align-content: start;
+  }
+  .resumo
+  {
+    margin: 0;
+    color: var(--t-2);
+    font-family: var(--fonte-mono);
+    font-size: 0.75rem;
+    line-height: 1.45;
+  }
+  textarea
+  {
+    resize: vertical;
+    line-height: 1.45;
+  }
+  .sugestoes
+  {
+    margin: 0;
+    color: var(--t-2);
+    font-size: 0.78rem;
+    line-height: 1.4;
+  }
+  summary
+  {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--t-2);
+    font-size: 0.78rem;
+    list-style: none;
+  }
+  summary::-webkit-details-marker,
+  summary::marker
+  {
+    display: none;
+    content: '';
+  }
+  .acoes
+  {
+    display: grid;
+    gap: 8px;
+  }
+</style>

@@ -275,8 +275,8 @@
     {@const ata = dados.atas[indice]!}
     <header>
       <div class="cabecalho-esq">
-        <span class="prompt">&gt; <a href="/atas">atas e combinados</a></span>
-        <h1>{ata.titulo}<span class="cursor">_</span></h1>
+        <p class="apoio"><a href="/atas">Atas e combinados</a></p>
+        <h1>{ata.titulo}</h1>
       </div>
       <div class="acoes-topo">
         <button class="principal" onclick={() => copiarTeams(ata)}>Copiar pro Teams</button>
@@ -505,8 +505,7 @@
   {:else}
     <header>
       <div class="cabecalho-esq">
-        <span class="prompt">&gt; atas e combinados</span>
-        <h1>Atas & Radar de Combinados<span class="cursor">_</span></h1>
+        <h1>Atas e combinados</h1>
       </div>
       <div class="acoes-topo">
         <button class="principal" onclick={criarNovaAta}>+ Nova ata</button>
@@ -700,7 +699,8 @@
   }
   .kpi strong
   {
-    font-family: var(--fonte-pixel);
+    font-family: var(--fonte-mono);
+    font-variant-numeric: tabular-nums;
     font-size: 1.8rem;
     line-height: 1;
   }
