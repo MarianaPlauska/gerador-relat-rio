@@ -35,7 +35,10 @@
   import ZonaCaptura from '#lib/painel/diario/ZonaCaptura.svelte';
   import ChevronIcon from '#lib/icones/ChevronIcon.svelte';
   import TabelaCards from '#lib/TabelaCards.svelte';
-  import { dataCurta, dataMedia } from '#lib/semana.ts';
+  import { dataCurta, dataMedia, periodoDaSemana } from '#lib/semana.ts';
+  import { chaveDoRelatorio } from '#lib/modelos.ts';
+  import ModalTriagem from '#lib/painel/ModalTriagem.svelte';
+  import type { AnotacaoDemanda } from '#lib/triagem.ts';
 
   type ChaveTotal = keyof TotaisPainel;
 
@@ -114,6 +117,22 @@
   let capturas = $state<CapturaLida[]>([]);
   let totaisLidos = $state<TotaisPainel>({});
   let cardsLidos = $state<CardSnapshot[]>([]);
+  let triagemAberta = $state(false);
+
+  function confirmarTriagem(mapa: Record<string, AnotacaoDemanda>, narrativa: { resumo: string; sustenta: string; encaminhamentos: string })
+  {
+    dados.anotacoesDemandas = { ...dados.anotacoesDemandas, ...mapa };
+    const chave = chaveDoRelatorio(periodoDaSemana(segundaDaSemana(dataRegistro)));
+    const atual = dados.relatorios[chave] ?? {};
+    dados.relatorios[chave] = {
+      ...atual,
+      ...(narrativa.resumo ? { resumo: narrativa.resumo } : {}),
+      ...(narrativa.sustenta ? { sustenta: narrativa.sustenta } : {}),
+      ...(narrativa.encaminhamentos ? { decisoes: narrativa.encaminhamentos } : {}),
+    };
+    salvar($state.snapshot(dados));
+    triagemAberta = false;
+  }
   // cards como saíram dos prints (sem ajustes) e o que foi corrigido à mão por cima deles
   let cardsBase = $state<CardSnapshot[]>([]);
   let ajustes = $state<Ajustes>({});
@@ -431,7 +450,11 @@
       },
     ];
     recalcular();
-    if (arquivoCsv || ehCsvDeDemandas(conteudo)) anotarFilaDoCsv();
+    if (arquivoCsv || ehCsvDeDemandas(conteudo))
+    {
+      anotarFilaDoCsv();
+      triagemAberta = true;
+    }
     if (!cardSelecionadoCodigo && cardsLidos.length > 0)
     {
       cardSelecionadoCodigo = cardsLidos[0]!.codigo;
@@ -1061,6 +1084,19 @@
     {#snippet entrada()}
     {#if rascunho && capturas.length === 0 && !motivo.trim()}
       <RetomarRascunho {rascunho} aoContinuar={continuarRascunho} aoDescartar={descartarRascunho} />
+    {/if}
+    {#if triagemAberta && cardsLidos.length}
+      <ModalTriagem
+        cards={cardsLidos}
+        hoje={dataRegistro}
+        semana={`${dataCurta(segundaDaSemana(dataRegistro))} a ${dataCurta(somarDias(segundaDaSemana(dataRegistro), 4))}`}
+        anotacoes={dados.anotacoesDemandas ?? {}}
+        aoFechar={() => (triagemAberta = false)}
+        aoConfirmar={confirmarTriagem}
+      />
+    {/if}
+    {#if cardsLidos.length && !triagemAberta}
+      <button type="button" class="link" onclick={() => (triagemAberta = true)}>Reabrir triagem do CSV</button>
     {/if}
     {#if capturas.length === 0}
       <ZonaCaptura

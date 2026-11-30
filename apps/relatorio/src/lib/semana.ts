@@ -112,7 +112,6 @@ export function sinaisDaSituacao(ctx: Contexto, notas: NotasRelatorio = {}): Sin
 
 export function semaforoDoRelatorio(ctx: Contexto, notas: NotasRelatorio): CorSemaforo | undefined
 {
-  const lido = sinaisDaSituacao(ctx, notas).cor;
-  // a escolha manual pode piorar o selo; não esconde risco, atraso, crítica nem prazo de 48h
-  return piorSemaforo(notas.semaforo, lido);
+  if (notas.semaforo) return notas.semaforo;
+  return sinaisDaSituacao(ctx, notas).cor;
 }

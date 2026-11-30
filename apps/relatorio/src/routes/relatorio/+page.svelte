@@ -12,7 +12,7 @@
   import { baixarTexto, copiar, textoPacote, textoTeams } from '#lib/saidas.ts';
   import { contextoDoRelatorio, dataCurta, dataMedia, hoje, periodoDaSemana, semaforoDoRelatorio, semanasDisponiveis, type Periodo } from '#lib/semana.ts';
   import { explicarSituacao, NOMES_SITUACAO } from '#lib/situacao.ts';
-  import type { CapaRelatorio } from '#lib/armazenamento.ts';
+  import type { CapaRelatorio, PartesPdf } from '#lib/armazenamento.ts';
   import { MODELOS_EXECUTIVOS, painelExecutivo } from '#lib/textosExecutivo.ts';
 
   let dados = $state<Dados>(carregar());
@@ -87,6 +87,26 @@
   function editarCapa(campo: keyof CapaRelatorio, valor: string)
   {
     anotar('capa', { ...notas.capa, [campo]: valor.trim() ? valor : undefined });
+  }
+
+  const partesPadrao: Record<keyof PartesPdf, boolean> = {
+    sintese: true,
+    pessoas: true,
+    entreSemanas: false,
+    atrasos: false,
+    telemetria: true,
+    graficoPrazo: false,
+    encaminhamentos: true,
+  };
+
+  function parteLigada(campo: keyof PartesPdf)
+  {
+    return notas.incluir?.[campo] ?? partesPadrao[campo];
+  }
+
+  function marcarParte(campo: keyof PartesPdf, ligado: boolean)
+  {
+    anotar('incluir', { ...notas.incluir, [campo]: ligado === partesPadrao[campo] ? undefined : ligado });
   }
 
   // checklist do relatório vivo deste período: marcar e acrescentar tarefas sem sair da tela
@@ -245,15 +265,6 @@
           </select>
         </label>
       {/if}
-      <label>Semáforo
-        <select value={notas.semaforo ?? ''} onchange={(e) => anotar('semaforo', (e.currentTarget.value || undefined) as CorSemaforo | undefined)}>
-          <option value="">Automático{semaforoAuto ? ` (${nomesSemaforo[semaforoAuto]})` : ''}</option>
-          {#each Object.entries(nomesSemaforo) as [cor, nome] (cor)}<option value={cor}>{nome}</option>{/each}
-        </select>
-      </label>
-      {#if notas.semaforo && leitura.nome && nomesSemaforo[notas.semaforo] !== leitura.nome}
-        <p class="dica">A capa fica em {leitura.nome}: há demanda em risco, atrasada, crítica ou com prazo ate 48h.</p>
-      {/if}
     </div>
     {#if !ctx.atual.foto}<p class="aviso">{ctx.livre ? "Este período" : "Esta semana"} ainda não tem foto do painel. <a href="/painel">Abrir o diário do painel</a></p>{/if}
     {#if !ctx.anterior}<p class="dica">{ctx.livre ? "Sem foto antes do período: o comparativo usa a primeira foto do período quando houver duas." : "Sem dados da semana anterior: o comparativo aparece quando existir uma semana antes desta."}</p>{/if}
@@ -280,7 +291,28 @@
       <label>Elaborado por <input bind:value={dados.identificacao.elaboradoPor} placeholder="Seu nome" /></label>
       <label>Cargo <input bind:value={dados.identificacao.cargo} /></label>
       <label>Destinatário <input bind:value={dados.identificacao.destinatario} placeholder="Nome do gestor" /></label>
+      <label>Situação geral
+        <select value={notas.semaforo ?? ''} onchange={(e) => anotar('semaforo', (e.currentTarget.value || undefined) as CorSemaforo | undefined)}>
+          <option value="">Automático{semaforoAuto ? ` (${nomesSemaforo[semaforoAuto]})` : ''}</option>
+          {#each Object.entries(nomesSemaforo) as [cor, nome] (cor)}<option value={cor}>{nome}</option>{/each}
+        </select>
+      </label>
+      <p class="dica">Este é o texto da capa. A opção que você escolher substitui a leitura automática.</p>
     </div>
+
+    {#if modelo.id === 'diretoria'}
+      <div class="bloco">
+        <h2>O que entra no PDF</h2>
+        <p class="dica">Desmarque para tirar. Entre as semanas, o atraso e o gráfico de uma semana só ficam de fora até você pedir.</p>
+        <label class="marcavel"><input type="checkbox" checked={parteLigada('sintese')} onchange={(e) => marcarParte('sintese', e.currentTarget.checked)} /> Síntese da situação, depois do resumo</label>
+        <label class="marcavel"><input type="checkbox" checked={parteLigada('pessoas')} onchange={(e) => marcarParte('pessoas', e.currentTarget.checked)} /> O que cada pessoa faz</label>
+        <label class="marcavel"><input type="checkbox" checked={parteLigada('entreSemanas')} onchange={(e) => marcarParte('entreSemanas', e.currentTarget.checked)} /> Entre as semanas, com o título da tarefa</label>
+        <label class="marcavel"><input type="checkbox" checked={parteLigada('atrasos')} onchange={(e) => marcarParte('atrasos', e.currentTarget.checked)} /> Atrasos, só com o motivo que você escreveu</label>
+        <label class="marcavel"><input type="checkbox" checked={parteLigada('telemetria')} onchange={(e) => marcarParte('telemetria', e.currentTarget.checked)} /> Telemetria e carga da equipe</label>
+        <label class="marcavel"><input type="checkbox" checked={parteLigada('graficoPrazo')} onchange={(e) => marcarParte('graficoPrazo', e.currentTarget.checked)} /> Gráfico de prazo, quando houver pelo menos duas semanas</label>
+        <label class="marcavel"><input type="checkbox" checked={parteLigada('encaminhamentos')} onchange={(e) => marcarParte('encaminhamentos', e.currentTarget.checked)} /> Encaminhamentos, só o texto que você escrever</label>
+      </div>
+    {/if}
 
     <div class="bloco">
       <div class="titulo-bloco">
@@ -389,7 +421,7 @@
 
     <div class="bloco">
       <h2>Texto da supervisão</h2>
-      <p class="dica">Uma linha por item: cada linha vira um tópico no PDF.</p>
+      <p class="dica">Só entra no PDF o que você escrever aqui. Vazio fica de fora.</p>
       <EscreverComIa
         rotuloBotao="Escrever os 3 campos com IA"
         fatos={() => textoPacote(dados, ctx, notas, true)}
@@ -403,10 +435,10 @@
         <textarea rows="3" value={notas.destaques ?? ''} oninput={(e) => anotar('destaques', e.currentTarget.value || undefined)} placeholder="Entregas, avanços e o que deu certo."></textarea>
       </label>
       <label>Riscos e decisões
-        <textarea rows="3" value={notas.decisoes ?? painel?.decisoes ?? ''} oninput={(e) => anotar('decisoes', e.currentTarget.value || undefined)} placeholder="O que a gestão precisa decidir ou destravar, com prazo."></textarea>
+        <textarea rows="3" value={notas.decisoes ?? ''} oninput={(e) => anotar('decisoes', e.currentTarget.value || undefined)} placeholder="O que a gestão precisa decidir ou destravar, com prazo."></textarea>
       </label>
       <label>Próximos passos
-        <textarea rows="3" value={notas.proximosPassos ?? painel?.proximos ?? ''} oninput={(e) => anotar('proximosPassos', e.currentTarget.value || undefined)} placeholder="O que será feito, por quem, até quando e para quê."></textarea>
+        <textarea rows="3" value={notas.proximosPassos ?? ''} oninput={(e) => anotar('proximosPassos', e.currentTarget.value || undefined)} placeholder="O que será feito, por quem, até quando e para quê."></textarea>
       </label>
     </div>
 

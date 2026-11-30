@@ -4,6 +4,7 @@ import
   type CardSnapshot,
 } from '@supervisao/core';
 import type { Dados } from './armazenamento.ts';
+import { prazoPelasDatas } from './triagem.ts';
 import { historicoDasSemanas, metaDoMes } from './governanca.ts';
 import type { Contexto } from './semana.ts';
 
@@ -48,6 +49,7 @@ export interface PainelExecutivo
   saidas?: number;
   cresceu2: boolean;
   prazo?: number;
+  vencidas: number;
   meta: number;
   qualidade?: number;
   grupos: { nome: string; linhas: LinhaPlano[] }[];
@@ -80,11 +82,14 @@ function porqueDaLinha(titulo: string, porque?: string): string
 const dono = (c: CardSnapshot) => c.responsavelEtapaAtual ?? c.responsaveis[0];
 const prioridadeAlta = (c: CardSnapshot) => /cr[ií]t|alta|urgent/i.test(c.prioridadeCard ?? '');
 
-function etapasTexto(c: CardSnapshot): string
+const etapaGenerica = (nome: string) => /^(valida[cç][aã]o dos requisitos|implementa[cç][aã]o|valida[cç][aã]o final e conclus[aã]o|concluir)$/i.test(nome.trim());
+
+function etapasTexto(c: CardSnapshot, confirmadas?: string[]): string
 {
-  if (c.etapas?.length) return c.etapas.map((e) => e.nome).join(', ');
-  const total = c.etapasTotal;
-  return total ? `${c.etapasConcluidas ?? 0}/${total}` : '-';
+  if (confirmadas?.length) return confirmadas.join(', ');
+  const proprias = (c.etapas ?? []).filter((e) => e.origemEtapa !== 'automatica' && !etapaGenerica(e.nome));
+  if (proprias.length) return proprias.map((e) => e.nome).join(', ');
+  return '-';
 }
 
 function realizado(c: CardSnapshot): string
@@ -150,15 +155,16 @@ export function painelExecutivo(dados: Dados, ctx: Contexto, qualidadeInformada?
   {
     const responsavel = nome(dono(card));
     const titulo = tituloDe(card);
+    const nota = dados.anotacoesDemandas?.[card.codigo];
     const linha: LinhaPlano = {
       id: card.codigo,
       titulo,
       prioridade: card.prioridadeCard || '-',
-      etapas: etapasTexto(card),
+      etapas: etapasTexto(card, nota?.etapas),
       horas: card.horasEstimadas ? `${card.horasEstimadas}h` : '-',
       prazo: dataCurta(card.vencimento ?? card.previsao),
       responsavel,
-      porque: porqueDaLinha(titulo, card.porque),
+      porque: porqueDaLinha(titulo, nota?.porque || nota?.justificativaAtraso || card.porque),
     };
     porNome.set(responsavel, [...(porNome.get(responsavel) ?? []), linha]);
   }
@@ -171,7 +177,8 @@ export function painelExecutivo(dados: Dados, ctx: Contexto, qualidadeInformada?
   const qualidadeCalculada = concluidos.length ? Math.round((semRetrabalho / concluidos.length) * 100) : undefined;
   const totais = ctx.atual.foto?.totais;
   const qualidade = qualidadeInformada ?? gov?.qualidadeManualPct ?? totais?.qualidadePct ?? totais?.eficienciaQualidade ?? qualidadeCalculada;
-  const prazo = totais?.dentroDoPrazoPct;
+  const pelasDatas = prazoPelasDatas(cards, ctx.fim);
+  const prazo = pelasDatas.vencidas > 0 ? pelasDatas.pct : (pelasDatas.pct ?? totais?.dentroDoPrazoPct);
   const meta = metaDoMes(ctx.fim);
   const extrato = gov?.extrato?.linhas ?? [];
   const comparativo: LinhaComparativo[] = (extrato.length ? extrato.map((linha) =>
@@ -231,6 +238,7 @@ export function painelExecutivo(dados: Dados, ctx: Contexto, qualidadeInformada?
     saidas: ultima?.saidas ?? gov?.saidasSemana,
     cresceu2: !!ultima?.cresceu2Seguidas,
     prazo,
+    vencidas: pelasDatas.vencidas,
     meta,
     qualidade,
     grupos: [...porNome.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([nomeGrupo, linhas]) => ({ nome: nomeGrupo, linhas })),

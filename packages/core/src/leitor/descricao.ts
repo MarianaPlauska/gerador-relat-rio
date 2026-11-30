@@ -45,7 +45,8 @@ export function lerSinaisDaDescricao(texto: string, tipo = ''): SinaisDescricao
   }
 
   const limpa = texto.replace(/⚑|🚩/g, '').replace(/\s+/g, ' ').trim();
-  const frase = (limpa.split(/(?<=\.)\s+/)[0] ?? limpa).slice(0, 160);
+  const fraseInteira = (limpa.split(/(?<=\.)\s+/)[0] ?? limpa).trim();
+  const frase = fraseInteira.length <= 280 ? fraseInteira : `${fraseInteira.slice(0, fraseInteira.lastIndexOf(' ', 280) > 40 ? fraseInteira.lastIndexOf(' ', 280) : 280).trim()}`;
   const porque = tipo && frase && !frase.toLowerCase().includes(tipo.toLowerCase()) ? `${tipo}: ${frase}` : frase;
   return { ...(prazo ? { prazo } : {}), dataFixada, flags, porque };
 }

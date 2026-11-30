@@ -29,6 +29,21 @@ export interface NotasRelatorio
   capa?: CapaRelatorio;
   // explicação da situação geral, logo depois do resumo; ausente usa a leitura dos casos, vazio tira do PDF
   porqueSituacao?: string;
+  // o que a pessoa tira ou põe no PDF de diretoria; ausente usa o padrão de cada parte
+  incluir?: PartesPdf;
+  // três eixos do que a semana sustenta, confirmados na triagem
+  sustenta?: string;
+}
+
+export interface PartesPdf
+{
+  sintese?: boolean;
+  pessoas?: boolean;
+  entreSemanas?: boolean;
+  atrasos?: boolean;
+  telemetria?: boolean;
+  graficoPrazo?: boolean;
+  encaminhamentos?: boolean;
 }
 
 export interface CapaRelatorio
@@ -119,6 +134,8 @@ export interface Dados
   matrizes: MatrizPriorizacao[];
   // diário do painel: registros guardados por pasta, com dia, motivo, prints e comentários
   registros: RegistroPainel[];
+  // o que a triagem confirmou por demanda: por quê executivo, etapas e motivo do atraso
+  anotacoesDemandas?: Record<string, { notaInformal?: string; porque?: string; etapas?: string[]; justificativaAtraso?: string }>;
   // opções personalizadas de tipo para "Entendi como"
   origensPersonalizadas?: string[];
   // lista de projetos / pastas criados na organização
