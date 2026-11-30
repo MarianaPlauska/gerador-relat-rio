@@ -6,11 +6,10 @@
     somarDias,
   } from '@supervisao/core';
   import { carregar, salvar, type Dados } from '#lib/armazenamento.ts';
-  import { svgLinha } from '#lib/graficos.ts';
   import EstadoVazioInicio from '#lib/inicio/EstadoVazioInicio.svelte';
   import ResumoSemana from '#lib/inicio/ResumoSemana.svelte';
   import type { ItemResumo } from '#lib/inicio/tipos.ts';
-  import { contextoDaSemana, dataCurta, dataMedia, hoje, semanasDisponiveis } from '#lib/semana.ts';
+  import { dataCurta, dataMedia, hoje, semanasDisponiveis } from '#lib/semana.ts';
   import { lerSessao } from '#lib/sessao.ts';
 
   const dados = $state<Dados>(carregar());
@@ -41,13 +40,6 @@
     dados.fotos.filter((f) => (f.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === projetoAtual.toUpperCase()),
   );
 
-  const dadosProjeto = $derived<Dados>({
-    ...dados,
-    fotos: fotosDoProjeto,
-  });
-
-  const ctx = $derived(contextoDaSemana(dadosProjeto, semana));
-
   const hora = new Date().getHours();
   const saudacao = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
   const primeiroNome = $derived((dados.identificacao.elaboradoPor || lerSessao()?.nome || 'Mariana').split(' ')[0] ?? 'Mariana');
@@ -73,13 +65,6 @@
       .slice(0, 5),
   );
 
-  const seriePrazo = $derived(
-    fotosDoProjeto
-      .map((f) => ({ rotulo: dataCurta(f.data), valor: f.totais.dentroDoPrazoPct }))
-      .filter((p): p is { rotulo: string; valor: number } => p.valor !== undefined)
-      .slice(-8),
-  );
-  const graficoPrazo = $derived(seriePrazo.length >= 2 ? svgLinha(seriePrazo, { largura: 520, altura: 180, meta: ctx.meta, sufixo: '%' }) : '');
   const noRitmo = $derived(baseCards.filter((c) => c.ritmoPainel !== 'atrasado' && c.ritmoPainel !== 'em_risco' && c.situacao !== 'atrasado').length);
 
   const atencaoCount = $derived(
@@ -172,13 +157,10 @@
       <header>
         <div>
           <span class="etiqueta">Projeto {projetoAtual}</span>
-          <h2>{graficoPrazo ? 'Prazo ao longo das semanas' : 'Como a semana está'}</h2>
+          <h2>Como a semana está</h2>
         </div>
       </header>
       <div class="resumo-corpo">
-        {#if graficoPrazo}
-          <div class="grafico">{@html graficoPrazo}</div>
-        {:else}
           <div class="ritmo" aria-label="Demandas por ritmo">
             <p><b>{noRitmo}</b> no ritmo</p>
             <i style:width="{baseCards.length ? (noRitmo / baseCards.length) * 100 : 0}%"></i>
@@ -187,7 +169,6 @@
             <p><b>{atrasadas}</b> atrasadas</p>
             <i class="erro" style:width="{baseCards.length ? (atrasadas / baseCards.length) * 100 : 0}%"></i>
           </div>
-        {/if}
         <ol>
           {#each tarefasDaSemana as card (card.codigo)}
             <li>
@@ -286,7 +267,6 @@
     gap: 18px;
     align-items: start;
   }
-  .grafico :global(svg) { width: 100%; height: auto; }
   .ritmo { display: grid; gap: 6px; }
   .ritmo p { margin: 8px 0 0; font-size: 0.86rem; }
   .ritmo i
@@ -348,6 +328,15 @@
   .acoes a
   {
     text-decoration: none;
+    border: 1px solid var(--l-controle);
+    background: var(--s-elevada);
+    color: var(--t-1);
+  }
+  .acoes a:hover
+  {
+    border-color: var(--marca);
+    background: var(--marca-suave);
+    color: var(--marca);
   }
   @media (max-width: 980px)
   {

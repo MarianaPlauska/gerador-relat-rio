@@ -1205,6 +1205,26 @@
           const porCodigo = new Map((foto?.cards ?? []).map((c) => [c.codigo, c]));
           return registro.cards.flatMap((codigo) => porCodigo.get(codigo) ?? []);
         }}
+        aoEditarCard={(registro, card) =>
+        {
+          const foto = dados.fotos.find((f) => f.data === registro.data && (f.pasta ?? dados.prefixo) === registro.pasta);
+          const alvo = foto?.cards.find((c) => c.codigo === card.codigo);
+          if (alvo && alvo !== card)
+          {
+            alvo.titulo = card.titulo;
+            alvo.assunto = card.assunto;
+            alvo.descricaoCompleta = card.descricaoCompleta;
+            alvo.porque = card.porque;
+          }
+          const copia = registro.snapshots?.find((c) => c.codigo === card.codigo);
+          if (copia && copia !== card)
+          {
+            copia.titulo = card.titulo;
+            copia.assunto = card.assunto;
+            copia.descricaoCompleta = card.descricaoCompleta;
+            copia.porque = card.porque;
+          }
+        }}
       />
 
     <details class="avancado">

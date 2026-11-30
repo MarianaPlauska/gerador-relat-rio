@@ -15,6 +15,7 @@
     aoEmitir,
     aoApagar,
     cardsDe,
+    aoEditarCard,
   }: {
     projeto: string;
     busca: string;
@@ -25,6 +26,7 @@
     aoEmitir: (ids: string[]) => void;
     aoApagar: (id: string) => void;
     cardsDe: (registro: RegistroPainel) => CardSnapshot[];
+    aoEditarCard: (registro: RegistroPainel, card: CardSnapshot) => void;
   } = $props();
 
   let aberto = $state<string | null>(null);
@@ -33,7 +35,21 @@
 
   function titulo(card: CardSnapshot)
   {
-    return card.assunto || card.titulo || 'Sem título';
+    return card.assunto || card.titulo || '';
+  }
+
+  function gravarTitulo(card: CardSnapshot, valor: string)
+  {
+    card.titulo = valor;
+    card.assunto = valor;
+    if (selecionado) aoEditarCard(selecionado, card);
+  }
+
+  function gravarTexto(card: CardSnapshot, valor: string)
+  {
+    card.descricaoCompleta = valor;
+    card.porque = valor;
+    if (selecionado) aoEditarCard(selecionado, card);
   }
 </script>
 
@@ -81,7 +97,7 @@
         </div>
         <button type="button" class="fechar" onclick={() => (aberto = null)}>Fechar</button>
       </div>
-      <span class="contagem">{selecionado.capturas.length} prints · {cards.length} cards</span>
+      <span class="contagem">{selecionado.capturas.length} prints · {cards.length} cards. O que você corrigir aqui entra no relatório.</span>
       <div class="acoes">
         <Button variant="ghost" onclick={() => aoEmitir([selecionado.id])}>Emitir PDF</Button>
         <Button variant="danger" onclick={() => aoApagar(selecionado.id)}>Apagar</Button>
@@ -90,8 +106,12 @@
         {#each cards as card (card.codigo)}
           <li>
             <b class="maquina">{card.codigo}</b>
-            <span>{titulo(card)}</span>
-            {#if card.porque}<small>{card.porque}</small>{/if}
+            <label>Título
+              <input class="ui-control" value={titulo(card)} oninput={(e) => gravarTitulo(card, e.currentTarget.value)} />
+            </label>
+            <label>Texto colado
+              <textarea class="ui-control" rows="3" value={card.descricaoCompleta || card.porque || ''} oninput={(e) => gravarTexto(card, e.currentTarget.value)}></textarea>
+            </label>
           </li>
         {:else}
           <li class="vazio">Este registro guardou a contagem, mas não a cópia das demandas.</li>
@@ -135,6 +155,12 @@
     text-align: left;
     font: inherit;
     font-size: 0.82rem;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .semanas button:hover
+  {
+    border-color: var(--marca);
+    background: var(--marca-suave);
   }
   .semanas small, .contagem { color: var(--t-3); font-family: var(--fonte-mono); font-size: 0.68rem; }
   .fundo { position: fixed; inset: 0; z-index: 70; background: rgb(18 23 29 / 46%); }
