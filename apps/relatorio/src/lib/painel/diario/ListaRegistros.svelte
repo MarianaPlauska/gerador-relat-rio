@@ -55,55 +55,53 @@
   {/if}
 
   {#if registros.length}
-    <div class="grade">
-      <ul>
-        {#each registros as registro (registro.id)}
-          <li>
-            <div class="linha" class:ativo={selecionado?.id === registro.id}>
-              <input type="checkbox" checked={marcados.includes(registro.id)} aria-label="Marcar {dataCurta(registro.data)}" onchange={() => aoAlternarMarca(registro.id)} />
-              <button type="button" onclick={() => (aberto = registro.id)}>
-                <b class="maquina">{dataCurta(registro.data)}</b>
-                {registro.motivo || registro.resumo || 'Sem motivo'}
-                <small>{registro.cards.length} cards</small>
-              </button>
-            </div>
-          </li>
-        {/each}
-      </ul>
-
-      {#if selecionado}
-        <article>
-          <div class="topo">
-            <div>
-              <b class="maquina">{dataCurta(selecionado.data)}</b>
-              <h3>{selecionado.motivo || selecionado.resumo || 'Sem motivo'}</h3>
-            </div>
-            <span class="contagem">{selecionado.capturas.length} prints · {cards.length} cards</span>
-          </div>
-          <div class="acoes">
-            <Button variant="ghost" onclick={() => aoEmitir([selecionado.id])}>Emitir PDF</Button>
-            <Button variant="danger" onclick={() => aoApagar(selecionado.id)}>Apagar</Button>
-          </div>
-          <ul class="cards">
-            {#each cards as card (card.codigo)}
-              <li>
-                <b class="maquina">{card.codigo}</b>
-                <span>{titulo(card)}</span>
-                {#if card.porque}<small>{card.porque}</small>{/if}
-              </li>
-            {:else}
-              <li class="vazio">Este registro guardou a contagem, mas não a cópia das demandas.</li>
-            {/each}
-          </ul>
-          <Field label="Motivo">
-            <input class="ui-control" bind:value={selecionado.motivo} />
-          </Field>
-          <textarea class="ui-control" rows="5" bind:value={selecionado.texto}></textarea>
-        </article>
-      {/if}
-    </div>
+    <ul class="semanas">
+      {#each registros as registro (registro.id)}
+        <li>
+          <input type="checkbox" checked={marcados.includes(registro.id)} aria-label="Marcar {dataCurta(registro.data)}" onchange={() => aoAlternarMarca(registro.id)} />
+          <button type="button" onclick={() => (aberto = registro.id)}>
+            <b class="maquina">{dataCurta(registro.data)}</b>
+            <span>{registro.motivo || registro.resumo || 'Sem motivo'}</span>
+            <small>{registro.cards.length} cards</small>
+          </button>
+        </li>
+      {/each}
+    </ul>
   {:else}
     <EstadoVazioDiario {projeto} comBusca={!!busca} />
+  {/if}
+
+  {#if aberto && selecionado}
+    <div class="fundo" role="presentation" onclick={() => (aberto = null)}></div>
+    <article class="folha" aria-label="Registro de {dataCurta(selecionado.data)}">
+      <div class="topo">
+        <div>
+          <b class="maquina">{dataCurta(selecionado.data)}</b>
+          <h3>{selecionado.motivo || selecionado.resumo || 'Sem motivo'}</h3>
+        </div>
+        <button type="button" class="fechar" onclick={() => (aberto = null)}>Fechar</button>
+      </div>
+      <span class="contagem">{selecionado.capturas.length} prints · {cards.length} cards</span>
+      <div class="acoes">
+        <Button variant="ghost" onclick={() => aoEmitir([selecionado.id])}>Emitir PDF</Button>
+        <Button variant="danger" onclick={() => aoApagar(selecionado.id)}>Apagar</Button>
+      </div>
+      <ul class="cards">
+        {#each cards as card (card.codigo)}
+          <li>
+            <b class="maquina">{card.codigo}</b>
+            <span>{titulo(card)}</span>
+            {#if card.porque}<small>{card.porque}</small>{/if}
+          </li>
+        {:else}
+          <li class="vazio">Este registro guardou a contagem, mas não a cópia das demandas.</li>
+        {/each}
+      </ul>
+      <Field label="Motivo">
+        <input class="ui-control" bind:value={selecionado.motivo} />
+      </Field>
+      <textarea class="ui-control" rows="5" bind:value={selecionado.texto}></textarea>
+    </article>
   {/if}
 </div>
 
@@ -115,54 +113,49 @@
   h2 { font-size: 1.15rem; }
   h3 { font-size: 1rem; }
   .marcados { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.78rem; }
-  .grade
-  {
-    display: grid;
-    grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
-    gap: 16px;
-    min-height: 0;
-    max-height: min(68vh, 640px);
-  }
   ul { list-style: none; margin: 0; padding: 0; }
-  .grade > ul
-  {
-    overflow: auto;
-    display: grid;
-    align-content: start;
-    gap: 4px;
-  }
-  .linha
+  .semanas { display: grid; gap: 6px; }
+  .semanas li
   {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     gap: 8px;
     align-items: start;
-    padding: 8px;
-    border: 1px solid transparent;
-    border-radius: var(--raio);
   }
-  .linha.ativo { border-color: var(--l-controle); background: var(--s-elevada); }
-  .linha button
+  .semanas button
   {
     display: grid;
     gap: 2px;
-    padding: 0;
-    border: 0;
-    background: transparent;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--l-controle);
+    border-radius: var(--raio);
+    background: var(--s-painel);
     color: var(--t-1);
     text-align: left;
     font: inherit;
-    font-size: 0.78rem;
+    font-size: 0.82rem;
   }
-  .grade > ul small, .contagem { color: var(--t-3); font-family: var(--fonte-mono); font-size: 0.68rem; }
-  article
+  .semanas small, .contagem { color: var(--t-3); font-family: var(--fonte-mono); font-size: 0.68rem; }
+  .fundo { position: fixed; inset: 0; z-index: 70; background: rgb(18 23 29 / 46%); }
+  .folha
   {
-    min-height: 0;
+    position: fixed;
+    z-index: 71;
+    top: 6vh;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(760px, calc(100vw - 32px));
+    max-height: 88vh;
     overflow: auto;
     display: grid;
     align-content: start;
-    gap: 10px;
-    padding-left: 4px;
+    gap: 12px;
+    padding: 22px 24px 28px;
+    border: 1px solid var(--l-controle);
+    border-radius: 8px;
+    background: var(--s-painel);
+    box-shadow: var(--sombra-flutuante);
   }
   .topo, .acoes { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
   .cards { display: grid; gap: 8px; }
@@ -174,12 +167,8 @@
     border-bottom: 1px solid var(--l-divisor);
     font-size: 0.82rem;
   }
-  .cards small, .vazio { color: var(--t-2); }
+  .cards small, .vazio { color: var(--t-2); overflow-wrap: break-word; }
+  .cards span { overflow-wrap: break-word; }
+  .fechar { border: 0; background: transparent; color: var(--t-2); font: inherit; }
   textarea { resize: none; }
-  @media (max-width: 800px)
-  {
-    .grade { grid-template-columns: 1fr; max-height: none; }
-    .grade > ul { max-height: 220px; }
-    article { max-height: 480px; }
-  }
 </style>

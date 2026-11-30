@@ -4,14 +4,13 @@
     diasUteisEntre,
     segundaDaSemana,
     somarDias,
-    type TotaisPainel,
   } from '@supervisao/core';
   import { carregar, salvar, type Dados } from '#lib/armazenamento.ts';
   import { svgLinha } from '#lib/graficos.ts';
   import EstadoVazioInicio from '#lib/inicio/EstadoVazioInicio.svelte';
   import ResumoSemana from '#lib/inicio/ResumoSemana.svelte';
   import type { ItemResumo } from '#lib/inicio/tipos.ts';
-  import { contextoDaSemana, dataCurta, dataMedia, hoje, semaforoDoRelatorio, semanasDisponiveis } from '#lib/semana.ts';
+  import { contextoDaSemana, dataCurta, dataMedia, hoje, semanasDisponiveis } from '#lib/semana.ts';
   import { lerSessao } from '#lib/sessao.ts';
 
   const dados = $state<Dados>(carregar());
@@ -48,8 +47,6 @@
   });
 
   const ctx = $derived(contextoDaSemana(dadosProjeto, semana));
-  const t = $derived<TotaisPainel>(ctx.atual.foto?.totais ?? {});
-  const kp = $derived(ctx.comp.planoAtual);
 
   const hora = new Date().getHours();
   const saudacao = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
@@ -57,9 +54,6 @@
 
   const ultimaFoto = $derived([...fotosDoProjeto].filter((f) => f.data <= dia).sort((a, b) => a.data.localeCompare(b.data)).at(-1));
   const diasDesdeFoto = $derived(ultimaFoto ? diasUteisEntre(ultimaFoto.data, dia, definicoesPadrao.feriados) : 0);
-
-  const semaforo = $derived(semaforoDoRelatorio(ctx, {}));
-  const nomesSemaforo: Record<string, string> = { verde: 'No caminho', amarelo: 'Atenção', vermelho: 'Fora da meta' };
 
   const cardsFoto = $derived(ultimaFoto?.cards ?? []);
   const baseCards = $derived(
@@ -117,20 +111,6 @@
   const emRisco = $derived(baseCards.filter((c) => c.ritmoPainel === 'em_risco').length);
 
   const resumo = $derived<ItemResumo[]>([
-    {
-      rotulo: 'Saúde da semana',
-      valor: semaforo ? nomesSemaforo[semaforo]! : 'Sem leitura',
-      ponto: semaforo ?? undefined,
-      detalhe: t.dentroDoPrazoPct !== undefined ? `${t.dentroDoPrazoPct}% dentro do prazo${ctx.meta ? ` · meta ${ctx.meta}%` : ''}` : 'Cole um print no diário para medir',
-    },
-    {
-      rotulo: 'Plano da semana',
-      valor: kp ? `${kp.feitos}/${kp.planejados}` : '0/0',
-      sub: 'entregas',
-      numero: true,
-      barra: kp?.pctFeitos ?? 0,
-      detalhe: kp?.pctFeitos !== undefined ? `${kp.pctFeitos}% concluído` : 'Sem plano ativo',
-    },
     {
       rotulo: 'Atenção imediata',
       valor: String(atencaoCount),

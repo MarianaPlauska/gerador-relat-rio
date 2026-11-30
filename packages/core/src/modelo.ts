@@ -96,7 +96,7 @@ export const modelosProntos: Modelo[] = [
     sigla: 'AD',
     periodo: 'semana',
     capa: 'completa',
-    sumario: false,
+    sumario: true,
     blocos: secoes('diretoria'),
   },
   {

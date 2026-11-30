@@ -38,12 +38,12 @@
           {nome || 'sem nome'}
           <span>{nuvem.email ?? (nuvem.verificando ? 'verificando conta...' : 'modo local')}</span>
         </div>
+        <DropdownMenu.Item class="menu-item" onSelect={() => goto('/sobre')}>Sobre</DropdownMenu.Item>
         <DropdownMenu.Item class="menu-item" onSelect={() => goto('/perfil')}>Meu perfil e pedidos</DropdownMenu.Item>
         <DropdownMenu.Item class="menu-item" onSelect={() => goto('/perfil#seguranca')}>Trocar / recuperar senha</DropdownMenu.Item>
         <DropdownMenu.Item class="menu-item" onSelect={() => goto('/comecar')}>Pasta e equipe (início)</DropdownMenu.Item>
         <DropdownMenu.Item class="menu-item" onSelect={() => goto('/retornos')}>Retornos dos links</DropdownMenu.Item>
         <DropdownMenu.Item class="menu-item" onSelect={baixarBackup}>Baixar backup</DropdownMenu.Item>
-        <DropdownMenu.Item class="menu-item" onSelect={trocarTema}>Tema {escuro ? 'claro' : 'escuro'}</DropdownMenu.Item>
         <DropdownMenu.Separator class="menu-separador" />
         <DropdownMenu.Item class="menu-item perigo" onSelect={sair}>Sair</DropdownMenu.Item>
       </DropdownMenu.Content>

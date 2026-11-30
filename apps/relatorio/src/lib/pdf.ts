@@ -1611,7 +1611,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       ],
     }),
     footer: (pagina, total) => abnt
-      ? { text: 'o que orbita a sua gestão', alignment: 'center', italics: true, fontSize: 9, color: cores.suave, margin: [0, 16, 0, 0] }
+      ? { text: String(pagina), alignment: 'right', fontSize: 10, color: cores.tinta, margin: [0, 16, margemDireita, 0] }
       : {
         margin: [margemEsquerda, 18, margemDireita, 0],
         columns: [

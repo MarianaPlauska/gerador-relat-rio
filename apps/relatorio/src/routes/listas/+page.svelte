@@ -13,6 +13,8 @@
   import { lerImagem } from '#lib/ocr.ts';
   import { baixarCsv, lerArquivoPlanilha } from '#lib/planilha.ts';
   import { copiar } from '#lib/saidas.ts';
+  import { demandasDoPainel } from '#lib/minhasDemandas.ts';
+  import { lerSessao } from '#lib/sessao.ts';
   import { dataCurta, dataMedia, hoje } from '#lib/semana.ts';
 
   let dados = $state<Dados>(carregar());
@@ -56,6 +58,7 @@
   let notaGeral = $state('');
   let copiado = $state(false);
 
+  const painel = $derived(demandasDoPainel(dados, lerSessao()?.nome));
   const lista = $derived(dados.listas.find((l) => l.id === atualId));
   const progresso = $derived(lista ? progressoDosItens(lista, lista.itens) : undefined);
   const marcadores = $derived(lista ? [...new Set(lista.itens.map((i) => i.marcador).filter((m): m is string => !!m))].sort() : []);
@@ -91,6 +94,23 @@
     nomeNova = m.nome;
     etapasNova = m.etapas.join('\n');
     fasesNova = (m.fases ?? []).join('\n');
+  }
+
+  function trazerDoPainel()
+  {
+    if (!painel.minhas.length) return;
+    const l = novaLista(`Minhas demandas ${painel.projeto}`, ['Acompanhar'], `Carregada do painel ${painel.projeto}.`, dia);
+    l.itens = painel.minhas.map((c) => ({
+      id: idCurto(),
+      nome: `${c.codigo} ${c.assunto || c.titulo || 'Sem título'}`,
+      responsavel: painel.pessoa?.nome,
+      marcas: {},
+      notas: c.porque ?? '',
+      atualizadoEm: dia,
+    }));
+    dados.listas = [l, ...dados.listas];
+    atualId = l.id;
+    criando = false;
   }
 
   function criar()
@@ -304,6 +324,8 @@
       </div>
       <p class="dica">Também dá para criar só com o nome e importar a planilha depois: as colunas viram etapas e a coluna Fase cria as fases.</p>
       <button class="principal" disabled={!nomeNova.trim()} onclick={criar}>Criar lista</button>
+      <p class="dica">{painel.projeto}: {painel.minhas.length} demandas no seu nome, {painel.outras.length} com outras pessoas.</p>
+      <button disabled={!painel.minhas.length} onclick={trazerDoPainel}>Trazer as minhas do painel</button>
     </section>
   {:else if aba === 'diario'}
     <section class="cartao">

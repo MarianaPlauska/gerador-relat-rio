@@ -30,7 +30,7 @@
   .resumo
   {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 10px;
   }
   @media (max-width: 860px)

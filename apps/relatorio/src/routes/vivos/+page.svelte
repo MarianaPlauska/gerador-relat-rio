@@ -8,6 +8,8 @@
   } from '@supervisao/core';
   import { carregar, salvar, type Dados } from '#lib/armazenamento.ts';
   import { acharModelo, chaveDoRelatorio, todosModelos } from '#lib/modelos.ts';
+  import { demandasDoPainel } from '#lib/minhasDemandas.ts';
+  import { lerSessao } from '#lib/sessao.ts';
   import { dataCurta, hoje, periodoDaSemana } from '#lib/semana.ts';
 
   let dados = $state<Dados>(carregar());
@@ -32,10 +34,21 @@
   let novoItem = $state('');
   let novoItemDiario = $state(false);
 
+  const painel = $derived(demandasDoPainel(dados, lerSessao()?.nome));
   const abertos = $derived(dados.vivos.filter((v) => !v.encerradoEm));
   const encerrados = $derived(dados.vivos.filter((v) => v.encerradoEm));
 
   const rotuloPeriodo = (v: RelatorioVivo) => (v.livre ? `${dataCurta(v.inicio)} a ${dataCurta(v.fim)}` : `semana de ${dataCurta(v.inicio)} a ${dataCurta(v.fim)}`);
+
+  function usarPainel()
+  {
+    if (!painel.minhas.length) return;
+    const inicio = segundaDaSemana(dia);
+    const v = novoVivo(`Minhas demandas ${painel.projeto}`, dados.ultimoModelo, inicio, somarDias(inicio, 4), false, agoraLocal());
+    v.itens = painel.minhas.map((c) => ({ id: idCurto(), texto: `${c.codigo} ${c.assunto || c.titulo || 'Sem título'}`, diario: false }));
+    dados.vivos.push(v);
+    goto(`/vivos?id=${v.id}`);
+  }
 
   function criar()
   {
@@ -194,6 +207,11 @@
   {:else}
     <h1>Checklist diário</h1>
     <p class="dica">Um relatório que fica aberto: você registra um pouco por dia, marca o checklist e, no fim, gera o PDF.</p>
+    <section class="cartao">
+      <h2>Semana no {painel.projeto}</h2>
+      <p class="dica">{painel.minhas.length} demandas abertas no seu nome · {painel.outras.length} com outras pessoas.</p>
+      <button class="principal" disabled={!painel.minhas.length} onclick={usarPainel}>Usar as minhas como checklist</button>
+    </section>
 
     <section class="cartao">
       <h2>Novo checklist diário</h2>

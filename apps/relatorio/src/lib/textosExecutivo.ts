@@ -172,13 +172,10 @@ export function painelExecutivo(dados: Dados, ctx: Contexto, qualidadeInformada?
   const horas = abertos.reduce((soma, c) => soma + (c.horasEstimadas ?? 0), 0);
   const donos = new Set(abertos.map(dono).filter((id): id is string => !!id));
   const capacidade = [...donos].reduce((soma, id) => soma + (dados.pessoas.find((p) => p.id === id)?.capacidadeHorasSemana ?? 40), 0);
-  const concluidos = cards.filter(estaConcluido);
-  const semRetrabalho = concluidos.filter((c) => !c.reaberto).length;
-  const qualidadeCalculada = concluidos.length ? Math.round((semRetrabalho / concluidos.length) * 100) : undefined;
   const totais = ctx.atual.foto?.totais;
-  const qualidade = qualidadeInformada ?? gov?.qualidadeManualPct ?? totais?.qualidadePct ?? totais?.eficienciaQualidade ?? qualidadeCalculada;
+  const qualidade = qualidadeInformada ?? gov?.qualidadeManualPct ?? totais?.qualidadePct ?? totais?.eficienciaQualidade;
   const pelasDatas = prazoPelasDatas(cards, ctx.fim);
-  const prazo = pelasDatas.vencidas > 0 ? pelasDatas.pct : (pelasDatas.pct ?? totais?.dentroDoPrazoPct);
+  const prazo = pelasDatas.pct;
   const meta = metaDoMes(ctx.fim);
   const extrato = gov?.extrato?.linhas ?? [];
   const comparativo: LinhaComparativo[] = (extrato.length ? extrato.map((linha) =>

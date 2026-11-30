@@ -2,13 +2,16 @@
   import { page } from '$app/state';
   import { agoraLocal, semAcento, aplicarControle, type CardSnapshot, type ControleCard, type OrigemLeitura, type Ritmo } from '@supervisao/core';
   import { carregar, salvar, type Dados } from '#lib/armazenamento.ts';
+  import { demandasDoPainel } from '#lib/minhasDemandas.ts';
+  import { lerSessao } from '#lib/sessao.ts';
 
   let dados = $state<Dados>(carregar());
-  let dataFoto = $state(dados.fotos.at(-1)?.data ?? '');
+  const painelInicial = demandasDoPainel(dados, lerSessao()?.nome);
+  let dataFoto = $state(painelInicial.foto?.data ?? dados.fotos.at(-1)?.data ?? '');
   let pessoa = $state('');
-  // a paleta de comandos (Ctrl+K) abre um card por ?q=
+  let soMinhas = $state(false);
   let busca = $state(page.url.searchParams.get('q') ?? '');
-  let origem = $state<'' | OrigemLeitura>(page.url.searchParams.get('q') ? '' : 'em_execucao');
+  let origem = $state<'' | OrigemLeitura>('');
   let ritmosVisiveis = $state<Ritmo[]>(['atrasado', 'em_risco', 'no_ritmo']);
 
   const hoje = agoraLocal().slice(0, 10);
@@ -19,9 +22,12 @@
     parada_na_fila: 'parada na fila',
   };
 
-  const foto = $derived(dados.fotos.find((f) => f.data === dataFoto));
+  const leitura = $derived(demandasDoPainel(dados, lerSessao()?.nome));
+  const minhas = $derived(new Set(leitura.minhas.map((c) => c.codigo)));
+  const foto = $derived(dados.fotos.find((f) => f.data === dataFoto) ?? leitura.foto);
   const linhas = $derived(
     (foto?.cards ?? [])
+      .filter((c) => !soMinhas || minhas.has(c.codigo))
       .filter((c) => !origem || c.origens.includes(origem))
       .map((painel) => ({ painel, card: aplicarControle(painel, dataFoto, dados.controle[painel.codigo]) }))
       .filter(({ card }) => !busca || semAcento(`${card.codigo} ${card.titulo}`).includes(semAcento(busca)))
@@ -63,6 +69,8 @@
 <main>
   <header>
     <h1>Quem está cuidando de quê</h1>
+    <p class="dica">{leitura.projeto}: {leitura.minhas.length} {leitura.minhas.length === 1 ? 'sua' : 'suas'} · {leitura.outras.length} de outras pessoas.</p>
+    <label class="marca"><input type="checkbox" bind:checked={soMinhas} /> Só as minhas</label>
     <label>Foto de
       <select bind:value={dataFoto}>
         {#each dados.fotos as f (f.data)}<option value={f.data}>{dataCurta(f.data)}</option>{/each}
