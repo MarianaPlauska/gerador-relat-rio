@@ -11,7 +11,6 @@
   import { segundaDaSemana } from '@supervisao/core';
   import { carregar, exportarJson } from '#lib/armazenamento.ts';
   import FaixaSomenteLeitura from '#lib/FaixaSomenteLeitura.svelte';
-  import Paleta from '#lib/Paleta.svelte';
   import Rodape from '#lib/Rodape.svelte';
   import AppHeader from '#lib/shell/AppHeader.svelte';
   import StatusBar from '#lib/shell/StatusBar.svelte';
@@ -23,7 +22,6 @@
 
   let { children } = $props();
 
-  let paletaAberta = $state(false);
   // inicia a sincronização da conta em todas as telas (incluindo /retornos e /perfil)
   onMount(() =>
   {
@@ -97,7 +95,6 @@
       {trocarTema}
       baixarBackup={() => exportarJson(carregar())}
       {sair}
-      abrirPaleta={() => (paletaAberta = true)}
     />
   {/if}
 
@@ -108,10 +105,6 @@
   <div class="conteudo">
     {@render children()}
   </div>
-
-  {#if !aberta}
-    <Paleta bind:aberta={paletaAberta} {trocarTema} baixarBackup={() => exportarJson(carregar())} {sair} />
-  {/if}
 
   {#if rodapePublico}
     <Rodape linkInicio={false} />

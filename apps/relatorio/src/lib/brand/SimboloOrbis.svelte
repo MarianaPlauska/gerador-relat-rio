@@ -8,6 +8,8 @@
     tamanho?: number;
     titulo?: string;
   } = $props();
+
+  const traco = $derived(Math.max(2.6, 128 / tamanho));
 </script>
 
 <svg
@@ -15,6 +17,7 @@
   width={tamanho}
   height={tamanho}
   viewBox="0 0 64 64"
+  style:--traco={traco}
   role={titulo ? 'img' : undefined}
   aria-label={titulo}
   aria-hidden={titulo ? undefined : 'true'}
@@ -54,13 +57,13 @@
   {
     fill: none;
     stroke: currentColor;
-    stroke-width: 2;
+    stroke-width: var(--traco);
     stroke-linecap: round;
     stroke-linejoin: round;
   }
   .secundario
   {
-    opacity: 0.45;
+    opacity: 0.72;
   }
   .nucleo
   {
@@ -71,6 +74,6 @@
   {
     fill: transparent;
     stroke: currentColor;
-    stroke-width: 2;
+    stroke-width: var(--traco);
   }
 </style>

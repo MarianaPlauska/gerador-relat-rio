@@ -934,6 +934,7 @@
       texto: textoFinal.trim(),
       capturas: $state.snapshot(capturas) as CapturaLida[],
       cards: cardsLidos.map((c) => c.codigo),
+      snapshots: $state.snapshot(cardsLidos) as CardSnapshot[],
     };
     dados.registros = [...dados.registros, registro];
     if (chavesLidas.length || cardsLidos.length || ondasLidas.length)
@@ -1197,6 +1198,13 @@
         aoLimparMarcados={() => (marcados = [])}
         aoEmitir={emitirRelatorio}
         aoApagar={apagarRegistro}
+        cardsDe={(registro) =>
+        {
+          if (registro.snapshots?.length) return registro.snapshots;
+          const foto = dados.fotos.find((f) => f.data === registro.data && (f.pasta ?? dados.prefixo) === registro.pasta);
+          const porCodigo = new Map((foto?.cards ?? []).map((c) => [c.codigo, c]));
+          return registro.cards.flatMap((codigo) => porCodigo.get(codigo) ?? []);
+        }}
       />
 
     <details class="avancado">

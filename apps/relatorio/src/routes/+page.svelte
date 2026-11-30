@@ -1,26 +1,17 @@
 <script lang="ts">
   import {
-    analisarTimeNoProjeto,
-    aprenderEstimativas,
     definicoesPadrao,
     diasUteisEntre,
-    idCurto,
-    montarGanttSemana,
     segundaDaSemana,
     somarDias,
     type TotaisPainel,
   } from '@supervisao/core';
-  import { goto } from '$app/navigation';
   import { carregar, salvar, type Dados } from '#lib/armazenamento.ts';
+  import { svgLinha } from '#lib/graficos.ts';
   import EstadoVazioInicio from '#lib/inicio/EstadoVazioInicio.svelte';
   import ResumoSemana from '#lib/inicio/ResumoSemana.svelte';
-  import TabelaEquipe from '#lib/inicio/TabelaEquipe.svelte';
-  import TarefasDaSemana from '#lib/inicio/TarefasDaSemana.svelte';
   import type { ItemResumo } from '#lib/inicio/tipos.ts';
-  import { guardarOrdem, ordemManualDoProjeto } from '#lib/fila.ts';
-  import GanttSemana from '#lib/painel/GanttSemana.svelte';
-  import { chaveDoRelatorio } from '#lib/modelos.ts';
-  import { contextoDaSemana, dataCurta, dataMedia, hoje, periodoDaSemana, semaforoDoRelatorio, semanasDisponiveis } from '#lib/semana.ts';
+  import { contextoDaSemana, dataCurta, dataMedia, hoje, semaforoDoRelatorio, semanasDisponiveis } from '#lib/semana.ts';
   import { lerSessao } from '#lib/sessao.ts';
 
   const dados = $state<Dados>(carregar());
@@ -34,7 +25,6 @@
   let semana = $state(segundaDaSemana(dia));
   let projetoAtual = $state(dados.registros.at(-1)?.pasta ?? dados.prefixo ?? 'DEV');
   let novoProjeto = $state('');
-  let pessoaExpandida = $state<string | null>(null);
 
   const projetos = $derived(
     [...new Set([
@@ -86,47 +76,21 @@
         const peso = (r?: string, s?: string) => (r === 'atrasado' || s === 'atrasado' ? 2 : r === 'em_risco' ? 1 : 0);
         return peso(b.ritmoPainel, b.situacao) - peso(a.ritmoPainel, a.situacao);
       })
-      .slice(0, 8),
+      .slice(0, 5),
   );
+
+  const seriePrazo = $derived(
+    fotosDoProjeto
+      .map((f) => ({ rotulo: dataCurta(f.data), valor: f.totais.dentroDoPrazoPct }))
+      .filter((p): p is { rotulo: string; valor: number } => p.valor !== undefined)
+      .slice(-8),
+  );
+  const graficoPrazo = $derived(seriePrazo.length >= 2 ? svgLinha(seriePrazo, { largura: 520, altura: 180, meta: ctx.meta, sufixo: '%' }) : '');
+  const noRitmo = $derived(baseCards.filter((c) => c.ritmoPainel !== 'atrasado' && c.ritmoPainel !== 'em_risco' && c.situacao !== 'atrasado').length);
 
   const atencaoCount = $derived(
     baseCards.filter((c) => c.ritmoPainel === 'atrasado' || c.ritmoPainel === 'em_risco' || c.situacao === 'atrasado').length,
   );
-
-  const vencimentos = $derived(
-    cardsFoto
-      .filter((c) => c.vencimento && c.vencimento >= dia && c.vencimento <= somarDias(dia, 15))
-      .sort((a, b) => (a.vencimento ?? '').localeCompare(b.vencimento ?? ''))
-      .slice(0, 4),
-  );
-
-  // Análise completa por pessoa no projeto selecionado (com expansão, disponibilidade, sugestões e rendimento semanal + acumulado)
-  const modeloEstimativa = $derived(aprenderEstimativas(fotosDoProjeto));
-  const pessoasProjeto = $derived(
-    analisarTimeNoProjeto({
-      pessoas: dados.pessoas,
-      fotos: dados.fotos,
-      planos: dados.planos,
-      pasta: projetoAtual,
-      semanaInicio: semana,
-      semanaFim: somarDias(semana, 6),
-      hoje: dia,
-      modelo: modeloEstimativa,
-    }),
-  );
-
-  const gantt = $derived(montarGanttSemana(pessoasProjeto, {
-    semanaInicio: semana,
-    hoje: dia,
-    feriados: definicoesPadrao.feriados,
-    ordemManual: ordemManualDoProjeto(dados.filaManual, projetoAtual),
-  }));
-
-  function reordenarFila(pessoaId: string, codigos: string[])
-  {
-    dados.filaManual = guardarOrdem(dados.filaManual, projetoAtual, pessoaId, codigos);
-    salvar($state.snapshot(dados));
-  }
 
   const registrosProjeto = $derived(
     [...dados.registros]
@@ -147,40 +111,6 @@
     projetoAtual = p;
     novoProjeto = '';
     salvar($state.snapshot(dados));
-  }
-
-  function atualizarCapacidade(pessoaId: string, valor: string)
-  {
-    const num = Number(valor);
-    if (Number.isNaN(num) || num < 4 || num > 120) return;
-    dados.pessoas = dados.pessoas.map((p) => (p.id === pessoaId ? { ...p, capacidadeHorasSemana: num } : p));
-    salvar($state.snapshot(dados));
-  }
-
-  function adicionarPessoaAoProjeto(nome: string)
-  {
-    const id = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || idCurto();
-    const existente = dados.pessoas.find((p) => p.id === id || p.nome.toLowerCase() === nome.toLowerCase());
-    if (existente)
-    {
-      const atuais = existente.pastas ?? ['DEV'];
-      if (!atuais.includes(projetoAtual)) existente.pastas = [...atuais, projetoAtual];
-    }
-    else
-    {
-      dados.pessoas = [...dados.pessoas, { id, nome, capacidadeHorasSemana: 40, pastas: [projetoAtual] }];
-    }
-    pessoaExpandida = id;
-  }
-
-  function abrirUmAUm(pessoaId: string)
-  {
-    const chave = chaveDoRelatorio(periodoDaSemana(semana));
-    const atuais = dados.relatorios[chave] ?? {};
-    dados.relatorios[chave] = { ...atuais, blocos: { ...atuais.blocos, umaum: [{ tipo: 'pessoa', pessoaId }] } };
-    dados.ultimoModelo = 'umaum';
-    salvar($state.snapshot(dados));
-    goto(`/relatorio?semana=${semana}`);
   }
 
   const atrasadas = $derived(baseCards.filter((c) => c.ritmoPainel === 'atrasado' || c.situacao === 'atrasado').length);
@@ -258,26 +188,36 @@
       </p>
     {/if}
     <ResumoSemana itens={resumo} />
-    <div class="duas">
-      <TarefasDaSemana cards={tarefasDaSemana} total={baseCards.length} projeto={projetoAtual} {vencimentos} />
-      <TabelaEquipe pessoas={pessoasProjeto} projeto={projetoAtual} bind:expandida={pessoaExpandida} aoAdicionar={adicionarPessoaAoProjeto} aoUmAUm={abrirUmAUm} aoCapacidade={atualizarCapacidade} />
-    </div>
-  {/if}
-
-  {#if !ultimaFoto}
-    <TabelaEquipe pessoas={pessoasProjeto} projeto={projetoAtual} bind:expandida={pessoaExpandida} aoAdicionar={adicionarPessoaAoProjeto} aoUmAUm={abrirUmAUm} aoCapacidade={atualizarCapacidade} />
-  {/if}
-
-  {#if pessoasProjeto.some((p) => p.total > 0)}
-    <section class="bloco">
+    <section class="bloco resumo-visual">
       <header>
         <div>
           <span class="etiqueta">Projeto {projetoAtual}</span>
-          <h2>Cronograma da semana</h2>
+          <h2>{graficoPrazo ? 'Prazo ao longo das semanas' : 'Como a semana está'}</h2>
         </div>
-        <span class="dica">Fila de cada pessoa por prioridade, em jornadas de 8 h. Clique numa barra para abrir a tarefa.</span>
       </header>
-      <GanttSemana gantt={gantt} aoSelecionarCard={(codigo) => goto(`/cards?q=${encodeURIComponent(codigo)}`)} aoReordenar={reordenarFila} />
+      <div class="resumo-corpo">
+        {#if graficoPrazo}
+          <div class="grafico">{@html graficoPrazo}</div>
+        {:else}
+          <div class="ritmo" aria-label="Demandas por ritmo">
+            <p><b>{noRitmo}</b> no ritmo</p>
+            <i style:width="{baseCards.length ? (noRitmo / baseCards.length) * 100 : 0}%"></i>
+            <p><b>{emRisco}</b> em risco</p>
+            <i class="alerta" style:width="{baseCards.length ? (emRisco / baseCards.length) * 100 : 0}%"></i>
+            <p><b>{atrasadas}</b> atrasadas</p>
+            <i class="erro" style:width="{baseCards.length ? (atrasadas / baseCards.length) * 100 : 0}%"></i>
+          </div>
+        {/if}
+        <ol>
+          {#each tarefasDaSemana as card (card.codigo)}
+            <li>
+              <a href="/cards?q={encodeURIComponent(card.codigo)}"><b class="maquina">{card.codigo}</b> {card.assunto || card.titulo || 'Sem título'}</a>
+            </li>
+          {:else}
+            <li>Nenhuma demanda pede olho nesta leitura.</li>
+          {/each}
+        </ol>
+      </div>
     </section>
   {/if}
 
@@ -359,13 +299,27 @@
     margin-left: 8px;
     color: var(--texto);
   }
-  .duas
+  .resumo-corpo
   {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
-    gap: 16px;
+    grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.8fr);
+    gap: 18px;
     align-items: start;
   }
+  .grafico :global(svg) { width: 100%; height: auto; }
+  .ritmo { display: grid; gap: 6px; }
+  .ritmo p { margin: 8px 0 0; font-size: 0.86rem; }
+  .ritmo i
+  {
+    display: block;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--marca);
+  }
+  .ritmo i.alerta { background: var(--alerta); }
+  .ritmo i.erro { background: var(--erro); }
+  .resumo-corpo ol { margin: 0; padding-left: 18px; display: grid; gap: 8px; }
+  .resumo-corpo a { color: var(--t-1); text-decoration: none; }
   .bloco
   {
     background: var(--superficie);
@@ -417,9 +371,6 @@
   }
   @media (max-width: 980px)
   {
-    .duas
-    {
-      grid-template-columns: 1fr;
-    }
+    .resumo-corpo { grid-template-columns: 1fr; }
   }
 </style>

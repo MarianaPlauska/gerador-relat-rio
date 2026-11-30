@@ -12,7 +12,6 @@
     trocarTema,
     baixarBackup,
     sair,
-    abrirPaleta,
   }: {
     grupos: GrupoMenu[];
     caminho: string;
@@ -21,7 +20,6 @@
     trocarTema: () => void;
     baixarBackup: () => void;
     sair: () => void | Promise<void>;
-    abrirPaleta: () => void;
   } = $props();
 
   let menuMovel = $state(false);
@@ -42,10 +40,6 @@
   </nav>
 
   <div class="direita">
-    <button class="busca" type="button" onclick={abrirPaleta} aria-label="Abrir paleta de comandos">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5" /><path d="m12.2 12.2 4 4" /></svg>
-      <span>Buscar</span><kbd>Ctrl K</kbd>
-    </button>
     <button class="menu-movel" type="button" aria-expanded={menuMovel} aria-label="Abrir navegação" onclick={() => (menuMovel = !menuMovel)}>
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" /></svg>
     </button>

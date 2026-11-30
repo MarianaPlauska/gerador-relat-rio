@@ -220,6 +220,8 @@ export interface RegistroPainel
   texto: string;
   capturas: CapturaLida[];
   cards: string[];
+  // cópia das demandas no momento em que o registro foi guardado, para o diário abrir sem depender da foto
+  snapshots?: CardSnapshot[] | undefined;
 }
 
 // o que a supervisão escreveu e o material de explicações gerado sobre a etapa
