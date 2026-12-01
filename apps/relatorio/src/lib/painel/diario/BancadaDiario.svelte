@@ -101,7 +101,6 @@
   {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 360px;
-    grid-template-rows: auto auto;
     align-items: start;
     border: 1px solid var(--l-divisor);
     border-radius: var(--raio);
@@ -109,7 +108,8 @@
   }
   .barra
   {
-    grid-column: 1 / -1;
+    grid-column: 1;
+    grid-row: 1;
     min-height: 50px;
     display: flex;
     align-items: center;
@@ -133,12 +133,16 @@
   }
   .entrada
   {
+    grid-column: 1;
+    grid-row: 2;
     min-width: 0;
     padding: var(--size-5);
     border-right: 1px solid var(--l-divisor);
   }
   .painel-direito
   {
+    grid-column: 2;
+    grid-row: 1 / span 2;
     position: sticky;
     top: calc(var(--header-altura) + 12px);
     max-height: calc(100vh - var(--header-altura) - var(--status-altura) - 24px);
@@ -155,19 +159,27 @@
     overflow: auto;
     padding: var(--size-4) var(--size-5) var(--size-5);
   }
-  .abas-desktop
-  {
-    overflow-x: auto;
-  }
   .abas-desktop :global(.tabs)
   {
-    min-width: max-content;
+    width: 100%;
+  }
+  .abas-desktop :global(.tabs button)
+  {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 6px;
+    font-size: 0.75rem;
   }
   @media (max-width: 840px)
   {
     .bancada
     {
       grid-template-columns: 1fr;
+    }
+    .barra, .entrada, .painel-direito
+    {
+      grid-column: 1;
+      grid-row: auto;
     }
     .barra
     {

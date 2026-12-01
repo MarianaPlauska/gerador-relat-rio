@@ -134,21 +134,66 @@
 </section>
 
 <style>
-  .fundo { position: fixed; inset: 0; background: rgb(0 0 0 / 45%); z-index: 40; }
+  .fundo
+  {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    background: rgb(8 12 20 / 76%);
+  }
   .modal
   {
-    position: fixed; z-index: 41; top: 4vh; left: 50%; transform: translateX(-50%);
-    width: min(720px, calc(100vw - 32px)); max-height: 92vh; overflow: auto;
-    background: var(--s-base); color: var(--t-1); border: 1px solid var(--l-controle); border-radius: 12px; padding: 20px;
+    position: fixed;
+    z-index: 901;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    width: min(720px, calc(100vw - 32px));
+    max-height: min(92vh, 860px);
+    overflow: hidden;
+    padding: 20px;
+    background: var(--s-painel);
+    color: var(--t-1);
+    border: 1px solid var(--l-controle);
+    border-radius: 12px;
+    box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
   }
-  header, footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  header, footer
+  {
+    display: flex;
+    flex: none;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  footer { margin-top: 12px; }
   h2 { margin: 2px 0 0; font-size: 1.25rem; }
   .etiqueta { color: var(--t-3); font-size: 0.72rem; }
-  ul { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 12px; }
-  li { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--l-controle); border-radius: 8px; }
+  .dica { margin: 12px 0 0; }
+  ul
+  {
+    list-style: none;
+    min-height: 0;
+    margin: 12px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+    overflow: auto;
+  }
+  li
+  {
+    display: grid;
+    gap: 6px;
+    padding: 10px;
+    background: var(--s-campo);
+    border: 1px solid var(--l-controle);
+    border-radius: 8px;
+  }
   span, .dica { color: var(--t-2); font-size: 0.82rem; }
   label { display: grid; gap: 4px; margin-top: 8px; }
-  textarea { width: 100%; }
+  textarea { width: 100%; background: var(--s-canvas); }
   .aviso { color: var(--erro); }
   .maquina { font-family: var(--fonte-mono); }
 </style>
