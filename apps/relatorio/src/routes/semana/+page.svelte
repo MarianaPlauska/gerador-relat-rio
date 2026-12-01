@@ -9,6 +9,7 @@
   import { etapasDoItem, etapasHerdadas, historicoDasSemanas, metaDoMes, type EtapaItem } from '#lib/governanca.ts';
   import { copiar } from '#lib/saidas.ts';
   import MesaSemana from '#lib/semana/MesaSemana.svelte';
+  import VisaoSemana from '#lib/semana/VisaoSemana.svelte';
   import { acharModelo } from '#lib/modelos.ts';
   import { baixarPdf } from '#lib/pdf.ts';
   import { contextoDoRelatorio, periodoDaSemana } from '#lib/semana.ts';
@@ -463,6 +464,8 @@
     </label>
     <span class="dica">{foto ? `Comparando com a foto do painel de ${dataCurta(foto.data)}` : 'Sem foto do painel: cole o painel antes para ter os alertas.'}{fechando ? ' Gerando o PDF...' : ''}</span>
   </header>
+
+  <VisaoSemana {dados} {semana} {hoje} />
 
   <MesaSemana {cards} pessoas={dados.pessoas} {hoje} bind:incluirPrints aoFechar={fecharCiclo} />
 

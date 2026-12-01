@@ -33,6 +33,20 @@ export interface NotasRelatorio
   incluir?: PartesPdf;
   // três eixos do que a semana sustenta, confirmados na triagem
   sustenta?: string;
+  // texto da visão da semana e os códigos das demandas de que ele fala
+  visao?: string;
+  citadas?: string[];
+  // fórmula proposta pela IA; só metaAprovada entra no PDF
+  metaProposta?: string;
+  metaAprovada?: string;
+  metaValor?: number;
+  // abertura e conclusão do PDF de diretoria; #código cita uma demanda da foto
+  abertura?: string;
+  conclusao?: string;
+  // na conclusão: citados que são a causa, horas de um motivo sem card, atrasos aceitos como necessários
+  causas?: string[];
+  horasOutroMotivo?: number;
+  necessarios?: string[];
 }
 
 export interface PartesPdf

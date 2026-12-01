@@ -17,6 +17,7 @@ import { cores, svgBarrasComparadas, svgBarrasEmpilhadas, svgLinha } from './gra
 import { etapasDoItem, historicoDasSemanas, metaDoMes } from './governanca.ts';
 import { dataCurta, dataMedia, semaforoDoRelatorio, type Contexto } from './semana.ts';
 import { pontosDeDemora, relacoesEntreTarefas } from './historicoDemandas.ts';
+import { fraseDoImpacto, impactoDaConclusao } from './impacto.ts';
 import { explicarSituacao, formatarEmissao } from './situacao.ts';
 import { MODELOS_EXECUTIVOS, painelExecutivo } from './textosExecutivo.ts';
 
@@ -672,8 +673,39 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     const relacoes = relacoesEntreTarefas(cards);
     const demoras = pontosDeDemora(dados.fotos, atual.inicio);
     const fila = historicoDasSemanas(dados, atual.inicio);
+    const paragrafos = (texto?: string) => (texto ?? '').split(/\n+/).map((linha) => linha.trim()).filter(Boolean);
+    if (notas.abertura?.trim())
+    {
+      conteudo.push(h1('Abertura'));
+      for (const linha of paragrafos(notas.abertura)) conteudo.push(p(linha));
+    }
     conteudo.push(h1('Resumo da gestão'));
-    conteudo.push(p(resumo.trim() || painel.resumoExtrato));
+    conteudo.push(p(notas.visao?.trim() || resumo.trim() || painel.resumoExtrato));
+    const citadas = notas.citadas ?? [];
+    if (citadas.length)
+    {
+      conteudo.push(tabela('Demandas citadas na visão da semana', ['Código', 'Título', 'Por quê'], citadas.map((codigo) =>
+      {
+        const card = porCodigo.get(codigo);
+        const nota = dados.anotacoesDemandas?.[codigo];
+        const revisao = notas.revisoes?.[codigo];
+        const titulo = revisao?.titulo?.trim() || card?.titulo || card?.assunto || 'Sem título';
+        const porque = revisao?.porque?.trim() || card?.porque?.trim() || card?.descricaoCompleta?.trim() || nota?.porque?.trim() || '';
+        return [
+          { text: codigo, font: 'Maquina', bold: true, fontSize: 8 },
+          { text: titulo, fontSize: 8 },
+          porque ? { text: porque, fontSize: 8 } : { text: '—', color: cores.suave, fontSize: 8 },
+        ];
+      }), [90, '*', '*'], 'visão da semana'));
+    }
+    if (notas.metaAprovada?.trim())
+    {
+      const frase = notas.metaAprovada.trim().replace(/[.。]+$/, '');
+      const valor = typeof notas.metaValor === 'number' && Number.isFinite(notas.metaValor)
+        ? ` Resultado medido nas duas fotos: ${notas.metaValor.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}.`
+        : '';
+      conteudo.push(p(`Meta aprovada: ${frase}.${valor}`));
+    }
     desenharPorque();
     const quer = (chave: 'sintese' | 'pessoas' | 'entreSemanas' | 'atrasos' | 'telemetria' | 'graficoPrazo' | 'encaminhamentos', padrao: boolean) => notas.incluir?.[chave] ?? padrao;
     const sustenta = notas.sustenta?.trim();
@@ -762,6 +794,24 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
         conteudo.push(p(proximos));
       }
       conteudo.push(p(`Elaborado por ${ident.elaboradoPor || 'Supervisão'} para ${ident.destinatario || 'a diretoria'}.`));
+    }
+    if (notas.conclusao?.trim())
+    {
+      conteudo.push(h1('Conclusão'));
+      for (const linha of paragrafos(notas.conclusao)) conteudo.push(p(linha));
+      const impacto = impactoDaConclusao(notas, atual.foto?.cards ?? [], dados.pessoas);
+      if (impacto.afetadas.length)
+      {
+        conteudo.push(p(fraseDoImpacto(impacto)));
+        conteudo.push(tabela('Impacto no prazo', ['Demanda', 'Com quem', 'Prazo atual', 'Novo prazo', 'Atraso', 'Avaliação'], impacto.afetadas.map((linha) => [
+          porCodigo.has(linha.codigo) ? nomeCard(linha.codigo) : `${linha.codigo} — ${linha.titulo}`,
+          { text: linha.dono, fontSize: 8 },
+          { text: linha.prazo ? dataCurta(linha.prazo) : '—', fontSize: 8 },
+          { text: linha.novoPrazo ? dataCurta(linha.novoPrazo) : '—', fontSize: 8 },
+          { text: linha.dias ? `+${linha.dias} ${linha.dias === 1 ? 'dia útil' : 'dias úteis'}` : '—', fontSize: 8 },
+          { text: linha.necessario ? 'Necessário' : '—', fontSize: 8 },
+        ]), ['*', 70, 55, 55, 62, 62], 'conclusão da semana'));
+      }
     }
   },
   resumo: () =>

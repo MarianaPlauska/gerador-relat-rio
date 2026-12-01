@@ -14,6 +14,9 @@
   import { explicarSituacao, NOMES_SITUACAO } from '#lib/situacao.ts';
   import type { CapaRelatorio, PartesPdf } from '#lib/armazenamento.ts';
   import { MODELOS_EXECUTIVOS, painelExecutivo } from '#lib/textosExecutivo.ts';
+  import TextoComCitacoes from '#lib/TextoComCitacoes.svelte';
+  import { citadosNoTexto, fraseDoImpacto, impactoDaConclusao } from '#lib/impacto.ts';
+  import { dataDaDemanda, nomeDoDono } from '#lib/visao.ts';
 
   let dados = $state<Dados>(carregar());
   // quem chega de um relatório vivo traz o período na URL
@@ -82,6 +85,26 @@
   function anotar<K extends keyof NotasRelatorio>(campo: K, valor: NotasRelatorio[K])
   {
     dados.relatorios[chave] = { ...notas, [campo]: valor };
+  }
+
+  const citadosConclusao = $derived(citadosNoTexto(notas.conclusao ?? '', demandasPdf));
+  const impacto = $derived(impactoDaConclusao(notas, demandasPdf, dados.pessoas));
+
+  function marcarCausa(codigo: string, causa: boolean)
+  {
+    const causas = new Set(notas.causas ?? []);
+    if (causa) causas.add(codigo);
+    else causas.delete(codigo);
+    const necessarios = (notas.necessarios ?? []).filter((item) => !causa || item !== codigo);
+    dados.relatorios[chave] = { ...notas, causas: [...causas], necessarios };
+  }
+
+  function marcarNecessario(codigo: string, ligado: boolean)
+  {
+    const atual = new Set(notas.necessarios ?? []);
+    if (ligado) atual.add(codigo);
+    else atual.delete(codigo);
+    anotar('necessarios', [...atual]);
   }
 
   function editarCapa(campo: keyof CapaRelatorio, valor: string)
@@ -312,6 +335,58 @@
         <label class="marcavel"><input type="checkbox" checked={parteLigada('graficoPrazo')} onchange={(e) => marcarParte('graficoPrazo', e.currentTarget.checked)} /> Gráfico de prazo, quando houver pelo menos duas semanas</label>
         <label class="marcavel"><input type="checkbox" checked={parteLigada('encaminhamentos')} onchange={(e) => marcarParte('encaminhamentos', e.currentTarget.checked)} /> Encaminhamentos, só o texto que você escrever</label>
       </div>
+
+      <div class="bloco">
+        <h2>Abertura e conclusão</h2>
+        <p class="dica">Um texto no início e outro no fim do documento. Digite # para citar uma demanda pelo código ou pelo título. Um código escrito à mão também entra na conta.</p>
+        <p class="rotulo">Abertura</p>
+        <TextoComCitacoes
+          valor={notas.abertura ?? ''}
+          cards={demandasPdf}
+          pessoas={dados.pessoas}
+          placeholder="O que a gestão precisa ler antes do resumo."
+          onmudar={(texto) => anotar('abertura', texto || undefined)}
+        />
+        <p class="rotulo">Conclusão</p>
+        <TextoComCitacoes
+          valor={notas.conclusao ?? ''}
+          cards={demandasPdf}
+          pessoas={dados.pessoas}
+          rows={5}
+          placeholder="O que mudou o planejado, e quais demandas isso atrasa."
+          onmudar={(texto) => anotar('conclusao', texto || undefined)}
+        />
+        <label class="outro">Outro motivo (horas)
+          <input type="number" min="0" step="0.5" value={notas.horasOutroMotivo ?? ''} oninput={(e) => {
+            const n = Number(e.currentTarget.value);
+            anotar('horasOutroMotivo', e.currentTarget.value === '' || !Number.isFinite(n) || n < 0 ? undefined : n);
+          }} />
+        </label>
+        {#if citadosConclusao.length}
+          <ul class="impacto">
+            {#each citadosConclusao as codigo (codigo)}
+              {@const card = demandasPdf.find((c) => c.codigo === codigo)}
+              {@const causa = (notas.causas ?? []).includes(codigo)}
+              {@const linha = impacto.afetadas.find((item) => item.codigo === codigo)}
+              <li>
+                <b class="maquina">{codigo}</b>
+                <span>{card?.titulo || card?.assunto || 'Sem título'}</span>
+                <span>{card ? (nomeDoDono(card, dados.pessoas) || 'sem responsável') : ''}</span>
+                <span>{dataCurta(card ? dataDaDemanda(card) : undefined)}</span>
+                <button type="button" class:causa onclick={() => marcarCausa(codigo, !causa)}>{causa ? 'Causa' : 'Afetada'}</button>
+                {#if linha}
+                  <span>+{linha.dias} {linha.dias === 1 ? 'dia útil' : 'dias úteis'}, novo prazo {dataCurta(linha.novoPrazo)}</span>
+                  <label class="marcavel">
+                    <input type="checkbox" checked={linha.necessario} onchange={(e) => marcarNecessario(codigo, e.currentTarget.checked)} />
+                    atraso necessário
+                  </label>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+          <p class="total">{fraseDoImpacto(impacto)}</p>
+        {/if}
+      </div>
     {/if}
 
     <div class="bloco">
@@ -541,6 +616,42 @@
   {
     font-size: 1rem;
     margin-bottom: 8px;
+  }
+  .rotulo
+  {
+    margin: 12px 0 4px;
+    font-size: 0.86rem;
+  }
+  .outro
+  {
+    display: block;
+    max-width: 180px;
+    margin-top: 12px;
+  }
+  .impacto
+  {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+  }
+  .impacto li
+  {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    padding: 8px 0;
+    border-top: 1px solid var(--borda);
+  }
+  .impacto button.causa
+  {
+    border-color: var(--marca);
+    background: var(--marca-suave);
+  }
+  .total
+  {
+    margin: 8px 0 0;
+    font-size: 0.9rem;
   }
   .titulo-bloco
   {
