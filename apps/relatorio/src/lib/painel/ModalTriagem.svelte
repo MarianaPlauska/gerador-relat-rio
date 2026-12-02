@@ -27,6 +27,13 @@
   let encaminhamentos = $state('');
   let enviando = $state(false);
   let erro = $state('');
+  let escolhaManual = $state<string[] | null>(null);
+
+  const abertas = $derived(cards.filter((card) => grupos.precisam.some((item) => item.codigo === card.codigo) || grupos.prontas.some((item) => item.codigo === card.codigo)));
+  const escolhidos = $derived(escolhaManual ?? grupos.precisam.map((card) => card.codigo));
+  const paraComentar = $derived(abertas.filter((card) => escolhidos.includes(card.codigo)));
+  const comCsv = $derived(abertas.filter((card) => !escolhidos.includes(card.codigo)));
+  const notasPreenchidas = $derived(paraComentar.some((card) => (notas[card.codigo] ?? '').trim()));
 
   const motivo = (card: CardSnapshot) =>
   {
@@ -36,11 +43,42 @@
     return 'Descrição curta demais para a diretoria';
   };
 
+  const contextoCsv = (card: CardSnapshot) =>
+  {
+    const texto = descricaoDe(card).replace(/\s+/g, ' ').trim();
+    if (texto.length <= 140) return texto;
+    const pedaco = texto.slice(0, 140);
+    const espaco = pedaco.lastIndexOf(' ');
+    return `${(espaco > 40 ? pedaco.slice(0, espaco) : pedaco).trim()}…`;
+  };
+
+  function tirar(codigo: string)
+  {
+    escolhaManual = escolhidos.filter((item) => item !== codigo);
+  }
+
+  function trazer(codigo: string)
+  {
+    if (!escolhidos.includes(codigo)) escolhaManual = [...escolhidos, codigo];
+  }
+
+  function guardarSemIa()
+  {
+    const mapa: Record<string, AnotacaoDemanda> = {};
+    for (const card of paraComentar)
+    {
+      const notaInformal = (notas[card.codigo] ?? '').trim();
+      if (notaInformal) mapa[card.codigo] = { ...anotacoes[card.codigo], notaInformal };
+    }
+    aoConfirmar(mapa, { resumo: '', sustenta: '', encaminhamentos: '' });
+  }
+
   async function gerar()
   {
+    if (!paraComentar.length) return;
     enviando = true;
     erro = '';
-    const pedido = montarPedidoIa(cards, hoje, Object.fromEntries(Object.entries(notas).map(([codigo, notaInformal]) => [codigo, { notaInformal }])), semana);
+    const pedido = montarPedidoIa(paraComentar, hoje, Object.fromEntries(paraComentar.map((card) => [card.codigo, { notaInformal: notas[card.codigo] ?? '' }])), semana);
     try
     {
       const resposta = await fetch('/api/ia/organizar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pedido) });
@@ -69,8 +107,12 @@
 
   function aprovar()
   {
-    const mapa: Record<string, AnotacaoDemanda> = { ...anotacoes };
-    for (const [codigo, notaInformal] of Object.entries(notas)) if (notaInformal.trim()) mapa[codigo] = { ...mapa[codigo], notaInformal };
+    const mapa: Record<string, AnotacaoDemanda> = {};
+    for (const item of sugestoes)
+    {
+      const notaInformal = (notas[item.codigo] ?? '').trim();
+      if (notaInformal) mapa[item.codigo] = { ...anotacoes[item.codigo], notaInformal };
+    }
     for (const item of sugestoes)
     {
       mapa[item.codigo] = {
@@ -95,40 +137,70 @@
   </header>
 
   {#if passo === 1}
-    <p class="dica">{grupos.precisam.length} {grupos.precisam.length === 1 ? 'demanda pede' : 'demandas pedem'} uma frase sua. {grupos.prontas.length} já têm descrição longa e a IA pode sintetizar.</p>
-    {#if !grupos.precisam.length}<p class="dica">Nenhuma data vencida, bandeira ou descrição curta neste lote. Pode gerar as sugestões direto.</p>{/if}
-    <ul>
-      {#each grupos.precisam as card (card.codigo)}
-        <li>
-          <b class="maquina">{card.codigo}</b> {card.assunto || card.titulo}
-          <span>{motivo(card)}</span>
-          <textarea rows="2" placeholder="Ex.: dependendo da Daiane confirmar os dados da GSH" value={notas[card.codigo] ?? ''} oninput={(e) => (notas = { ...notas, [card.codigo]: e.currentTarget.value })}></textarea>
-        </li>
-      {/each}
-    </ul>
+    <div class="rolagem">
+      <p class="dica">Escreva só nas que quiser. O que você tirar permanece com o texto do CSV e não vai para a IA.</p>
+      <h3>Comentar agora <span>{paraComentar.length}</span></h3>
+      {#if paraComentar.length}
+        <ul>
+          {#each paraComentar as card (card.codigo)}
+            <li>
+              <div class="linha">
+                <p><b class="maquina">{card.codigo}</b> {card.assunto || card.titulo}</p>
+                <button type="button" class="link" onclick={() => tirar(card.codigo)}>Tirar</button>
+              </div>
+              <span>{motivo(card)}</span>
+              {#if contextoCsv(card)}<span class="csv">{contextoCsv(card)}</span>{/if}
+              <textarea rows="2" placeholder="Opcional. Se ficar vazio, a IA usa o texto do CSV." value={notas[card.codigo] ?? ''} oninput={(e) => (notas = { ...notas, [card.codigo]: e.currentTarget.value })}></textarea>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="dica">Nenhuma demanda nesta lista. O lote fica com o que veio no CSV.</p>
+      {/if}
+      {#if comCsv.length}
+        <h3>Ficam com o CSV <span>{comCsv.length}</span></h3>
+        <ul class="csv-lista">
+          {#each comCsv as card (card.codigo)}
+            <li>
+              <p><b class="maquina">{card.codigo}</b> {card.assunto || card.titulo}</p>
+              <button type="button" class="link" onclick={() => trazer(card.codigo)}>Comentar</button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
     {#if erro}<p class="aviso">{erro}</p>{/if}
     <footer>
-      <button type="button" class="principal" disabled={enviando} onclick={gerar}>{enviando ? 'Gerando...' : 'Gerar sugestões com IA'}</button>
+      <button type="button" disabled={enviando || !notasPreenchidas} onclick={guardarSemIa}>Guardar o que escrevi</button>
+      <button type="button" class="principal" disabled={enviando || !paraComentar.length} onclick={gerar}>{enviando ? 'Gerando...' : 'Pedir à IA as que ficaram'}</button>
     </footer>
   {:else}
+    <div class="rolagem">
     <label>Resumo da gestão <textarea rows="3" bind:value={resumo}></textarea></label>
     <label>O que a semana sustenta <textarea rows="3" bind:value={sustenta}></textarea></label>
     <label>Encaminhamentos para a diretoria <textarea rows="3" bind:value={encaminhamentos}></textarea></label>
+    <p class="dica">Apague ou tire o que não quiser. O que sair da lista não entra no relatório.</p>
     <ul>
       {#each sugestoes as item (item.codigo)}
         <li>
-          <b class="maquina">{item.codigo}</b>
+          <div class="linha">
+            <b class="maquina">{item.codigo}</b>
+            <button type="button" class="link" onclick={() => (sugestoes = sugestoes.filter((atual) => atual.codigo !== item.codigo))}>Tirar</button>
+          </div>
           <label>Por quê <textarea rows="2" value={item.porQueExecutivo} oninput={(e) => editar(item.codigo, 'porQueExecutivo', e.currentTarget.value)}></textarea></label>
           <label>Etapas, uma por linha <textarea rows="3" value={item.etapasEspecificas.join('\n')} oninput={(e) => editar(item.codigo, 'etapasEspecificas', e.currentTarget.value)}></textarea></label>
           {#if item.justificativaAtraso !== null}
             <label>Atraso <textarea rows="2" value={item.justificativaAtraso ?? ''} oninput={(e) => editar(item.codigo, 'justificativaAtraso', e.currentTarget.value)}></textarea></label>
           {/if}
         </li>
+      {:else}
+        <li>Nenhuma sugestão ficou nesta lista.</li>
       {/each}
     </ul>
+    </div>
     <footer>
       <button type="button" onclick={() => (passo = 1)}>Voltar</button>
-      <button type="button" class="principal" onclick={aprovar}>Aprovar tudo</button>
+      <button type="button" class="principal" onclick={aprovar}>Aprovar as que ficaram</button>
     </footer>
   {/if}
 </section>
@@ -172,6 +244,37 @@
   h2 { margin: 2px 0 0; font-size: 1.25rem; }
   .etiqueta { color: var(--t-3); font-size: 0.72rem; }
   .dica { margin: 12px 0 0; }
+  .rolagem
+  {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+  h3
+  {
+    display: flex;
+    justify-content: space-between;
+    margin: 16px 0 0;
+    font-size: 0.92rem;
+  }
+  h3 span { color: var(--t-3); font-weight: 500; }
+  .linha
+  {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    align-items: flex-start;
+  }
+  .linha p { margin: 0; }
+  .csv { color: var(--t-3); }
+  ul.csv-lista li
+  {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  ul.csv-lista p { margin: 0; }
   ul
   {
     list-style: none;
@@ -180,7 +283,6 @@
     padding: 0;
     display: grid;
     gap: 12px;
-    overflow: auto;
   }
   li
   {
@@ -196,4 +298,13 @@
   textarea { width: 100%; background: var(--s-canvas); }
   .aviso { color: var(--erro); }
   .maquina { font-family: var(--fonte-mono); }
+  button.link
+  {
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--t-2);
+    font-size: 0.82rem;
+    text-decoration: underline;
+  }
 </style>
