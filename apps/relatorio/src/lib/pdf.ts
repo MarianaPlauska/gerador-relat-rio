@@ -13,10 +13,10 @@ import texto400i from '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-i
 import texto600 from '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff?url';
 import type { Dados, NotasRelatorio } from './armazenamento.ts';
 import { svgDoFluxo } from './fluxograma.ts';
+import { ROTULO_CAUSA, auditarFila, frasesDaAuditoria, leituraDaEquipe, leituraDaEvolucao, semanasComLeitura, temaCitaNumero, textoDoPlano } from './auditoriaFila.ts';
 import { cores, svgBarrasComparadas, svgBarrasEmpilhadas, svgLinha } from './graficos.ts';
 import { etapasDoItem, historicoDasSemanas, metaDoMes } from './governanca.ts';
-import { dataCurta, dataMedia, semaforoDoRelatorio, type Contexto } from './semana.ts';
-import { pontosDeDemora, relacoesEntreTarefas } from './historicoDemandas.ts';
+import { dataCurta, dataMedia, hoje, semaforoDoRelatorio, type Contexto } from './semana.ts';
 import { fraseDoImpacto, impactoDaConclusao } from './impacto.ts';
 import { explicarSituacao, formatarEmissao } from './situacao.ts';
 import { MODELOS_EXECUTIVOS, painelExecutivo } from './textosExecutivo.ts';
@@ -670,84 +670,152 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   diretoria: () =>
   {
     const painel = painelExecutivo(dados, ctx, notas.qualidadePct, notas.revisoes);
-    const relacoes = relacoesEntreTarefas(cards);
-    const demoras = pontosDeDemora(dados.fotos, atual.inicio);
     const fila = historicoDasSemanas(dados, atual.inicio);
-    const paragrafos = (texto?: string) => (texto ?? '').split(/\n+/).map((linha) => linha.trim()).filter(Boolean);
-    if (notas.abertura?.trim())
-    {
-      conteudo.push(h1('Abertura'));
-      for (const linha of paragrafos(notas.abertura)) conteudo.push(p(linha));
-    }
-    conteudo.push(h1('Resumo da gestão'));
-    conteudo.push(p(notas.visao?.trim() || resumo.trim() || painel.resumoExtrato));
-    const citadas = notas.citadas ?? [];
-    if (citadas.length)
-    {
-      conteudo.push(tabela('Demandas citadas na visão da semana', ['Código', 'Título', 'Por quê'], citadas.map((codigo) =>
-      {
-        const card = porCodigo.get(codigo);
-        const nota = dados.anotacoesDemandas?.[codigo];
-        const revisao = notas.revisoes?.[codigo];
-        const titulo = revisao?.titulo?.trim() || card?.titulo || card?.assunto || 'Sem título';
-        const porque = revisao?.porque?.trim() || card?.porque?.trim() || card?.descricaoCompleta?.trim() || nota?.porque?.trim() || '';
-        return [
-          { text: codigo, font: 'Maquina', bold: true, fontSize: 8 },
-          { text: titulo, fontSize: 8 },
-          porque ? { text: porque, fontSize: 8 } : { text: '—', color: cores.suave, fontSize: 8 },
-        ];
-      }), [90, '*', '*'], 'visão da semana'));
-    }
-    if (notas.metaAprovada?.trim())
-    {
-      const frase = notas.metaAprovada.trim().replace(/[.。]+$/, '');
-      const valor = typeof notas.metaValor === 'number' && Number.isFinite(notas.metaValor)
-        ? ` Resultado medido nas duas fotos: ${notas.metaValor.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}.`
-        : '';
-      conteudo.push(p(`Meta aprovada: ${frase}.${valor}`));
-    }
-    desenharPorque();
-    const quer = (chave: 'sintese' | 'pessoas' | 'entreSemanas' | 'atrasos' | 'telemetria' | 'graficoPrazo' | 'encaminhamentos', padrao: boolean) => notas.incluir?.[chave] ?? padrao;
-    const sustenta = notas.sustenta?.trim();
-    const temPessoas = quer('pessoas', true) && painel.grupos.some((g) => g.linhas.length);
-    if (sustenta || temPessoas)
-    {
-      conteudo.push(h2('O que a semana sustenta'));
-      if (sustenta) for (const linha of sustenta.split('\n').map((l) => l.trim()).filter(Boolean)) conteudo.push(p(linha.replace(/^[-*]\s*/, '')));
-      if (!temPessoas) { /* a narrativa basta */ }
-      else for (const grupo of painel.grupos)
-      {
-        conteudo.push(h2(grupo.nome));
-        conteudo.push(tabela(`${grupo.nome}: o que entra, por quê e em quais etapas`, ['Demanda', 'Por quê', 'Etapas', 'Estimativa e prazo'], grupo.linhas.map((linha) => [
-          { stack: [{ text: linha.id, font: 'Maquina', bold: true, fontSize: 8 }, linha.titulo, pequeno(linha.prioridade)] },
-          { text: linha.porque === '-' ? { text: '—', color: cores.suave, fontSize: 8 } : { text: linha.porque, fontSize: 8 } },
-          { text: linha.etapas, fontSize: 8 },
-          { stack: [linha.horas, { text: linha.prazo, font: 'Maquina', fontSize: 8 }] },
-        ]), [120, '*', 120, 70], 'leitura da semana'));
-      }
-    }
+    const corte = /^\d{4}-\d{2}-\d{2}/.test(notas.capa?.emissao ?? '') ? notas.capa!.emissao!.slice(0, 10) : hoje();
+    const auditoria = auditarFila(cards, anterior?.foto ? (anterior.foto.cards ?? []) : undefined, corte, dados.pessoas);
+    const tx = (texto: string) => texto.replace(/[—–]/g, ':').replace(/[ \t]{2,}/g, ' ').trim();
+    const paragrafos = (texto?: string) => tx(texto ?? '').split(/\n+/).map((linha) => linha.trim()).filter(Boolean);
+    const casa = (valor: number) => valor.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
     const nomeCard = (codigo: string) =>
     {
       const card = porCodigo.get(codigo);
-      const titulo = (card?.assunto || card?.titulo || '').trim();
-      return titulo ? `${codigo} — ${titulo}` : codigo;
+      const titulo = tx((card?.assunto || card?.titulo || '').trim());
+      return titulo ? `${codigo}: ${titulo}` : codigo;
     };
-    if (quer('entreSemanas', false) && (relacoes.length || demoras.length))
+    const branco = { text: '', fontSize: 8 };
+    const sintese = tx(notas.redacao?.contexto || notas.visao || notas.resumo || '');
+    const abertura = paragrafos(notas.abertura);
+    const citadas = notas.citadas ?? [];
+    if (sintese || abertura.length || notas.metaAprovada?.trim() || citadas.length)
     {
-      conteudo.push(h1('Entre as semanas'));
-      if (relacoes.length) conteudo.push(tabela('Relações entre tarefas', ['De', 'Para'], relacoes.map((r) => [nomeCard(r.de), nomeCard(r.para)]), ['*', '*'], 'cards da semana'));
-      if (demoras.length) conteudo.push(tabela('Demandas abertas em mais de uma semana', ['Demanda', 'Semanas abertas'], demoras.map((d) => [nomeCard(d.codigo), String(d.semanasAbertas)]), ['*', 80], 'snapshots semanais'));
+      conteudo.push(h1('Abertura e síntese'));
+      if (sintese) conteudo.push(p(sintese));
+      for (const linha of abertura) conteudo.push(p(linha));
+      if (citadas.length)
+      {
+        conteudo.push(tabela('Demandas citadas na visão da semana', ['Código', 'Título', 'Por quê'], citadas.map((codigo) =>
+        {
+          const card = porCodigo.get(codigo);
+          const nota = dados.anotacoesDemandas?.[codigo];
+          const revisao = notas.revisoes?.[codigo];
+          const titulo = tx(revisao?.titulo?.trim() || card?.titulo || card?.assunto || 'Sem título');
+          const porque = tx(revisao?.porque?.trim() || card?.porque?.trim() || card?.descricaoCompleta?.trim() || nota?.porque?.trim() || '');
+          return [
+            { text: codigo, font: 'Maquina', bold: true, fontSize: 8 },
+            { text: titulo, fontSize: 8 },
+            porque ? { text: porque, fontSize: 8 } : branco,
+          ];
+        }), [90, '*', '*'], 'visão da semana'));
+      }
+      if (notas.metaAprovada?.trim())
+      {
+        const frase = tx(notas.metaAprovada).replace(/[.。]+$/, '');
+        const valor = typeof notas.metaValor === 'number' && Number.isFinite(notas.metaValor)
+          ? ` Resultado medido nas duas fotos: ${notas.metaValor.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}.`
+          : '';
+        conteudo.push(p(`Meta aprovada: ${frase}.${valor}`));
+      }
     }
-    const causasAtraso = cards.flatMap((c) =>
+    const tema = notas.temaTecnico?.trim() ?? '';
+    if (tema)
     {
-      const escrito = (dados.anotacoesDemandas?.[c.codigo]?.justificativaAtraso || revisoes[c.codigo]?.porque)?.trim();
-      const titulo = (c.assunto || c.titulo || '').trim();
-      if (!escrito || escrito.toLowerCase() === titulo.toLowerCase() || (titulo && escrito.toLowerCase().endsWith(titulo.toLowerCase()))) return [];
-      return [{ codigo: c.codigo, porque: escrito }];
-    });
-    if (notas.incluir?.atrasos !== false && causasAtraso.length)
-      conteudo.push(tabela('Atrasos e causas', ['Demanda', 'Por quê do atraso'], causasAtraso.map((a) => [nomeCard(a.codigo), a.porque]), [180, '*'], 'motivo confirmado na triagem'));
-    if (quer('telemetria', true))
+      conteudo.push(h1('Tema técnico'));
+      for (const linha of paragrafos(tema)) conteudo.push(p(linha));
+      if (temaCitaNumero(tema, auditoria))
+      {
+        conteudo.push(figura(`Fila bruta ${casa(auditoria.filaBruta)} e fila real ${casa(auditoria.filaReal)}`, svgBarrasEmpilhadas([
+          { rotulo: 'Fila bruta', partes: [{ valor: auditoria.filaBruta, cor: cores.marcaClara }] },
+          { rotulo: 'Fila real', partes: [{ valor: auditoria.filaReal, cor: cores.marca }] },
+        ], { largura: 450, fonte: 'Texto' }), 450, 'auditoria da fila'));
+        conteudo.push(p('Como ler este painel: a fila real desconta o par repetido. O tema entra neste gráfico porque cita um número já auditado.'));
+      }
+    }
+    conteudo.push(h1('Fila e prazos'));
+    for (const frase of frasesDaAuditoria(auditoria)) conteudo.push(p(tx(frase)));
+    if (notas.redacao?.fila?.trim()) conteudo.push(p(tx(notas.redacao.fila)));
+    if (auditoria.compromissos.length)
+    {
+      const temAtraso = auditoria.compromissos.some((item) => item.atrasoDias);
+      conteudo.push(tabela('Compromissos com prazo ou dependência', temAtraso ? ['Demanda', 'Prazo', 'Dependência', 'Causa', 'Atraso'] : ['Demanda', 'Prazo', 'Dependência', 'Causa'], auditoria.compromissos.map((item) =>
+      {
+        const linha = [
+          { text: item.titulo ? `${item.codigo}: ${tx(item.titulo)}` : item.codigo, fontSize: 8 },
+          item.prazo ? { text: dataCurta(item.prazo), font: 'Maquina', fontSize: 8 } : branco,
+          item.dependencia ? { text: tx(item.dependencia), fontSize: 8 } : branco,
+          item.causa ? { text: ROTULO_CAUSA[item.causa], fontSize: 8 } : branco,
+        ];
+        if (temAtraso) linha.push(item.atrasoDias ? { text: `${item.atrasoDias} ${item.atrasoDias === 1 ? 'dia' : 'dias'}`, fontSize: 8 } : branco);
+        return linha;
+      }), temAtraso ? ['*', 55, '*', 78, 42] : ['*', 55, '*', 78], 'descrição da demanda'));
+    }
+    if (auditoria.pessoas.length)
+    {
+      conteudo.push(h1('Equipe'));
+      conteudo.push(tabela('Leitura comparada da fila real', ['Pessoa', 'Total', 'Andamento', 'Paradas', 'Crítica e alta', 'Urgência', 'Espera', 'Maior'], auditoria.pessoas.map((pessoa) => [
+        { text: pessoa.nome, fontSize: 8 },
+        { text: String(pessoa.total), fontSize: 8, alignment: 'center' },
+        { text: String(pessoa.emAndamento), fontSize: 8, alignment: 'center' },
+        { text: String(pessoa.paradas), fontSize: 8, alignment: 'center' },
+        { text: `${pessoa.criticaAlta} de ${pessoa.total}`, fontSize: 8, alignment: 'center' },
+        pessoa.notaUrgencia !== undefined ? { text: casa(pessoa.notaUrgencia), fontSize: 8, alignment: 'center' } : branco,
+        pessoa.esperaMedia !== undefined ? { text: casa(pessoa.esperaMedia), fontSize: 8, alignment: 'center' } : branco,
+        pessoa.maiorEspera !== undefined ? { text: casa(pessoa.maiorEspera), fontSize: 8, alignment: 'center' } : branco,
+      ]), ['*', 32, 46, 40, 58, 42, 36, 36], 'auditoria da fila'));
+      const leitura = tx(notas.redacao?.equipe || leituraDaEquipe(auditoria));
+      const observacao = tx(notas.observacaoEquipe ?? '');
+      if (leitura) conteudo.push(p(leitura));
+      if (observacao && !leitura.includes(observacao))
+      {
+        if (auditoria.lacunaHoras && /hora/i.test(observacao)) conteudo.push(p('A observação da supervisão não é apontamento de horas.'));
+        conteudo.push(p(observacao));
+      }
+      const comNota = auditoria.pessoas.filter((pessoa) => pessoa.notaUrgencia !== undefined);
+      if (comNota.length)
+      {
+        const maior = [...comNota].sort((a, b) => (b.notaUrgencia ?? 0) - (a.notaUrgencia ?? 0))[0]!;
+        conteudo.push(figura(`Nota de urgência: ${maior.nome} está em ${casa(maior.notaUrgencia!)}`, svgBarrasEmpilhadas(comNota.map((pessoa) => ({
+          rotulo: pessoa.nome.split(' ')[0] ?? pessoa.nome,
+          partes: [{ valor: pessoa.notaUrgencia!, cor: cores.marca }],
+        })), { largura: 450, fonte: 'Texto' }), 450, 'prioridade nomeada na fila'));
+        conteudo.push(p('Como ler este painel: cada barra é a média das prioridades nomeadas, de 1 a 4. Sem prioridade nomeada, a pessoa não entra.'));
+      }
+      else if (auditoria.pessoas.some((pessoa) => pessoa.emAndamento || pessoa.paradas))
+      {
+        const andamento = auditoria.pessoas.reduce((soma, pessoa) => soma + pessoa.emAndamento, 0);
+        const paradas = auditoria.pessoas.reduce((soma, pessoa) => soma + pessoa.paradas, 0);
+        conteudo.push(figura(`Em andamento: ${andamento}. Paradas: ${paradas}.`, svgBarrasEmpilhadas([
+          { rotulo: 'Em andamento', partes: [{ valor: andamento, cor: cores.marca }] },
+          { rotulo: 'Paradas', partes: [{ valor: paradas, cor: cores.amarelo }] },
+        ].filter((linha) => linha.partes[0]!.valor > 0), { largura: 450, fonte: 'Texto' }), 450, 'auditoria da fila'));
+        conteudo.push(p('Como ler este painel: a barra é a quantidade já contada na tabela. O valor escrito é o mesmo número.'));
+      }
+    }
+    if (auditoria.temAnterior)
+    {
+      conteudo.push(h1('Evolução'));
+      const evolucao = tx(notas.redacao?.evolucao || leituraDaEvolucao(auditoria));
+      if (evolucao) conteudo.push(p(evolucao));
+      if (auditoria.entraram.length && auditoria.entraram.length <= 8) conteudo.push(p(`Códigos que entraram: ${auditoria.entraram.join(', ')}.`));
+      if (auditoria.sairam.length && auditoria.sairam.length <= 8) conteudo.push(p(`Códigos que saíram: ${auditoria.sairam.join(', ')}.`));
+      conteudo.push(figura(`Frente à foto anterior: ${auditoria.entraram.length} entradas e ${auditoria.sairam.length} saídas`, svgBarrasEmpilhadas([
+        { rotulo: 'Entradas', partes: [{ valor: auditoria.entraram.length, cor: cores.marca }] },
+        { rotulo: 'Saídas', partes: [{ valor: auditoria.sairam.length, cor: cores.marcaClara }] },
+      ], { largura: 450, fonte: 'Texto' }), 450, 'foto anterior e foto desta semana'));
+      conteudo.push(p('Como ler este painel: entrada é código aberto que não estava na foto anterior. Saída é código aberto que saiu desta fila.'));
+    }
+    const plano = tx(notas.redacao?.plano || textoDoPlano(notas));
+    const decisoes = tx(notas.decisoes ?? '');
+    if (plano || (decisoes && !notas.redacao?.plano))
+    {
+      conteudo.push(h1('Plano'));
+      if (plano) conteudo.push(p(plano));
+      if (decisoes && !notas.redacao?.plano)
+      {
+        conteudo.push(h2('Decisões e apoio da diretoria'));
+        conteudo.push(p(decisoes));
+      }
+    }
+    if ((notas.incluir?.telemetria ?? true) && semanasComLeitura(dados.fotos, ctx.fim) >= 2)
     {
       conteudo.push(h1('Telemetria da equipe'));
       const horas = painel.horas;
@@ -772,44 +840,22 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
         conteudo.push(figura('Entradas e saídas do backlog', svgBarrasComparadas(fila.filter((h) => h.entradas !== undefined || h.saidas !== undefined).map((h) => ({ rotulo: dataCurta(h.semana), antes: h.entradas ?? 0, agora: h.saidas ?? 0 })), { largura: 450, fonte: 'Texto', max: Math.max(1, ...fila.map((h) => Math.max(h.entradas ?? 0, h.saidas ?? 0))), sufixo: '', legendaAntes: 'entradas', legendaAgora: 'saídas' }), 450, 'governança semanal'));
       }
     }
-    const seriePrazo = fila.filter((h) => h.prazoPct !== undefined).map((h) => ({ rotulo: dataCurta(h.semana), valor: h.prazoPct! }));
-    if (quer('graficoPrazo', false) && seriePrazo.length >= 2)
-    {
-      conteudo.push(figura('Entregas no prazo ao longo das semanas salvas', svgLinha(seriePrazo, { largura: 450, fonte: 'Texto', meta: painel.meta, sufixo: '%', cor: cores.marca }), 450, 'fotos semanais'));
-      conteudo.push(p(`Cada ponto é a parcela das entregas dentro do prazo naquela semana. A linha tracejada é a meta do mês, ${painel.meta}%.`));
-    }
-    const decisoes = notas.decisoes?.trim();
-    const proximos = notas.proximosPassos?.trim();
-    if (quer('encaminhamentos', true) && (decisoes || proximos))
-    {
-      conteudo.push(h1('Encaminhamentos'));
-      if (decisoes)
-      {
-        conteudo.push(h2('Decisões e apoio da diretoria'));
-        conteudo.push(p(decisoes));
-      }
-      if (proximos)
-      {
-        conteudo.push(h2('Próximos passos'));
-        conteudo.push(p(proximos));
-      }
-      conteudo.push(p(`Elaborado por ${ident.elaboradoPor || 'Supervisão'} para ${ident.destinatario || 'a diretoria'}.`));
-    }
-    if (notas.conclusao?.trim())
+    const conclusao = tx((notas.redacao?.conclusao || notas.conclusao || '').replace(/\s*\n+\s*/g, ' '));
+    const impacto = impactoDaConclusao(notas, atual.foto?.cards ?? [], dados.pessoas);
+    if (conclusao || impacto.afetadas.length)
     {
       conteudo.push(h1('Conclusão'));
-      for (const linha of paragrafos(notas.conclusao)) conteudo.push(p(linha));
-      const impacto = impactoDaConclusao(notas, atual.foto?.cards ?? [], dados.pessoas);
+      if (conclusao) conteudo.push(p(conclusao));
       if (impacto.afetadas.length)
       {
-        conteudo.push(p(fraseDoImpacto(impacto)));
+        conteudo.push(p(tx(fraseDoImpacto(impacto))));
         conteudo.push(tabela('Impacto no prazo', ['Demanda', 'Com quem', 'Prazo atual', 'Novo prazo', 'Atraso', 'Avaliação'], impacto.afetadas.map((linha) => [
-          porCodigo.has(linha.codigo) ? nomeCard(linha.codigo) : `${linha.codigo} — ${linha.titulo}`,
+          porCodigo.has(linha.codigo) ? nomeCard(linha.codigo) : (tx(linha.titulo) ? `${linha.codigo}: ${tx(linha.titulo)}` : linha.codigo),
           { text: linha.dono, fontSize: 8 },
-          { text: linha.prazo ? dataCurta(linha.prazo) : '—', fontSize: 8 },
-          { text: linha.novoPrazo ? dataCurta(linha.novoPrazo) : '—', fontSize: 8 },
-          { text: linha.dias ? `+${linha.dias} ${linha.dias === 1 ? 'dia útil' : 'dias úteis'}` : '—', fontSize: 8 },
-          { text: linha.necessario ? 'Necessário' : '—', fontSize: 8 },
+          linha.prazo ? { text: dataCurta(linha.prazo), fontSize: 8 } : branco,
+          linha.novoPrazo ? { text: dataCurta(linha.novoPrazo), fontSize: 8 } : branco,
+          linha.dias ? { text: `+${linha.dias} ${linha.dias === 1 ? 'dia útil' : 'dias úteis'}`, fontSize: 8 } : branco,
+          linha.necessario ? { text: 'Necessário', fontSize: 8 } : branco,
         ]), ['*', 70, 55, 55, 62, 62], 'conclusão da semana'));
       }
     }

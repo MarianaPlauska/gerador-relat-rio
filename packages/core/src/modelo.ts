@@ -91,7 +91,7 @@ export const modelosProntos: Modelo[] = [
   {
     id: 'diretoria',
     nome: 'Diretoria',
-    descricao: 'Acompanhamento semanal para a diretoria: capa, resumo da supervisão, o que cada pessoa faz, relações e atrasos entre semanas, telemetria e encaminhamentos.',
+    descricao: 'Relatório de decisão para a diretoria: fila auditada, equipe, evolução, plano e telemetria antes da conclusão, quando houver duas semanas com leitura.',
     titulo: 'Acompanhamento Semanal de Desenvolvimento',
     sigla: 'AD',
     periodo: 'semana',

@@ -169,3 +169,84 @@ export async function proporMeta(entrada)
   if (capacidade > 0) saida.valor = Math.round((horasRepetidas / capacidade) * 100) / 100;
   return saida;
 }
+
+const SISTEMA_DIRETORIA = [
+  'Você redige o relatório de diretoria no modo completo.',
+  'Responda só com JSON válido, sem markdown, com as chaves fila, equipe, evolucao, plano, conclusao e contexto.',
+  'Escreva fila, equipe, evolucao e plano primeiro. A conclusao é um parágrafo. O contexto é o resumo executivo e só condensa o que as outras chaves já disseram.',
+  'Use apenas números que já estejam no JSON recebido. Não invente hora, prazo, causa, meta nem percentual.',
+  'Não use travessão. Não use a palavra WIP. Não use a palavra envelhecimento.',
+  'Se um bloco não tiver dado no JSON, devolva string vazia.',
+  'Não invente transferência. A chave plano só fala em transferir se o texto da supervisão já marcar transferência.',
+  'Português, frases curtas, sem listar todas as demandas.',
+].join(' ');
+
+function numerosDe(valor, conjunto)
+{
+  if (typeof valor === 'number' && Number.isFinite(valor))
+  {
+    conjunto.add(String(valor));
+    conjunto.add(String(valor).replace('.', ','));
+  }
+  else if (typeof valor === 'string')
+  {
+    for (const achado of valor.matchAll(/\d+(?:[.,]\d+)?/g)) conjunto.add(achado[0]);
+  }
+  else if (Array.isArray(valor)) valor.forEach((item) => numerosDe(item, conjunto));
+  else if (valor && typeof valor === 'object') Object.values(valor).forEach((item) => numerosDe(item, conjunto));
+}
+
+function limparBloco(texto, permitidos)
+{
+  const frases = String(texto ?? '')
+    .replace(/[—–]/g, ':')
+    .split(/(?<=[.!?])\s+/)
+    .map((frase) => frase.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .filter((frase) => !/\bwip\b|envelhecimento/i.test(frase))
+    .filter((frase) =>
+    {
+      const numeros = frase.match(/\d+(?:[.,]\d+)?/g) ?? [];
+      return numeros.every((numero) => permitidos.has(numero));
+    });
+  return frases.join(' ').trim();
+}
+
+export function validarDiretoria(bruto, pedido)
+{
+  const json = JSON.parse(String(bruto).replace(/^```json\s*|```$/g, '').trim());
+  const permitidos = new Set();
+  numerosDe(pedido, permitidos);
+  const chaves = ['contexto', 'fila', 'equipe', 'evolucao', 'plano', 'conclusao'];
+  const saida = {};
+  for (const chave of chaves)
+  {
+    const texto = limparBloco(json[chave], permitidos);
+    if (texto) saida[chave] = texto;
+  }
+  return saida;
+}
+
+export async function redigirDiretoria(entrada)
+{
+  exigir(provedor(), 503, 'Sem chave. Defina GEMINI_API_KEY ou GROQ_API_KEY no ambiente.');
+  exigir(entrada?.auditoria && typeof entrada.auditoria === 'object', 400, 'Envie a auditoria da fila.');
+  const pedido = {
+    auditoria: entrada.auditoria,
+    notas: {
+      temaTecnico: entrada.notas?.temaTecnico ?? '',
+      observacaoEquipe: entrada.notas?.observacaoEquipe ?? '',
+      abertura: entrada.notas?.abertura ?? '',
+      conclusao: entrada.notas?.conclusao ?? '',
+      visao: entrada.notas?.visao ?? '',
+      citadas: Array.isArray(entrada.notas?.citadas) ? entrada.notas.citadas : [],
+      causas: Array.isArray(entrada.notas?.causas) ? entrada.notas.causas : [],
+      decisoes: entrada.notas?.decisoes ?? '',
+      proximosPassos: entrada.notas?.proximosPassos ?? '',
+      metaAprovada: entrada.notas?.metaAprovada ?? '',
+    },
+  };
+  const prompt = JSON.stringify(pedido);
+  const texto = provedor() === 'gemini' ? await pedirGemini(prompt, SISTEMA_DIRETORIA) : await pedirGroq(prompt, SISTEMA_DIRETORIA);
+  return validarDiretoria(texto, pedido);
+}

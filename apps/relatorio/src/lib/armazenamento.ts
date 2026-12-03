@@ -47,6 +47,21 @@ export interface NotasRelatorio
   causas?: string[];
   horasOutroMotivo?: number;
   necessarios?: string[];
+  // tema e observação da diretoria; vazios omitem o trecho no PDF
+  temaTecnico?: string;
+  observacaoEquipe?: string;
+  // redação dos blocos, só com números já auditados; a pessoa pode apagar
+  redacao?: RedacaoDiretoria;
+}
+
+export interface RedacaoDiretoria
+{
+  contexto?: string;
+  fila?: string;
+  equipe?: string;
+  evolucao?: string;
+  plano?: string;
+  conclusao?: string;
 }
 
 export interface PartesPdf

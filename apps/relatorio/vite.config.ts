@@ -1,7 +1,7 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, type Plugin } from 'vite';
-import { organizar, proporMeta } from '../../api/ia/nucleo.mjs';
+import { organizar, proporMeta, redigirDiretoria } from '../../api/ia/nucleo.mjs';
 
 function ouvirIa(caminho: string, tratar: (entrada: unknown) => Promise<unknown>, falha: string): Plugin
 {
@@ -45,6 +45,7 @@ export default defineConfig({
   plugins: [
     ouvirIa('/api/ia/organizar', organizar, 'Não consegui organizar o texto.'),
     ouvirIa('/api/ia/meta', proporMeta, 'Não consegui propor a meta.'),
+    ouvirIa('/api/ia/diretoria', redigirDiretoria, 'Não consegui redigir a diretoria.'),
     sveltekit({ adapter: adapter({ pages: 'build', assets: 'build' }) }),
   ],
 });

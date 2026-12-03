@@ -12,7 +12,8 @@
   import { baixarTexto, copiar, textoPacote, textoTeams } from '#lib/saidas.ts';
   import { contextoDoRelatorio, dataCurta, dataMedia, hoje, periodoDaSemana, semaforoDoRelatorio, semanasDisponiveis, type Periodo } from '#lib/semana.ts';
   import { explicarSituacao, NOMES_SITUACAO } from '#lib/situacao.ts';
-  import type { CapaRelatorio, PartesPdf } from '#lib/armazenamento.ts';
+  import type { CapaRelatorio, PartesPdf, RedacaoDiretoria } from '#lib/armazenamento.ts';
+  import { auditarFila, frasesDaAuditoria, semanasComLeitura } from '#lib/auditoriaFila.ts';
   import { MODELOS_EXECUTIVOS, painelExecutivo } from '#lib/textosExecutivo.ts';
   import TextoComCitacoes from '#lib/TextoComCitacoes.svelte';
   import { citadosNoTexto, fraseDoImpacto, impactoDaConclusao } from '#lib/impacto.ts';
@@ -105,6 +106,73 @@
     if (ligado) atual.add(codigo);
     else atual.delete(codigo);
     anotar('necessarios', [...atual]);
+  }
+
+  const auditoriaDiretoria = $derived(modelo.id === 'diretoria'
+    ? auditarFila(
+      demandasPdf,
+      ctx.anterior?.foto ? (ctx.anterior.foto.cards ?? []) : undefined,
+      /^\d{4}-\d{2}-\d{2}/.test(emissaoCapa) ? emissaoCapa.slice(0, 10) : periodo.fim,
+      dados.pessoas,
+    )
+    : undefined);
+  const semanasLeitura = $derived(semanasComLeitura(dados.fotos, periodo.fim));
+  const frasesFila = $derived(auditoriaDiretoria ? frasesDaAuditoria(auditoriaDiretoria) : []);
+  const camposRedacao: { chave: keyof RedacaoDiretoria; rotulo: string }[] = [
+    { chave: 'contexto', rotulo: 'Resumo executivo' },
+    { chave: 'fila', rotulo: 'Fila e prazos' },
+    { chave: 'equipe', rotulo: 'Leitura da equipe' },
+    { chave: 'evolucao', rotulo: 'Evolução' },
+    { chave: 'plano', rotulo: 'Plano' },
+    { chave: 'conclusao', rotulo: 'Conclusão' },
+  ];
+  let redigindo = $state(false);
+  let erroRedacao = $state('');
+
+  async function pedirRedacao()
+  {
+    if (!auditoriaDiretoria) return;
+    redigindo = true;
+    erroRedacao = '';
+    try
+    {
+      const resposta = await fetch('/api/ia/diretoria', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          auditoria: auditoriaDiretoria,
+          notas: {
+            temaTecnico: notas.temaTecnico,
+            observacaoEquipe: notas.observacaoEquipe,
+            abertura: notas.abertura,
+            conclusao: notas.conclusao,
+            visao: notas.visao,
+            citadas: notas.citadas,
+            causas: notas.causas,
+            decisoes: notas.decisoes,
+            proximosPassos: notas.proximosPassos,
+            metaAprovada: notas.metaAprovada,
+          },
+        }),
+      });
+      const corpo = await resposta.json();
+      if (!resposta.ok) throw new Error(corpo.erro || 'Não consegui redigir.');
+      anotar('redacao', corpo as RedacaoDiretoria);
+    }
+    catch (erro)
+    {
+      erroRedacao = erro instanceof Error ? erro.message : 'Não consegui redigir.';
+    }
+    finally
+    {
+      redigindo = false;
+    }
+  }
+
+  function editarRedacao(campo: keyof RedacaoDiretoria, valor: string)
+  {
+    const redacao = { ...notas.redacao, [campo]: valor.trim() ? valor : undefined };
+    anotar('redacao', Object.values(redacao).some(Boolean) ? redacao : undefined);
   }
 
   function editarCapa(campo: keyof CapaRelatorio, valor: string)
@@ -325,15 +393,23 @@
 
     {#if modelo.id === 'diretoria'}
       <div class="bloco">
-        <h2>O que entra no PDF</h2>
-        <p class="dica">Desmarque para tirar. Entre as semanas, o atraso e o gráfico de uma semana só ficam de fora até você pedir.</p>
-        <label class="marcavel"><input type="checkbox" checked={parteLigada('sintese')} onchange={(e) => marcarParte('sintese', e.currentTarget.checked)} /> Síntese da situação, depois do resumo</label>
-        <label class="marcavel"><input type="checkbox" checked={parteLigada('pessoas')} onchange={(e) => marcarParte('pessoas', e.currentTarget.checked)} /> O que cada pessoa faz</label>
-        <label class="marcavel"><input type="checkbox" checked={parteLigada('entreSemanas')} onchange={(e) => marcarParte('entreSemanas', e.currentTarget.checked)} /> Entre as semanas, com o título da tarefa</label>
-        <label class="marcavel"><input type="checkbox" checked={parteLigada('atrasos')} onchange={(e) => marcarParte('atrasos', e.currentTarget.checked)} /> Atrasos, só com o motivo que você escreveu</label>
-        <label class="marcavel"><input type="checkbox" checked={parteLigada('telemetria')} onchange={(e) => marcarParte('telemetria', e.currentTarget.checked)} /> Telemetria e carga da equipe</label>
-        <label class="marcavel"><input type="checkbox" checked={parteLigada('graficoPrazo')} onchange={(e) => marcarParte('graficoPrazo', e.currentTarget.checked)} /> Gráfico de prazo, quando houver pelo menos duas semanas</label>
-        <label class="marcavel"><input type="checkbox" checked={parteLigada('encaminhamentos')} onchange={(e) => marcarParte('encaminhamentos', e.currentTarget.checked)} /> Encaminhamentos, só o texto que você escrever</label>
+        <h2>Ressalva da fila</h2>
+        <p class="dica">Estes números vêm da foto da semana, antes de qualquer texto. O PDF usa os mesmos.</p>
+        {#each frasesFila as frase (frase)}
+          <p>{frase}</p>
+        {/each}
+        <p class="dica">{semanasLeitura >= 2 ? 'Há duas semanas com leitura. A telemetria entra antes da conclusão.' : 'A telemetria fica de fora até haver duas semanas com leitura.'}</p>
+        <label class="marcavel"><input type="checkbox" checked={parteLigada('telemetria')} onchange={(e) => marcarParte('telemetria', e.currentTarget.checked)} /> Incluir a telemetria antes da conclusão</label>
+      </div>
+
+      <div class="bloco">
+        <h2>Tema e equipe</h2>
+        <label>Tema técnico do período
+          <textarea rows="3" value={notas.temaTecnico ?? ''} placeholder="Opcional. Vazio omite a seção." oninput={(e) => anotar('temaTecnico', e.currentTarget.value || undefined)}></textarea>
+        </label>
+        <label>Observação da equipe
+          <textarea rows="3" value={notas.observacaoEquipe ?? ''} placeholder="Opcional. Entra no parágrafo da equipe." oninput={(e) => anotar('observacaoEquipe', e.currentTarget.value || undefined)}></textarea>
+        </label>
       </div>
 
       <div class="bloco">
@@ -385,6 +461,21 @@
             {/each}
           </ul>
           <p class="total">{fraseDoImpacto(impacto)}</p>
+        {/if}
+      </div>
+
+      <div class="bloco">
+        <h2>Redação dos blocos</h2>
+        <p class="dica">A IA só redige números que a auditoria já contou. Sem chave, o PDF sai com as tabelas, os gráficos e o que você escreveu.</p>
+        <button type="button" onclick={pedirRedacao} disabled={redigindo || !auditoriaDiretoria}>{redigindo ? 'Redigindo…' : 'Pedir a redação'}</button>
+        {#if erroRedacao}<p class="dica">{erroRedacao}</p>{/if}
+        {#if notas.redacao}
+          {#each camposRedacao as campo (campo.chave)}
+            <label>{campo.rotulo}
+              <textarea rows="3" value={notas.redacao?.[campo.chave] ?? ''} oninput={(e) => editarRedacao(campo.chave, e.currentTarget.value)}></textarea>
+            </label>
+          {/each}
+          <button type="button" class="link" onclick={() => anotar('redacao', undefined)}>Tirar a redação</button>
         {/if}
       </div>
     {/if}
