@@ -31,6 +31,7 @@
   import TelemetriaDiario from '#lib/painel/diario/TelemetriaDiario.svelte';
   import GraficoLeitura from '#lib/painel/diario/GraficoLeitura.svelte';
   import ListaDemandas from '#lib/painel/diario/ListaDemandas.svelte';
+  import AlertasFluxo from '#lib/fluxo/AlertasFluxo.svelte';
   import { cargaDaLeitura } from '#lib/painel/diario/leitura.ts';
   import ZonaCaptura from '#lib/painel/diario/ZonaCaptura.svelte';
   import ChevronIcon from '#lib/icones/ChevronIcon.svelte';
@@ -1120,6 +1121,7 @@
     {/if}
 
     {#if capturas.length}
+      <AlertasFluxo {dados} cards={cardsLidos} pessoas={pessoasDaPasta} data={dataRegistro} />
       <ListaDemandas
         cards={cardsLidos}
         pessoas={dados.pessoas}

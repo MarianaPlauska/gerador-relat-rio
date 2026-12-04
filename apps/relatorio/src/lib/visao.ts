@@ -24,7 +24,7 @@ export function nomeDoDono(card: CardSnapshot, pessoas: Pessoa[]): string
   return pessoas.find((p) => p.id === id)?.nome ?? id;
 }
 
-function fotosDoProjeto(dados: Dados): Snapshot[]
+export function fotosDoProjeto(dados: Dados): Snapshot[]
 {
   const projeto = projetoAtivo(dados);
   const doProjeto = dados.fotos.filter((f) => (f.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === projeto && (f.cards?.length ?? 0) > 0);

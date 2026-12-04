@@ -25,6 +25,7 @@ export const gruposMenu: GrupoMenu[] = [
     id: 'ciclo',
     nome: 'Ciclo e rotina',
     itens: [
+      { href: '/ritual', nome: 'Ritual da semana', dica: 'Planejar no P85, radar das 48h e fechar estimado x realizado' },
       { href: '/semana', nome: 'Mesa semanal', dica: 'Extrato de segunda, fechamento de sexta e metas da gestão' },
       { href: '/calendario', nome: 'Calendário', dica: 'Cronograma geral do mês' },
       { href: '/mes', nome: 'Mês', dica: 'Visão consolidada do período e evolução' },

@@ -188,6 +188,7 @@
     telemetria: true,
     graficoPrazo: false,
     encaminhamentos: true,
+    fluxo: true,
   };
 
   function parteLigada(campo: keyof PartesPdf)
@@ -400,6 +401,7 @@
         {/each}
         <p class="dica">{semanasLeitura >= 2 ? 'Há duas semanas com leitura. A telemetria entra antes da conclusão.' : 'A telemetria fica de fora até haver duas semanas com leitura.'}</p>
         <label class="marcavel"><input type="checkbox" checked={parteLigada('telemetria')} onchange={(e) => marcarParte('telemetria', e.currentTarget.checked)} /> Incluir a telemetria antes da conclusão</label>
+        <label class="marcavel"><input type="checkbox" checked={parteLigada('fluxo')} onchange={(e) => marcarParte('fluxo', e.currentTarget.checked)} /> Incluir governança de fluxo e PDI (quando há plano congelado no Ritual)</label>
       </div>
 
       <div class="bloco">

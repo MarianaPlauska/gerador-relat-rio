@@ -6,7 +6,7 @@
   } from '@supervisao/core';
   import { carregar, hidratarImagens, salvar, salvarAgora, type Dados, type GovernancaSemana } from '#lib/armazenamento.ts';
   import { nuvem } from '#lib/nuvem.svelte.ts';
-  import { etapasDoItem, etapasHerdadas, historicoDasSemanas, metaDoMes, type EtapaItem } from '#lib/governanca.ts';
+  import { etapasDoItem, etapasHerdadas, historicoDasSemanas, linhaDoExtrato, metaDoMes, type EtapaItem } from '#lib/governanca.ts';
   import { copiar } from '#lib/saidas.ts';
   import MesaSemana from '#lib/semana/MesaSemana.svelte';
   import VisaoSemana from '#lib/semana/VisaoSemana.svelte';
@@ -387,22 +387,7 @@
     novoRisco({ descricao: a.texto, cardCodigo: a.cardCodigo, pessoaId: a.pessoaId, origem: 'automatico', impacto: a.nivel === 'alto' ? 'alto' : 'medio' });
   }
 
-  function linhaDoCard(c: CardSnapshot): LinhaExtrato
-  {
-    return {
-      codigo: c.codigo,
-      titulo: c.titulo ?? c.assunto ?? c.codigo,
-      responsavel: dados.pessoas.find((p) => p.id === (c.responsavelEtapaAtual ?? c.responsaveis[0]))?.nome ?? c.responsaveis[0] ?? 'Sem responsável',
-      prioridade: c.prioridadeCard ?? '-',
-      status: c.statusCard ?? '-',
-      porque: c.porque ?? '',
-      etapas: c.etapas?.map((e) => e.nome).join(', ') || (c.etapasTotal ? `${c.etapasConcluidas ?? 0}/${c.etapasTotal}` : '-'),
-      horas: c.horasEstimadas ?? 0,
-      ...(c.previsao || c.vencimento ? { prazo: c.previsao ?? c.vencimento } : {}),
-      motivos: c.motivosRisco ?? [],
-      ...(c.reaberto ? { reaberto: true } : {}),
-    };
-  }
+  const linhaDoCard = (c: CardSnapshot): LinhaExtrato => linhaDoExtrato(c, dados.pessoas);
 
   async function fecharCiclo(tipo: 'extrato' | 'fechamento')
   {

@@ -73,6 +73,7 @@ export interface PartesPdf
   telemetria?: boolean;
   graficoPrazo?: boolean;
   encaminhamentos?: boolean;
+  fluxo?: boolean;
 }
 
 export interface CapaRelatorio
@@ -107,6 +108,37 @@ export interface GovernancaSemana
   horasReaisPorItem?: Record<string, number> | undefined;
   sinalizado48hPorItem?: Record<string, string> | undefined;
   extrato?: ExtratoSemana | undefined;
+  // ritual da semana, por código do card: prazo assumido e fatiamento antes de congelar, renegociação de quarta e fechamento de sexta
+  prazoAssumido?: Record<string, string> | undefined;
+  fatiar?: Record<string, boolean> | undefined;
+  renegociacoes?: Record<string, Renegociacao48h> | undefined;
+  fechamento?: Record<string, FechamentoItem> | undefined;
+}
+
+export type MotivoDesvio = 'suporte_critico' | 'escopo_subestimado' | 'bloqueio_externo' | 'wip_alto';
+
+export interface Renegociacao48h
+{
+  em: string;
+  prazoOriginal?: string | undefined;
+  prazoNovo: string;
+  chamadosCriticos: number;
+  horasSuporte: number;
+  mensagem: string;
+}
+
+export interface FechamentoItem
+{
+  voltouPr?: boolean | undefined;
+  motivo?: MotivoDesvio | undefined;
+}
+
+// o que dá para ajustar no motor de fluxo; ausente usa o padrão do motor
+export interface AjustesFluxo
+{
+  bufferPct?: number | undefined;
+  bufferPorPessoa?: Record<string, number> | undefined;
+  wipMax?: number | undefined;
 }
 
 export interface LinhaExtrato
@@ -122,6 +154,9 @@ export interface LinhaExtrato
   prazo?: string;
   motivos: string[];
   reaberto?: boolean;
+  tipo?: string;
+  prazoSle?: string;
+  fatiar?: boolean;
 }
 
 export interface ExtratoSemana
@@ -181,6 +216,8 @@ export interface Dados
   onboardingFeito?: boolean;
   // governança semanal (metas de prazo/qualidade, extrato de segunda, backlog, etapas e horas reais) por segunda-feira ISO
   governancaSemanal?: Record<string, GovernancaSemana>;
+  // buffer de suporte e limite de WIP do ritual da semana
+  fluxo?: AjustesFluxo;
 }
 
 function padrao(): Dados

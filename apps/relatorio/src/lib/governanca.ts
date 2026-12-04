@@ -1,5 +1,24 @@
-import { chaveDoItemPlano, historicoDaFila, segundaDaSemana, somarDias, type ItemPlano, type LinhaHistorico } from '@supervisao/core';
-import type { Dados } from './armazenamento.ts';
+import { chaveDoItemPlano, historicoDaFila, segundaDaSemana, somarDias, type CardSnapshot, type ItemPlano, type LinhaHistorico, type Pessoa } from '@supervisao/core';
+import type { Dados, LinhaExtrato } from './armazenamento.ts';
+
+// uma linha do extrato de segunda: o estimado que o fechamento de sexta compara
+export function linhaDoExtrato(c: CardSnapshot, pessoas: Pessoa[]): LinhaExtrato
+{
+  return {
+    codigo: c.codigo,
+    titulo: c.titulo ?? c.assunto ?? c.codigo,
+    responsavel: pessoas.find((p) => p.id === (c.responsavelEtapaAtual ?? c.responsaveis[0]))?.nome ?? c.responsaveis[0] ?? 'Sem responsável',
+    prioridade: c.prioridadeCard ?? '-',
+    status: c.statusCard ?? '-',
+    porque: c.porque ?? '',
+    etapas: c.etapas?.map((e) => e.nome).join(', ') || (c.etapasTotal ? `${c.etapasConcluidas ?? 0}/${c.etapasTotal}` : '-'),
+    horas: c.horasEstimadas ?? 0,
+    ...(c.previsao || c.vencimento ? { prazo: c.previsao ?? c.vencimento } : {}),
+    motivos: c.motivosRisco ?? [],
+    ...(c.reaberto ? { reaberto: true } : {}),
+    ...(c.sistema ? { tipo: c.sistema } : {}),
+  };
+}
 
 export type EtapaItem = { texto: string; feita: boolean; horasEstimadas?: number | undefined; horasReais?: number | undefined };
 

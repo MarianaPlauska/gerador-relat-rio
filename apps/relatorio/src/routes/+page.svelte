@@ -8,6 +8,7 @@
   import { carregar, salvar, type Dados } from '#lib/armazenamento.ts';
   import EstadoVazioInicio from '#lib/inicio/EstadoVazioInicio.svelte';
   import ResumoSemana from '#lib/inicio/ResumoSemana.svelte';
+  import SaudeFluxo from '#lib/fluxo/SaudeFluxo.svelte';
   import type { ItemResumo } from '#lib/inicio/tipos.ts';
   import { dataCurta, dataMedia, hoje, semanasDisponiveis } from '#lib/semana.ts';
   import { lerSessao } from '#lib/sessao.ts';
@@ -170,6 +171,7 @@
       </p>
     {/if}
     <ResumoSemana itens={resumo} />
+    <SaudeFluxo {dados} foto={ultimaFoto} {semana} hoje={dia} />
     <section class="bloco resumo-visual">
       <header>
         <div>

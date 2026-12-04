@@ -18,6 +18,8 @@ import { cores, svgBarrasComparadas, svgBarrasEmpilhadas, svgLinha } from './gra
 import { etapasDoItem, historicoDasSemanas, metaDoMes } from './governanca.ts';
 import { dataCurta, dataMedia, hoje, semaforoDoRelatorio, type Contexto } from './semana.ts';
 import { fraseDoImpacto, impactoDaConclusao } from './impacto.ts';
+import { NOMES_NO_PRAZO, calibracao, configDe, fechamentoDaSemana, slePorTipo, wipPorPessoa } from './fluxo/motorFluxo.ts';
+import { fotosDoProjeto } from './visao.ts';
 import { explicarSituacao, formatarEmissao } from './situacao.ts';
 import { MODELOS_EXECUTIVOS, painelExecutivo } from './textosExecutivo.ts';
 
@@ -838,6 +840,43 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       if (fila.some((h) => h.entradas !== undefined || h.saidas !== undefined))
       {
         conteudo.push(figura('Entradas e saídas do backlog', svgBarrasComparadas(fila.filter((h) => h.entradas !== undefined || h.saidas !== undefined).map((h) => ({ rotulo: dataCurta(h.semana), antes: h.entradas ?? 0, agora: h.saidas ?? 0 })), { largura: 450, fonte: 'Texto', max: Math.max(1, ...fila.map((h) => Math.max(h.entradas ?? 0, h.saidas ?? 0))), sufixo: '', legendaAntes: 'entradas', legendaAgora: 'saídas' }), 450, 'governança semanal'));
+      }
+    }
+    const govSemana = dados.governancaSemanal?.[atual.inicio] ?? {};
+    if ((notas.incluir?.fluxo ?? true) && govSemana.extrato)
+    {
+      const cardsSexta = atual.foto?.cards ?? [];
+      const config = configDe(dados.fluxo);
+      const sle = slePorTipo(fotosDoProjeto(dados), config);
+      const fechamento = fechamentoDaSemana(govSemana.extrato, cardsSexta, govSemana, ctx.fim, metaDoMes(ctx.fim), t.qualidadePct ?? t.eficienciaQualidade);
+      const k = fechamento.kpis;
+      const comWip = wipPorPessoa(cardsSexta, dados.pessoas, config.wipMax).filter((w) => w.wip > 0);
+      const wipMedio = comWip.length ? comWip.reduce((s, w) => s + w.wip, 0) / comWip.length : 0;
+      const pctTexto = (v?: number) => (v !== undefined ? `${v}%` : '-');
+      conteudo.push(h1('Governança de fluxo e acompanhamento de PDI'));
+      conteudo.push(kpis([
+        { rotulo: 'Prazo x meta do mês', valor: pctTexto(k.prazoPct), detalhe: `Meta ${k.meta}%. ${k.renegociacoes} ${k.renegociacoes === 1 ? 'renegociada' : 'renegociadas'} com 48h`, cor: k.prazoPct === undefined ? cores.tinta : k.prazoPct >= k.meta ? cores.verde : cores.vermelho },
+        { rotulo: 'Qualidade painel x real', valor: `${pctTexto(k.qualidadeAparente)} / ${pctTexto(k.qualidadeReal)}`, detalhe: 'A real desconta o que voltou em outro PR. Meta 95%', cor: k.qualidadeReal === undefined ? cores.tinta : k.qualidadeReal >= 95 ? cores.verde : cores.vermelho },
+        { rotulo: 'WIP médio', valor: casa(wipMedio), detalhe: `Em andamento por pessoa. Limite ${config.wipMax}`, cor: wipMedio > config.wipMax ? cores.vermelho : cores.tinta },
+        { rotulo: 'SLE P85', valor: `${sle.suporte.p85Dias}d / ${sle.sistema.p85Dias}d`, detalhe: `Suporte / Sistema em dias úteis${sle.sistema.fonte === 'padrao' || sle.suporte.fonte === 'padrao' ? ', com padrão onde falta histórico' : ''}` },
+      ]));
+      if (fechamento.linhas.length)
+      {
+        conteudo.push(tabela('Estimado na segunda e realizado na sexta', ['Demanda', 'Responsável', 'Estimado', 'Realizado', 'No prazo?', 'Voltou em PR'], fechamento.linhas.map((l) => [
+          { text: nomeCard(l.codigo), fontSize: 8 },
+          { text: l.responsavel, fontSize: 8 },
+          { text: l.estimado, fontSize: 8 },
+          { text: l.realizado, fontSize: 8 },
+          { text: NOMES_NO_PRAZO[l.noPrazo], fontSize: 8, bold: l.renegociado, color: l.noPrazo === 'nao' ? cores.vermelho : l.noPrazo === 'aberto' ? cores.suave : cores.verde },
+          l.concluido ? { text: l.voltouPr ? 'Sim' : 'Não', fontSize: 8 } : branco,
+        ]), ['*', 70, 70, 70, 80, 44], 'extrato de segunda e leitura de sexta'));
+        if (k.renegociacoes) conteudo.push(p(`Em negrito, os cards renegociados com pelo menos 48h de antecedência${k.protecaoPct !== undefined ? `: ${k.protecaoPct}% deles saíram dentro do prazo novo` : ''}.`));
+      }
+      const calibrar = calibracao(dados.governancaSemanal, atual.inicio, config);
+      if (calibrar.length)
+      {
+        conteudo.push(h2('Ações de calibração'));
+        for (const c of calibrar) conteudo.push(p(c.recomendacao));
       }
     }
     const conclusao = tx((notas.redacao?.conclusao || notas.conclusao || '').replace(/\s*\n+\s*/g, ' '));
