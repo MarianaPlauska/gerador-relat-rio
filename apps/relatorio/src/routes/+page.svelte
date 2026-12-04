@@ -92,6 +92,23 @@
     salvar($state.snapshot(dados));
   }
 
+  const equipe = $derived.by(() =>
+  {
+    const vistos = new Map<string, string>();
+    for (const card of baseCards)
+    {
+      const bruto = card.responsavelEtapaAtual || card.responsaveis?.[0];
+      if (!bruto) continue;
+      const cadastrada = dados.pessoas.find((pessoa) => pessoa.id === bruto || pessoa.nome === bruto);
+      const id = cadastrada?.id ?? bruto;
+      const nome = cadastrada?.nome ?? bruto;
+      if (!vistos.has(id)) vistos.set(id, nome);
+    }
+    return [...vistos.entries()]
+      .map(([id, nome]) => ({ id, nome }))
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
+  });
+
   const atrasadas = $derived(baseCards.filter((c) => c.ritmoPainel === 'atrasado' || c.situacao === 'atrasado').length);
   const emRisco = $derived(baseCards.filter((c) => c.ritmoPainel === 'em_risco').length);
 
@@ -180,6 +197,24 @@
         </ol>
       </div>
     </section>
+    {#if equipe.length}
+      <section class="bloco">
+        <header>
+          <div>
+            <span class="etiqueta">Última foto</span>
+            <h2>1:1 do mês</h2>
+          </div>
+        </header>
+        <ul class="equipe">
+          {#each equipe as pessoa (pessoa.id)}
+            <li>
+              <span>{pessoa.nome}</span>
+              <a href="/consultor?pessoa={encodeURIComponent(pessoa.id)}&mes={dia.slice(0, 7)}">1:1</a>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
   {/if}
 
   {#if ultimoRegistro}
@@ -300,6 +335,27 @@
   {
     margin: 0;
     font-size: 1.05rem;
+  }
+  .equipe
+  {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .equipe li
+  {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .equipe a
+  {
+    color: var(--marca);
+    font-size: 0.86rem;
+    text-decoration: none;
   }
   .ultimo
   {

@@ -63,6 +63,10 @@ service cloud.firestore {
       allow read: if membroLe(uid);
       allow write: if membroEscreve(uid);
     }
+    match /usuarios/{uid}/auditorias/{id} {
+      allow read: if membroLe(uid);
+      allow write: if membroEscreve(uid);
+    }
 
     // membros do espaço do dono. A lista (list) é só do dono (regra geral acima).
     match /usuarios/{dono}/membros/{membroUid} {

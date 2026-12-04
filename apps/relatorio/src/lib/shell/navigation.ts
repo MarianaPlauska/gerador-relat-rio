@@ -47,6 +47,7 @@ export const gruposMenu: GrupoMenu[] = [
     nome: 'Relatórios',
     itens: [
       { href: '/relatorio', nome: 'Gerar relatório', dica: 'PDF, link interativo, Teams e pacote IA' },
+      { href: '/consultor', nome: 'Consultor de Métricas', dica: 'Auditoria cruzada do mês, AVANT e Git' },
       { href: '/modelos', nome: 'Modelos', dica: 'Estrutura dos relatórios' },
       { href: '/retornos', nome: 'Retornos', dica: 'Respostas dos links enviados' },
     ],

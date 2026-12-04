@@ -5,12 +5,11 @@
   import ProgressBar from '#lib/ui/ProgressBar.svelte';
   import DetalhePessoa from './DetalhePessoa.svelte';
 
-  let { pessoas, projeto, expandida = $bindable(null), aoAdicionar, aoUmAUm, aoCapacidade }: {
+  let { pessoas, projeto, expandida = $bindable(null), aoAdicionar, aoCapacidade }: {
     pessoas: ResumoPessoaProjeto[];
     projeto: string;
     expandida?: string | null;
     aoAdicionar: (nome: string) => void;
-    aoUmAUm: (pessoaId: string) => void;
     aoCapacidade: (pessoaId: string, horas: string) => void;
   } = $props();
 
@@ -80,7 +79,7 @@
               {/if}
             </td>
             <td class="d">{p.total === 0 ? '-' : `${p.nivelEntregaPct}%`}</td>
-            <td class="acao"><button type="button" class="mini" onclick={(e) => { e.stopPropagation(); aoUmAUm(p.pessoa.id); }} title="Abrir pauta de 1:1">1:1</button></td>
+            <td class="acao"><a class="mini" href="/consultor?pessoa={encodeURIComponent(p.pessoa.id)}" onclick={(e) => e.stopPropagation()}>1:1</a></td>
           </tr>
           {#if aberta}
             <tr class="linha-detalhe"><td colspan="6"><DetalhePessoa {p} /></td></tr>

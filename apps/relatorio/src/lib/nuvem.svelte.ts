@@ -8,6 +8,7 @@ import { idsDeImagemUsados, separarImagens } from './imagens.ts';
 //   usuarios/{uid}/fotos/{id}       uma foto do painel por documento (id = data, ou PASTA__data fora do DEV)
 //   usuarios/{uid}/registros/{id}   um registro do diário por documento
 //   usuarios/{uid}/imagens/{id}     uma imagem de print por documento (JPEG em data URL, abaixo de 1 MB)
+//   usuarios/{uid}/auditorias/{id}  consultor de métricas, sem CSV e sem markdown
 //   usuarios/{uid}/membros/{uid2}   quem foi convidado para este espaço (papel e projetos liberados)
 //   convites/{email__uid}           convites enviados pelo dono (ver acesso.ts)
 // Cada documento fica longe do limite de 1 MB. O navegador continua sendo a cópia de trabalho;
