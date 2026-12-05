@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { onMount } from 'svelte';
   import { carregar, salvar } from '#lib/armazenamento.ts';
   import OrbitaIcone from '#lib/OrbitaIcone.svelte';
   import { criarConta, entrarComEmail, nuvem, recuperarSenha, textoDoErro } from '#lib/nuvem.svelte.ts';
@@ -20,6 +21,23 @@
   let ocupado = $state(false);
   // e-mail para onde foi o link de nova senha
   let enviadoPara = $state('');
+  let agora = $state(new Date());
+  let claro = $state(false);
+  onMount(() =>
+  {
+    const lerTema = () => (claro = document.documentElement.dataset.tema === 'claro');
+    lerTema();
+    const observer = new MutationObserver(lerTema);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-tema'] });
+    const timer = window.setInterval(() => (agora = new Date()), 15000);
+    return () => { observer.disconnect(); window.clearInterval(timer); };
+  });
+  function trocarTema()
+  {
+    claro = !claro;
+    document.documentElement.dataset.tema = claro ? 'claro' : 'escuro';
+    try { localStorage.setItem('orbisos-tema', claro ? 'claro' : 'escuro'); } catch { /* tema continua nesta sessão */ }
+  }
 
   function concluir(nomeFinal: string, emailFinal?: string, contaNova = false)
   {
@@ -92,26 +110,15 @@
 </script>
 
 <div class="tela">
-  <section class="identidade">
-    <div class="marca-dagua" aria-hidden="true"><OrbitaIcone tamanho={320} /></div>
-    <div class="assinatura">
-      <OrbitaIcone tamanho={36} />
-      <h1>OrbisOS</h1>
-    </div>
-    <div class="proposta">
-      <span class="sobretitulo">Supervisão operacional</span>
-      <h2>Decisões claras, antes que o trabalho saia da órbita.</h2>
-      <p>O painel do gestor é o núcleo. O OrbisOS organiza cada demanda por posição, período e desvio.</p>
-    </div>
-    <dl class="telemetria">
-      <div><dt>Posição</dt><dd>etapa atual</dd></div>
-      <div><dt>Período</dt><dd>prazo da entrega</dd></div>
-      <div><dt>Desvio</dt><dd>risco real</dd></div>
-    </dl>
-  </section>
-
-  <section class="acesso">
+  <header class="barra-sistema">
+    <div class="marca"><OrbitaIcone tamanho={18} /><strong>OrbisOS</strong><span>ESTAÇÃO DE TRABALHO</span></div>
+    <div class="relogio"><span>{agora.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}</span><b>{agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</b></div>
+    <button class="tema" type="button" onclick={trocarTema} aria-label="Alternar tema">{claro ? 'Escuro ◐' : 'Claro ◑'}</button>
+  </header>
+  <main class="area-trabalho">
     <form class="caixa" onsubmit={enviar}>
+      <div class="titulo-janela"><span>{semConta ? 'SESSÃO LOCAL' : 'AUTENTICAÇÃO · ORBIS_OS'}</span><span class="estado"><i></i>{comConta && !semConta ? 'Firebase disponível' : 'Modo local'}</span></div>
+      <div class="corpo">
       {#if modo === 'esqueci' && enviadoPara}
         <div class="enviado">
           <div class="icone-ok" aria-hidden="true">
@@ -124,7 +131,7 @@
           <button type="button" class="link" disabled={ocupado} onclick={async () => { ocupado = true; try { await recuperarSenha(enviadoPara); } catch (e2) { erro = textoDoErro(e2); } finally { ocupado = false; } }}>{ocupado ? 'enviando...' : 'enviar de novo'}</button>
         </div>
       {:else}
-        <header>
+        <header class="cabecalho-form">
           {#if modo === 'esqueci'}
             <button type="button" class="voltar" onclick={() => trocar('entrar')}>&larr; voltar</button>
           {/if}
@@ -176,18 +183,24 @@
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
 
         <button class="principal-login" disabled={ocupado}>
-          {ocupado ? 'Aguarde...' : semConta ? 'Entrar' : modo === 'criar' ? 'Criar conta' : modo === 'esqueci' ? 'Enviar link' : 'Entrar'}
+          <span>{ocupado ? 'Aguarde...' : semConta ? 'Entrar' : modo === 'criar' ? 'Criar conta' : modo === 'esqueci' ? 'Enviar link' : 'Entrar'}</span><kbd>↵</kbd>
         </button>
 
         {#if comConta && modo !== 'esqueci'}
           <button type="button" class="link centro" onclick={() => { semConta = !semConta; erro = ''; }}>
-            {semConta ? 'Usar minha conta e sincronizar' : 'Continuar sem conta, só neste navegador'}
+          {semConta ? 'Usar minha conta e sincronizar' : 'Continuar sem conta (modo local)'}
           </button>
         {/if}
       {/if}
       {#if erro && enviadoPara}<p class="erro" role="alert">{erro}</p>{/if}
+      </div>
+      <footer class="rodape-janela">
+        {#if modo === 'entrar' && !semConta}<button type="button" class="link" onclick={() => trocar('esqueci')}>Esqueci a senha</button>{:else}<span></span>{/if}
+        {#if comConta && modo !== 'esqueci'}<button type="button" class="link" onclick={() => { semConta = !semConta; erro = ''; }}>{semConta ? 'Usar conta Firebase' : 'Continuar sem conta (modo local)'}</button>{/if}
+      </footer>
     </form>
-  </section>
+  </main>
+  <footer class="barra-status"><span>Modo: Navegador / {comConta ? 'Firebase disponível' : 'Local'}</span><span>Sessão: {semConta ? 'Não autenticada · local' : 'Não autenticada'}</span><span>Tab navegar · Enter confirmar</span></footer>
 </div>
 
 <style>
@@ -197,147 +210,47 @@
     inset: 0;
     z-index: 100;
     display: grid;
-    grid-template-columns: minmax(280px, 1.05fr) minmax(320px, 0.95fr);
+    grid-template-rows: 32px 1fr 30px;
     background: var(--s-canvas);
     color: var(--t-1);
-    overflow: auto;
-  }
-  .identidade
-  {
-    position: relative;
-    display: grid;
-    grid-template-rows: auto 1fr auto;
-    gap: 48px;
-    min-height: 100%;
-    padding: clamp(32px, 5vw, 72px);
-    background: var(--s-painel);
-    border-right: 1px solid var(--l-divisor);
     overflow: hidden;
+    background-image: radial-gradient(var(--l-divisor) 0.65px, transparent 0.65px);
+    background-size: 16px 16px;
   }
-  .identidade::before
-  {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background-image:
-      linear-gradient(var(--l-divisor) 1px, transparent 1px),
-      linear-gradient(90deg, var(--l-divisor) 1px, transparent 1px);
-    background-size: 48px 48px;
-    opacity: 0.18;
-    mask-image: linear-gradient(to bottom right, transparent 15%, #000 100%);
-    pointer-events: none;
-  }
-  .assinatura, .proposta, .telemetria
-  {
-    position: relative;
-    z-index: 1;
-  }
-  .marca-dagua
-  {
-    position: absolute;
-    z-index: 0;
-    top: clamp(24px, 4vw, 64px);
-    right: clamp(-120px, -6vw, -48px);
-    color: var(--t-1);
-    opacity: 0.035;
-    pointer-events: none;
-  }
-  .assinatura
+  .barra-sistema, .barra-status
   {
     display: flex;
     align-items: center;
-    gap: 12px;
-  }
-  .assinatura :global(.orbita)
-  {
-    color: var(--marca);
-  }
-  h1
-  {
-    margin: 0;
-    font-family: var(--fonte-display);
-    font-size: 1rem;
-    letter-spacing: -0.03em;
-  }
-  .proposta
-  {
-    align-self: center;
-    max-width: 560px;
-  }
-  .sobretitulo
-  {
-    display: block;
-    margin-bottom: 16px;
-    color: var(--t-3);
-    font-family: var(--fonte-mono);
-    font-size: 0.75rem;
-  }
-  .proposta h2
-  {
-    font-family: var(--fonte-display);
-    max-width: 13ch;
-    margin: 0 0 20px;
-    font-size: clamp(2rem, 4.2vw, 3.75rem);
-    font-weight: 500;
-    line-height: 1.02;
-    letter-spacing: -0.045em;
-  }
-  .proposta p
-  {
-    max-width: 48ch;
-    margin: 0;
-    color: var(--t-2);
-    font-size: 1rem;
-    line-height: 1.6;
-  }
-  .telemetria
-  {
-    margin: 0;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1px;
-    max-width: 560px;
-    background: var(--l-divisor);
-    border: 1px solid var(--l-divisor);
-  }
-  .telemetria div
-  {
-    display: grid;
-    gap: 4px;
-    padding: 12px;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 0 14px;
     background: var(--s-painel);
+    font: 11px var(--fonte-mono);
   }
-  .telemetria dt
-  {
-    color: var(--t-1);
-    font-family: var(--fonte-mono);
-    font-size: 0.75rem;
-  }
-  .telemetria dd
-  {
-    margin: 0;
-    color: var(--t-3);
-    font-size: 0.75rem;
-  }
-  .acesso
+  .barra-sistema { border-bottom: 1px solid var(--l-divisor); }
+  .marca { display:flex; align-items:center; gap:8px; }
+  .marca :global(.orbita) { color:var(--marca); }
+  .marca span, .relogio span { color:var(--t-3); }
+  .relogio { display:flex; gap:12px; font-variant-numeric:tabular-nums; }
+  .tema { padding:3px 8px; border-radius:3px; font:inherit; }
+  .area-trabalho
   {
     display: grid;
-    align-content: center;
-    padding: 48px 56px;
+    place-items: center;
+    min-height: 0;
+    padding: 18px;
   }
   .caixa
   {
-    display: grid;
-    gap: 16px;
-    width: min(400px, 100%);
-    margin: 0 auto;
+    display:grid; width:min(420px,100%); max-height:100%; overflow:auto;
+    background:var(--s-painel); border:1px solid var(--l-controle); border-radius:4px;
+    box-shadow:2px 3px 0 color-mix(in srgb, var(--t-1) 9%, transparent);
   }
-  header
-  {
-    display: grid;
-    gap: 8px;
-  }
+  .titulo-janela { display:flex; justify-content:space-between; align-items:center; min-height:32px; padding:0 12px; border-bottom:1px solid var(--l-divisor); background:var(--s-elevada); font:10px var(--fonte-mono); letter-spacing:.04em; }
+  .estado { color:var(--t-2); text-transform:none; letter-spacing:0; }
+  .estado i { display:inline-block; width:7px; height:7px; margin-right:6px; border-radius:50%; background:var(--marca); }
+  .corpo { display:grid; gap:14px; padding:20px; }
+  .cabecalho-form { display:grid; gap:6px; }
   h2
   {
     margin: 0;
@@ -379,7 +292,7 @@
     background: var(--s-campo);
     border: 1px solid var(--l-controle);
     color: var(--t-1);
-    border-radius: var(--raio-controle);
+    border-radius: 3px;
     padding: 8px 12px;
     font-size: 0.875rem;
   }
@@ -392,7 +305,7 @@
     outline: none;
     background: var(--s-campo);
     border-color: var(--marca);
-    box-shadow: 0 0 0 2px var(--marca-suave);
+    box-shadow: inset 0 1px 2px #0002, 0 0 0 2px var(--marca-suave);
   }
   input:-webkit-autofill,
   input:-webkit-autofill:hover,
@@ -443,8 +356,8 @@
   }
   button.principal-login
   {
-    border-radius: var(--raio-controle);
-    min-height: 42px;
+    border-radius: 3px;
+    min-height: 36px;
     padding: 8px 16px;
     font-size: 0.875rem;
     font-weight: 600;
@@ -459,6 +372,9 @@
     color: var(--sobre-acao);
     filter: none;
   }
+  button.principal-login:active:not(:disabled) { transform:translateY(1px); }
+  button.principal-login { display:flex; align-items:center; justify-content:space-between; }
+  kbd { border:1px solid color-mix(in srgb, var(--sobre-acao) 45%, transparent); border-radius:2px; padding:0 4px; font:11px var(--fonte-mono); }
   button.principal-login:disabled
   {
     opacity: 0.45;
@@ -467,14 +383,17 @@
   {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    border-bottom: 1px solid var(--l-divisor);
+    border: 1px solid var(--l-divisor);
+    border-bottom:0;
+    background:var(--s-elevada);
   }
   .abas button
   {
-    border: none;
+    border: 0;
+    border-right:1px solid var(--l-divisor);
     border-bottom: 2px solid transparent;
     border-radius: 0;
-    background: transparent;
+    background: var(--s-elevada);
     color: var(--t-2);
     padding: 8px;
     font-weight: 500;
@@ -489,7 +408,7 @@
   {
     color: var(--t-1);
     border-bottom-color: var(--marca);
-    background: transparent;
+    background: var(--s-painel);
     box-shadow: none;
   }
   button.link, button.voltar
@@ -553,33 +472,7 @@
     font-size: 0.8125rem !important;
     color: var(--t-2) !important;
   }
-  @media (max-width: 860px)
-  {
-    .tela
-    {
-      grid-template-columns: 1fr;
-      align-content: start;
-    }
-    .identidade
-    {
-      min-height: 0;
-      display: block;
-      padding: 24px 24px 16px;
-      border-right: none;
-      border-bottom: 1px solid var(--l-divisor);
-    }
-    .proposta, .telemetria
-    {
-      display: none;
-    }
-    .marca-dagua
-    {
-      display: none;
-    }
-    .acesso
-    {
-      padding: 24px;
-      align-content: start;
-    }
-  }
+  .rodape-janela { display:flex; justify-content:space-between; gap:12px; padding:10px 14px; border-top:1px solid var(--l-divisor); background:var(--s-elevada); }
+  .barra-status { border-top:1px solid var(--l-divisor); color:var(--t-2); font-variant-numeric:tabular-nums; }
+  @media (max-width:560px) { .barra-status span:last-child { display:none; } .marca span { display:none; } .relogio { gap:6px; font-size:10px; } .corpo { padding:16px; } }
 </style>
