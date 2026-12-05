@@ -137,12 +137,11 @@
   <header class="cab">
     <div>
       <h2>Compromisso da semana</h2>
-      <p class="apoio">
-        Prazo sugerido no P85 de cada tipo:
+      <div class="referencias-sle" aria-label="Referência de prazo por tipo">
         {#each Object.values(sle) as s (s.categoria)}
-          <span class="sle num">{NOMES_CATEGORIA[s.categoria]} P50 {s.p50Dias}d, P85 {s.p85Dias}d ({s.fonte === 'historico' ? `${s.dias?.n} entregas` : 'padrão'})</span>
+          <span>{NOMES_CATEGORIA[s.categoria]} <b>P50 {s.p50Dias}d · P85 {s.p85Dias}d</b><small>{s.fonte === 'historico' ? `${s.dias?.n} entregas` : 'referência padrão'}</small></span>
         {/each}
-      </p>
+      </div>
     </div>
     <button type="button" class="ui-button" data-variant="primary" disabled={!linhas.length} onclick={congelar}>Congelar plano da semana (extrato de segunda)</button>
   </header>
@@ -150,7 +149,7 @@
 
   {#if !linhas.length}
     <p class="apoio">Nenhuma demanda aberta nesta leitura.</p>
-    <a class="ui-button" data-variant="primary" href="/painel">Importar CSV no Diário do painel</a>
+    <a class="ui-button importar" data-variant="primary" href="/painel">Importar CSV</a>
   {:else}
     <div class="tabela" role="table">
       <div class="th" role="row">
@@ -203,7 +202,11 @@
   .num { font-variant-numeric: tabular-nums; }
   input.num { width: 76px; }
   .mono { font-family: var(--fonte-mono); }
-  .sle { display: inline-block; margin-right: 10px; color: var(--t-2); }
+  .referencias-sle { display:flex; flex-wrap:wrap; gap:8px 18px; color:var(--t-2); font-size:.74rem; }
+  .referencias-sle span { display:grid; gap:2px; }
+  .referencias-sle b { color:var(--t-1); font-variant-numeric:tabular-nums; font-weight:500; }
+  .referencias-sle small { color:var(--t-3); }
+  .importar { width:fit-content; min-height:38px; }
   .pessoa { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid var(--l-divisor); }
   .linha-pessoa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 0.82rem; }
   .linha-pessoa .num { color: var(--t-2); }

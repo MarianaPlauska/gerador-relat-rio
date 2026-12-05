@@ -9,6 +9,8 @@
   import EstadoVazioInicio from '#lib/inicio/EstadoVazioInicio.svelte';
   import ResumoSemana from '#lib/inicio/ResumoSemana.svelte';
   import SaudeFluxo from '#lib/fluxo/SaudeFluxo.svelte';
+  import BarraPdi from '#lib/fluxo/BarraPdi.svelte';
+  import { historicoDasSemanas } from '#lib/governanca.ts';
   import type { ItemResumo } from '#lib/inicio/tipos.ts';
   import { dataCurta, dataMedia, hoje, semanasDisponiveis } from '#lib/semana.ts';
   import { lerSessao } from '#lib/sessao.ts';
@@ -46,6 +48,7 @@
   const primeiroNome = $derived((dados.identificacao.elaboradoPor || lerSessao()?.nome || 'Mariana').split(' ')[0] ?? 'Mariana');
 
   const ultimaFoto = $derived([...fotosDoProjeto].filter((f) => f.data <= dia).sort((a, b) => a.data.localeCompare(b.data)).at(-1));
+  const historicoPdi = $derived(historicoDasSemanas(dados, semana));
   const diasDesdeFoto = $derived(ultimaFoto ? diasUteisEntre(ultimaFoto.data, dia, definicoesPadrao.feriados) : 0);
 
   const cardsFoto = $derived(ultimaFoto?.cards ?? []);
@@ -172,6 +175,7 @@
     {/if}
     <ResumoSemana itens={resumo} />
     <SaudeFluxo {dados} foto={ultimaFoto} {semana} hoje={dia} />
+    <BarraPdi historico={historicoPdi} {semana} />
     <section class="bloco resumo-visual">
       <header>
         <div>
@@ -236,13 +240,17 @@
 <style>
   .inicio
   {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    max-width: 1240px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.85fr);
+    align-items: start;
+    gap: 18px 24px;
+    max-width: 1420px;
     margin: 0 auto;
     padding-bottom: var(--size-6);
   }
+  .inicio > header, .inicio > .defasada, .inicio > .ultimo { grid-column:1 / -1; }
+  .inicio > :global(.saude), .inicio > :global(.pdi), .inicio > section.bloco:not(.resumo-visual) { grid-column:2; }
+  .inicio > .resumo-visual { grid-column:1; grid-row:span 2; }
   .topo
   {
     display: flex;
@@ -262,6 +270,8 @@
   .boas-vindas h1
   {
     margin: 0;
+    font-size:clamp(28px,3vw,32px);
+    letter-spacing:-.03em;
   }
   .controles
   {
@@ -319,10 +329,11 @@
   .resumo-corpo a { color: var(--t-1); text-decoration: none; }
   .bloco
   {
-    background: var(--superficie);
-    border: 1px solid var(--borda);
-    border-radius: var(--raio);
-    padding: 16px 18px;
+    background: transparent;
+    border: 0;
+    border-top: 1px solid var(--l-divisor);
+    border-radius: 0;
+    padding: 14px 0;
   }
   .bloco > header
   {
@@ -398,6 +409,8 @@
   }
   @media (max-width: 980px)
   {
+    .inicio { grid-template-columns:1fr; }
+    .inicio > :global(.pdi) { grid-column:1; }
     .resumo-corpo { grid-template-columns: 1fr; }
   }
 </style>

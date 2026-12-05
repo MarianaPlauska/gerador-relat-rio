@@ -42,7 +42,7 @@
   const gravarAgora = () => salvarAgora($state.snapshot(dados));
 </script>
 
-<main>
+<main class="semana">
   <header class="topo">
     <div>
       <h1>Semana</h1>
@@ -55,7 +55,7 @@
     <span class="apoio">{foto ? `Leitura do painel de ${dataCurta(foto.data)}` : 'Sem leitura do painel até esta sexta. Importe o CSV no Diário do painel.'}</span>
   </header>
 
-  <BarraPdi {historico} {semana} />
+  <section class="painel-pdi"><BarraPdi {historico} {semana} /></section>
 
   <Tabs label="Etapas do ritual" bind:value={aba} items={[
     { id: 'planejar', label: 'Planejar semana (sex/seg)' },
@@ -74,6 +74,8 @@
 
 <style>
   main { display: grid; gap: 14px; }
+  .semana { max-width:1320px; margin:0 auto; }
+  .painel-pdi { padding:12px 0 16px; border-bottom:1px solid var(--l-divisor); }
   .topo { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; }
   .topo > div { flex: 1; min-width: 200px; }
   h1 { margin: 0; }

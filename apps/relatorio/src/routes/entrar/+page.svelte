@@ -36,7 +36,7 @@
     const caixa = (evento.currentTarget as SVGSVGElement).getBoundingClientRect();
     const x = evento.clientX - caixa.left - caixa.width / 2;
     const y = evento.clientY - caixa.top - caixa.height / 2;
-    giroOrbita = Math.max(-18, Math.min(18, Math.atan2(y, x) * 180 / Math.PI * 0.12));
+    giroOrbita = Math.max(-34, Math.min(34, (x / caixa.width) * 48 + (y / caixa.height) * 22));
   }
   function trocarTema()
   {
@@ -484,6 +484,6 @@
   }
   .rodape-janela { display:flex; justify-content:flex-end; gap:12px; padding:10px 0 0; }
   @media (max-width:720px) { .tela { grid-template-columns:1fr; grid-template-rows: minmax(140px,30dvh) 1fr; overflow:auto; } .instrumento { padding:18px 22px; border-right:0; border-bottom:1px solid var(--l-divisor); grid-template-columns:1fr 120px; grid-template-rows:auto 1fr; } .marca { grid-column:1; grid-row:1; } .orbita { grid-column:2; grid-row:1 / 3; } .orbita svg { width:120px; max-height:26dvh; } .assinatura-instrumento { grid-column:1; grid-row:2; align-self:end; } .acesso { padding:12px 24px 30px; grid-template-rows:auto 1fr; } }
-  @media (prefers-reduced-motion: no-preference) { .orbita .trilha { transform-origin:260px 260px; animation:orbita 18s linear infinite; } .orbita .ponto { animation:pulsar 2.8s ease-in-out infinite alternate; } @keyframes orbita { to { transform:rotate(360deg); } } @keyframes pulsar { to { r:7; opacity:.55; } } }
+  @media (prefers-reduced-motion: no-preference) { .orbita .trilha { transform-origin:260px 260px; animation:orbita 7s linear infinite; } .orbita .ponto { animation:pulsar 1.8s ease-in-out infinite alternate; } .orbita .orbita-elipse { animation:respirar 5s ease-in-out infinite alternate; transform-origin:260px 260px; } @keyframes orbita { to { transform:rotate(360deg); } } @keyframes pulsar { to { r:8; opacity:.45; } } @keyframes respirar { to { stroke-width:2; opacity:1; } } }
   @media (prefers-reduced-motion: reduce) { .orbita svg { transition:none; } }
 </style>
