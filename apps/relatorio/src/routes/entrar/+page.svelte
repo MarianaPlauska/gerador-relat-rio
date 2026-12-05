@@ -21,7 +21,7 @@
   let ocupado = $state(false);
   // e-mail para onde foi o link de nova senha
   let enviadoPara = $state('');
-  let agora = $state(new Date());
+  let giroOrbita = $state(0);
   let claro = $state(false);
   onMount(() =>
   {
@@ -29,9 +29,15 @@
     lerTema();
     const observer = new MutationObserver(lerTema);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-tema'] });
-    const timer = window.setInterval(() => (agora = new Date()), 15000);
-    return () => { observer.disconnect(); window.clearInterval(timer); };
+    return () => observer.disconnect();
   });
+  function moverOrbita(evento: PointerEvent)
+  {
+    const caixa = (evento.currentTarget as SVGSVGElement).getBoundingClientRect();
+    const x = evento.clientX - caixa.left - caixa.width / 2;
+    const y = evento.clientY - caixa.top - caixa.height / 2;
+    giroOrbita = Math.max(-18, Math.min(18, Math.atan2(y, x) * 180 / Math.PI * 0.12));
+  }
   function trocarTema()
   {
     claro = !claro;
@@ -117,9 +123,9 @@
   <aside class="instrumento">
     <div class="marca"><OrbitaIcone tamanho={24} /><strong>OrbisOS</strong></div>
     <div class="orbita" aria-hidden="true">
-      <svg viewBox="0 0 520 520"><circle cx="260" cy="260" r="184"/><circle cx="260" cy="260" r="126"/><ellipse cx="260" cy="260" rx="216" ry="88" transform="rotate(-35 260 260)"/><path d="M260 35v450M35 260h450M101 101l318 318M419 101 101 419"/><circle class="ponto" cx="414" cy="151" r="5"/></svg>
+      <svg viewBox="0 0 520 520" style="--giro:{giroOrbita}deg" onpointermove={moverOrbita}><circle class="anel anel-externo" cx="260" cy="260" r="184"/><circle class="anel anel-interno" cx="260" cy="260" r="126"/><ellipse class="orbita-elipse" cx="260" cy="260" rx="216" ry="88" transform="rotate(-35 260 260)"/><path class="reticulo" d="M260 35v450M35 260h450M101 101l318 318M419 101 101 419"/><g class="trilha"><circle class="ponto" cx="414" cy="151" r="5"/></g><circle class="alvo" cx="260" cy="260" r="3"/></svg>
     </div>
-    <div class="telemetria"><span>{agora.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}</span><strong>{agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</strong><span>{comConta ? 'Firebase disponível' : 'Armazenamento local'}</span></div>
+    <div class="assinatura-instrumento">Sistema de trabalho <span>·</span> OrbisOS</div>
   </aside>
   <section class="acesso">
     <div class="topo-acesso"><span></span><button class="tema" type="button" onclick={trocarTema} aria-label="Alternar tema">{claro ? 'Claro / Escuro' : 'Escuro / Claro'}</button></div>
@@ -226,10 +232,15 @@
   .marca { display:flex; align-items:center; gap:10px; font-size:1.2rem; letter-spacing:-.03em; }
   .marca :global(.orbita) { color:var(--marca); }
   .orbita { display:grid; place-items:center; min-height:0; }
-  .orbita svg { width:min(72%,520px); max-height:65vh; fill:none; stroke:var(--l-controle); stroke-width:1; }
-  .orbita .ponto { fill:var(--marca); stroke:none; }
-  .telemetria { display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:6px 18px; color:var(--t-3); font-size:.78rem; }
-  .telemetria strong { grid-column:2; grid-row:1 / 3; color:var(--t-2); font:1rem var(--fonte-mono); font-variant-numeric:tabular-nums; }
+  .orbita svg { width:min(78%,560px); max-height:70vh; fill:none; stroke:var(--l-controle); stroke-width:1; overflow:visible; transform:rotate(var(--giro,0deg)); transition:transform 500ms cubic-bezier(.2,.8,.2,1); }
+  .orbita .anel { stroke:var(--l-forte); }
+  .orbita .anel-interno { stroke:var(--l-controle); stroke-dasharray:2 7; }
+  .orbita .orbita-elipse { stroke:var(--info); opacity:.7; }
+  .orbita .reticulo { stroke:var(--l-divisor); }
+  .orbita .ponto, .orbita .alvo { fill:var(--marca); stroke:var(--marca); }
+  .orbita .alvo { opacity:.55; }
+  .assinatura-instrumento { display:flex; gap:8px; align-items:center; color:var(--t-3); font-size:.78rem; }
+  .assinatura-instrumento span { color:var(--marca); }
   .acesso
   {
     display:grid;
@@ -472,6 +483,7 @@
     color: var(--t-2) !important;
   }
   .rodape-janela { display:flex; justify-content:flex-end; gap:12px; padding:10px 0 0; }
-  @media (max-width:720px) { .tela { grid-template-columns:1fr; grid-template-rows: minmax(140px,30dvh) 1fr; overflow:auto; } .instrumento { padding:18px 22px; border-right:0; border-bottom:1px solid var(--l-divisor); grid-template-columns:1fr 120px; grid-template-rows:auto 1fr; } .marca { grid-column:1; grid-row:1; } .orbita { grid-column:2; grid-row:1 / 3; } .orbita svg { width:120px; max-height:26dvh; } .telemetria { grid-column:1; grid-row:2; grid-template-columns:1fr auto; } .telemetria strong { font-size:.85rem; } .acesso { padding:12px 24px 30px; grid-template-rows:auto 1fr; } }
-  @media (prefers-reduced-motion: no-preference) { .orbita svg { animation: deriva 90s linear infinite; } @keyframes deriva { to { transform:rotate(360deg); } } }
+  @media (max-width:720px) { .tela { grid-template-columns:1fr; grid-template-rows: minmax(140px,30dvh) 1fr; overflow:auto; } .instrumento { padding:18px 22px; border-right:0; border-bottom:1px solid var(--l-divisor); grid-template-columns:1fr 120px; grid-template-rows:auto 1fr; } .marca { grid-column:1; grid-row:1; } .orbita { grid-column:2; grid-row:1 / 3; } .orbita svg { width:120px; max-height:26dvh; } .assinatura-instrumento { grid-column:1; grid-row:2; align-self:end; } .acesso { padding:12px 24px 30px; grid-template-rows:auto 1fr; } }
+  @media (prefers-reduced-motion: no-preference) { .orbita .trilha { transform-origin:260px 260px; animation:orbita 18s linear infinite; } .orbita .ponto { animation:pulsar 2.8s ease-in-out infinite alternate; } @keyframes orbita { to { transform:rotate(360deg); } } @keyframes pulsar { to { r:7; opacity:.55; } } }
+  @media (prefers-reduced-motion: reduce) { .orbita svg { transition:none; } }
 </style>
