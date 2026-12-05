@@ -93,7 +93,8 @@
   </section>
 {/if}
 
-<section class="bloco">
+<div class="planejamento-grid">
+<section class="bloco capacidade-bloco">
   <header class="cab">
     <div>
       <h2>Capacidade e buffer por pessoa</h2>
@@ -133,7 +134,7 @@
   {/each}
 </section>
 
-<section class="bloco">
+<section class="bloco compromisso-bloco">
   <header class="cab">
     <div>
       <h2>Compromisso da semana</h2>
@@ -181,17 +182,27 @@
     </div>
   {/if}
 </section>
+</div>
 
 <style>
-  .bloco, .aviso-calibracao
+  .planejamento-grid
+  {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);
+    border-top:1px solid var(--l-divisor);
+    border-bottom:1px solid var(--l-divisor);
+  }
+  .bloco
   {
     display: grid;
     gap: 10px;
-    padding: 14px;
-    border: 1px solid var(--l-divisor);
-    border-radius: var(--raio);
-    background: var(--s-painel);
+    min-width:0;
+    padding: 18px 20px 18px 0;
+    border:0;
+    border-radius:0;
+    background:transparent;
   }
+  .compromisso-bloco { padding:18px 0 18px 20px; border-left:1px solid var(--l-divisor); }
   .aviso-calibracao { border-color: var(--alerta); background: var(--alerta-fundo); }
   .aviso-calibracao p { margin: 0; color: var(--t-1); font-size: 0.84rem; }
   h2 { margin: 0; font-size: 1rem; }
@@ -236,6 +247,9 @@
   .alerta { display: block; color: var(--alerta); font-size: 0.7rem; }
   @media (max-width: 1000px)
   {
+    .planejamento-grid { grid-template-columns:1fr; }
+    .bloco, .compromisso-bloco { padding:16px 0; }
+    .compromisso-bloco { border-left:0; border-top:1px solid var(--l-divisor); }
     .th { display: none; }
     .tr { grid-template-columns: 1fr 1fr; }
     .card { grid-column: 1 / -1; }

@@ -123,7 +123,14 @@
   <aside class="instrumento">
     <div class="marca"><OrbitaIcone tamanho={24} /><strong>OrbisOS</strong></div>
     <div class="orbita" aria-hidden="true">
-      <svg viewBox="0 0 520 520" style="--giro:{giroOrbita}deg" onpointermove={moverOrbita}><circle class="anel anel-externo" cx="260" cy="260" r="184"/><circle class="anel anel-interno" cx="260" cy="260" r="126"/><ellipse class="orbita-elipse" cx="260" cy="260" rx="216" ry="88" transform="rotate(-35 260 260)"/><path class="reticulo" d="M260 35v450M35 260h450M101 101l318 318M419 101 101 419"/><g class="trilha"><circle class="ponto" cx="414" cy="151" r="5"/></g><circle class="alvo" cx="260" cy="260" r="3"/></svg>
+      <svg viewBox="0 0 360 360" style="--giro:{giroOrbita}deg" onpointermove={moverOrbita}>
+        <circle class="anel anel-externo" cx="180" cy="180" r="150" />
+        <circle class="anel anel-azul" cx="180" cy="180" r="124" />
+        <circle class="anel anel-medio" cx="180" cy="180" r="100" />
+        <path class="reticulo" d="M180 12v336M12 180h336" />
+        <g class="trilha"><circle class="ponto" cx="280" cy="180" r="5" /></g>
+        <circle class="alvo" cx="180" cy="180" r="3" />
+      </svg>
     </div>
     <div class="assinatura-instrumento">Sistema de trabalho <span>·</span> OrbisOS</div>
   </aside>
@@ -224,18 +231,18 @@
   {
     min-width: 0;
     display:grid;
-    grid-template-rows:auto 1fr auto;
-    padding:clamp(24px,5vw,64px);
+    grid-template-rows:auto minmax(0,1fr) auto;
+    padding:clamp(20px,4vw,48px);
     background: var(--s-painel);
     border-right:1px solid var(--l-divisor);
   }
   .marca { display:flex; align-items:center; gap:10px; font-size:1.2rem; letter-spacing:-.03em; }
   .marca :global(.orbita) { color:var(--marca); }
-  .orbita { display:grid; place-items:center; min-height:0; }
-  .orbita svg { width:min(78%,560px); max-height:70vh; fill:none; stroke:var(--l-controle); stroke-width:1; overflow:visible; transform:rotate(var(--giro,0deg)); transition:transform 500ms cubic-bezier(.2,.8,.2,1); }
-  .orbita .anel { stroke:var(--l-forte); }
-  .orbita .anel-interno { stroke:var(--l-controle); stroke-dasharray:2 7; }
-  .orbita .orbita-elipse { stroke:var(--info); opacity:.7; }
+  .orbita { display:grid; place-items:center; min-height:0; overflow:hidden; padding:12px; }
+  .orbita svg { display:block; width:100%; max-width:360px; max-height:min(58vh, 430px); fill:none; stroke:var(--l-controle); stroke-width:1; overflow:hidden; transform:rotate(var(--giro,0deg)); transition:transform 500ms cubic-bezier(.2,.8,.2,1); }
+  .orbita .anel { stroke:var(--l-divisor); }
+  .orbita .anel-azul { stroke:var(--orbit); opacity:.32; }
+  .orbita .anel-medio { stroke:var(--l-forte); }
   .orbita .reticulo { stroke:var(--l-divisor); }
   .orbita .ponto, .orbita .alvo { fill:var(--marca); stroke:var(--marca); }
   .orbita .alvo { opacity:.55; }
@@ -483,7 +490,7 @@
     color: var(--t-2) !important;
   }
   .rodape-janela { display:flex; justify-content:flex-end; gap:12px; padding:10px 0 0; }
-  @media (max-width:720px) { .tela { grid-template-columns:1fr; grid-template-rows: minmax(140px,30dvh) 1fr; overflow:auto; } .instrumento { padding:18px 22px; border-right:0; border-bottom:1px solid var(--l-divisor); grid-template-columns:1fr 120px; grid-template-rows:auto 1fr; } .marca { grid-column:1; grid-row:1; } .orbita { grid-column:2; grid-row:1 / 3; } .orbita svg { width:120px; max-height:26dvh; } .assinatura-instrumento { grid-column:1; grid-row:2; align-self:end; } .acesso { padding:12px 24px 30px; grid-template-rows:auto 1fr; } }
-  @media (prefers-reduced-motion: no-preference) { .orbita .trilha { transform-origin:260px 260px; animation:orbita 7s linear infinite; } .orbita .ponto { animation:pulsar 1.8s ease-in-out infinite alternate; } .orbita .orbita-elipse { animation:respirar 5s ease-in-out infinite alternate; transform-origin:260px 260px; } @keyframes orbita { to { transform:rotate(360deg); } } @keyframes pulsar { to { r:8; opacity:.45; } } @keyframes respirar { to { stroke-width:2; opacity:1; } } }
+  @media (max-width:720px) { .tela { grid-template-columns:1fr; grid-template-rows: minmax(150px,30dvh) 1fr; overflow:auto; } .instrumento { padding:16px 22px; border-right:0; border-bottom:1px solid var(--l-divisor); grid-template-columns:1fr 120px; grid-template-rows:auto 1fr; } .marca { grid-column:1; grid-row:1; } .orbita { grid-column:2; grid-row:1 / 3; padding:0; } .orbita svg { width:120px; max-height:24dvh; } .assinatura-instrumento { grid-column:1; grid-row:2; align-self:end; } .acesso { padding:12px 24px 30px; grid-template-rows:auto 1fr; } }
+  @media (prefers-reduced-motion: no-preference) { .orbita .trilha { transform-origin:180px 180px; animation:orbita 10s linear infinite; } .orbita .ponto { animation:pulsar 2s ease-in-out infinite alternate; } @keyframes orbita { to { transform:rotate(360deg); } } @keyframes pulsar { to { r:7; opacity:.58; } } }
   @media (prefers-reduced-motion: reduce) { .orbita svg { transition:none; } }
 </style>
