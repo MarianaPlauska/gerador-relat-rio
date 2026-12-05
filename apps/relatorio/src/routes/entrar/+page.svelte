@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import { carregar, salvar } from '#lib/armazenamento.ts';
   import OrbitaIcone from '#lib/OrbitaIcone.svelte';
-  import { criarConta, entrarComEmail, nuvem, recuperarSenha, textoDoErro } from '#lib/nuvem.svelte.ts';
+  import { aguardarSincronizacaoConta, criarConta, entrarComEmail, nuvem, recuperarSenha, textoDoErro } from '#lib/nuvem.svelte.ts';
   import { abrirSessao } from '#lib/sessao.ts';
 
   const dados = carregar();
@@ -45,7 +45,10 @@
     if (!dados.identificacao.elaboradoPor) salvar({ ...dados, identificacao: { ...dados.identificacao, elaboradoPor: nomeFinal } });
     abrirSessao({ nome: nomeFinal, email: emailFinal, desde: new Date().toISOString() }, manter);
     // A navegação completa evita uma corrida entre o guard de rota e a sessão recém-gravada.
-    location.replace(contaNova || !dados.pessoas.length ? '/comecar' : '/');
+    const jaConfigurada = dados.onboardingFeito || dados.pessoas.length > 0 || dados.fotos.length > 0 || dados.planos.length > 0;
+    // A conta existente pode ainda estar sincronizando o Firestore quando o login termina.
+    // Não trate a cópia local vazia como uma conta nova: o /comecar sobrescreveria o estado restaurado.
+    location.replace(contaNova || (!emailFinal && !jaConfigurada) ? '/comecar' : '/');
   }
 
   async function enviar(e: SubmitEvent)
@@ -87,6 +90,7 @@
       else
       {
         const conta = await entrarComEmail(email.trim(), senha, manter);
+        await aguardarSincronizacaoConta();
         concluir(conta.nome || nuvem.nome || dados.identificacao.elaboradoPor || email.split('@')[0]!, conta.email ?? email.trim());
       }
     }
@@ -110,14 +114,16 @@
 </script>
 
 <div class="tela">
-  <header class="barra-sistema">
-    <div class="marca"><OrbitaIcone tamanho={18} /><strong>OrbisOS</strong><span>ESTAÇÃO DE TRABALHO</span></div>
-    <div class="relogio"><span>{agora.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}</span><b>{agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</b></div>
-    <button class="tema" type="button" onclick={trocarTema} aria-label="Alternar tema">{claro ? 'Escuro ◐' : 'Claro ◑'}</button>
-  </header>
-  <main class="area-trabalho">
+  <aside class="instrumento">
+    <div class="marca"><OrbitaIcone tamanho={24} /><strong>OrbisOS</strong></div>
+    <div class="orbita" aria-hidden="true">
+      <svg viewBox="0 0 520 520"><circle cx="260" cy="260" r="184"/><circle cx="260" cy="260" r="126"/><ellipse cx="260" cy="260" rx="216" ry="88" transform="rotate(-35 260 260)"/><path d="M260 35v450M35 260h450M101 101l318 318M419 101 101 419"/><circle class="ponto" cx="414" cy="151" r="5"/></svg>
+    </div>
+    <div class="telemetria"><span>{agora.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}</span><strong>{agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</strong><span>{comConta ? 'Firebase disponível' : 'Armazenamento local'}</span></div>
+  </aside>
+  <section class="acesso">
+    <div class="topo-acesso"><span></span><button class="tema" type="button" onclick={trocarTema} aria-label="Alternar tema">{claro ? 'Claro / Escuro' : 'Escuro / Claro'}</button></div>
     <form class="caixa" onsubmit={enviar}>
-      <div class="titulo-janela"><span>{semConta ? 'SESSÃO LOCAL' : 'AUTENTICAÇÃO · ORBIS_OS'}</span><span class="estado"><i></i>{comConta && !semConta ? 'Firebase disponível' : 'Modo local'}</span></div>
       <div class="corpo">
       {#if modo === 'esqueci' && enviadoPara}
         <div class="enviado">
@@ -135,7 +141,7 @@
           {#if modo === 'esqueci'}
             <button type="button" class="voltar" onclick={() => trocar('entrar')}>&larr; voltar</button>
           {/if}
-          <h2>{titulo}</h2>
+          <h1>{titulo}</h1>
           <p class="sub">
             {#if semConta}Seus dados ficam só neste navegador.
             {:else if modo === 'esqueci'}Digite o e-mail da conta. Enviamos um link para você criar uma senha nova.
@@ -183,24 +189,17 @@
         {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
 
         <button class="principal-login" disabled={ocupado}>
-          <span>{ocupado ? 'Aguarde...' : semConta ? 'Entrar' : modo === 'criar' ? 'Criar conta' : modo === 'esqueci' ? 'Enviar link' : 'Entrar'}</span><kbd>↵</kbd>
+          <span>{ocupado ? 'Aguarde...' : semConta ? 'Entrar' : modo === 'criar' ? 'Criar conta' : modo === 'esqueci' ? 'Enviar link' : 'Entrar'}</span>
         </button>
 
-        {#if comConta && modo !== 'esqueci'}
-          <button type="button" class="link centro" onclick={() => { semConta = !semConta; erro = ''; }}>
-          {semConta ? 'Usar minha conta e sincronizar' : 'Continuar sem conta (modo local)'}
-          </button>
-        {/if}
       {/if}
       {#if erro && enviadoPara}<p class="erro" role="alert">{erro}</p>{/if}
       </div>
       <footer class="rodape-janela">
-        {#if modo === 'entrar' && !semConta}<button type="button" class="link" onclick={() => trocar('esqueci')}>Esqueci a senha</button>{:else}<span></span>{/if}
         {#if comConta && modo !== 'esqueci'}<button type="button" class="link" onclick={() => { semConta = !semConta; erro = ''; }}>{semConta ? 'Usar conta Firebase' : 'Continuar sem conta (modo local)'}</button>{/if}
       </footer>
     </form>
-  </main>
-  <footer class="barra-status"><span>Modo: Navegador / {comConta ? 'Firebase disponível' : 'Local'}</span><span>Sessão: {semConta ? 'Não autenticada · local' : 'Não autenticada'}</span><span>Tab navegar · Enter confirmar</span></footer>
+  </section>
 </div>
 
 <style>
@@ -210,53 +209,53 @@
     inset: 0;
     z-index: 100;
     display: grid;
-    grid-template-rows: 32px 1fr 30px;
+    grid-template-columns: 1.15fr 0.85fr;
     background: var(--s-canvas);
     color: var(--t-1);
     overflow: hidden;
-    background-image: radial-gradient(var(--l-divisor) 0.65px, transparent 0.65px);
-    background-size: 16px 16px;
   }
-  .barra-sistema, .barra-status
+  .instrumento
   {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    padding: 0 14px;
+    min-width: 0;
+    display:grid;
+    grid-template-rows:auto 1fr auto;
+    padding:clamp(24px,5vw,64px);
     background: var(--s-painel);
-    font: 11px var(--fonte-mono);
+    border-right:1px solid var(--l-divisor);
   }
-  .barra-sistema { border-bottom: 1px solid var(--l-divisor); }
-  .marca { display:flex; align-items:center; gap:8px; }
+  .marca { display:flex; align-items:center; gap:10px; font-size:1.2rem; letter-spacing:-.03em; }
   .marca :global(.orbita) { color:var(--marca); }
-  .marca span, .relogio span { color:var(--t-3); }
-  .relogio { display:flex; gap:12px; font-variant-numeric:tabular-nums; }
-  .tema { padding:3px 8px; border-radius:3px; font:inherit; }
-  .area-trabalho
+  .orbita { display:grid; place-items:center; min-height:0; }
+  .orbita svg { width:min(72%,520px); max-height:65vh; fill:none; stroke:var(--l-controle); stroke-width:1; }
+  .orbita .ponto { fill:var(--marca); stroke:none; }
+  .telemetria { display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:6px 18px; color:var(--t-3); font-size:.78rem; }
+  .telemetria strong { grid-column:2; grid-row:1 / 3; color:var(--t-2); font:1rem var(--fonte-mono); font-variant-numeric:tabular-nums; }
+  .acesso
   {
-    display: grid;
-    place-items: center;
+    display:grid;
+    grid-template-rows:auto 1fr;
     min-height: 0;
-    padding: 18px;
+    padding:22px clamp(22px,4vw,52px);
   }
+  .topo-acesso { display:flex; justify-content:flex-end; align-items:start; }
+  .tema { padding:5px 9px; border-radius:4px; background:transparent; border-color:transparent; color:var(--t-2); }
+  .tema:focus { outline:none; box-shadow:none; }
+  .tema:focus-visible { outline:2px solid var(--marca); outline-offset:2px; }
   .caixa
   {
-    display:grid; width:min(420px,100%); max-height:100%; overflow:auto;
-    background:var(--s-painel); border:1px solid var(--l-controle); border-radius:4px;
-    box-shadow:2px 3px 0 color-mix(in srgb, var(--t-1) 9%, transparent);
+    align-self:center;
+    display:grid; width:min(360px,100%); max-height:100%; overflow:auto;
+    background:transparent; border:0; border-radius:0; box-shadow:none;
   }
-  .titulo-janela { display:flex; justify-content:space-between; align-items:center; min-height:32px; padding:0 12px; border-bottom:1px solid var(--l-divisor); background:var(--s-elevada); font:10px var(--fonte-mono); letter-spacing:.04em; }
-  .estado { color:var(--t-2); text-transform:none; letter-spacing:0; }
-  .estado i { display:inline-block; width:7px; height:7px; margin-right:6px; border-radius:50%; background:var(--marca); }
-  .corpo { display:grid; gap:14px; padding:20px; }
+  .corpo { display:grid; gap:18px; padding:0; }
   .cabecalho-form { display:grid; gap:6px; }
-  h2
+  h1
   {
-    margin: 0;
+    margin: 0 0 3px;
     font-family: var(--fonte-display);
-    font-size: 1.25rem;
+    font-size: clamp(28px,3vw,32px);
     font-weight: 600;
+    letter-spacing:-.03em;
     color: var(--t-1);
   }
   .sub, .enviado p
@@ -292,7 +291,8 @@
     background: var(--s-campo);
     border: 1px solid var(--l-controle);
     color: var(--t-1);
-    border-radius: 3px;
+    height:44px;
+    border-radius: 6px;
     padding: 8px 12px;
     font-size: 0.875rem;
   }
@@ -305,7 +305,7 @@
     outline: none;
     background: var(--s-campo);
     border-color: var(--marca);
-    box-shadow: inset 0 1px 2px #0002, 0 0 0 2px var(--marca-suave);
+    box-shadow: 0 0 0 2px var(--marca-suave);
   }
   input:-webkit-autofill,
   input:-webkit-autofill:hover,
@@ -373,8 +373,7 @@
     filter: none;
   }
   button.principal-login:active:not(:disabled) { transform:translateY(1px); }
-  button.principal-login { display:flex; align-items:center; justify-content:space-between; }
-  kbd { border:1px solid color-mix(in srgb, var(--sobre-acao) 45%, transparent); border-radius:2px; padding:0 4px; font:11px var(--fonte-mono); }
+  button.principal-login { display:flex; align-items:center; justify-content:center; }
   button.principal-login:disabled
   {
     opacity: 0.45;
@@ -472,7 +471,7 @@
     font-size: 0.8125rem !important;
     color: var(--t-2) !important;
   }
-  .rodape-janela { display:flex; justify-content:space-between; gap:12px; padding:10px 14px; border-top:1px solid var(--l-divisor); background:var(--s-elevada); }
-  .barra-status { border-top:1px solid var(--l-divisor); color:var(--t-2); font-variant-numeric:tabular-nums; }
-  @media (max-width:560px) { .barra-status span:last-child { display:none; } .marca span { display:none; } .relogio { gap:6px; font-size:10px; } .corpo { padding:16px; } }
+  .rodape-janela { display:flex; justify-content:flex-end; gap:12px; padding:10px 0 0; }
+  @media (max-width:720px) { .tela { grid-template-columns:1fr; grid-template-rows: minmax(140px,30dvh) 1fr; overflow:auto; } .instrumento { padding:18px 22px; border-right:0; border-bottom:1px solid var(--l-divisor); grid-template-columns:1fr 120px; grid-template-rows:auto 1fr; } .marca { grid-column:1; grid-row:1; } .orbita { grid-column:2; grid-row:1 / 3; } .orbita svg { width:120px; max-height:26dvh; } .telemetria { grid-column:1; grid-row:2; grid-template-columns:1fr auto; } .telemetria strong { font-size:.85rem; } .acesso { padding:12px 24px 30px; grid-template-rows:auto 1fr; } }
+  @media (prefers-reduced-motion: no-preference) { .orbita svg { animation: deriva 90s linear infinite; } @keyframes deriva { to { transform:rotate(360deg); } } }
 </style>

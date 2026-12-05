@@ -478,6 +478,20 @@ export async function entrarComEmail(email: string, senha: string, manter: boole
   return { nome: user.displayName ?? undefined, email: user.email ?? email };
 }
 
+// O Firebase conclui o login antes de onAuthStateChanged baixar o espaço da conta.
+// Aguarda esse ciclo para que a rota de entrada não avalie um localStorage ainda vazio.
+export async function aguardarSincronizacaoConta(limiteMs = 20000): Promise<boolean>
+{
+  const ate = Date.now() + limiteMs;
+  while (Date.now() < ate)
+  {
+    if (nuvem.estado === 'ok') return true;
+    if (nuvem.estado === 'erro') return false;
+    await new Promise((resolver) => setTimeout(resolver, 50));
+  }
+  return false;
+}
+
 // e-mail em português, e o link do e-mail volta para a tela de entrar com o e-mail preenchido
 export async function recuperarSenha(email: string): Promise<void>
 {
