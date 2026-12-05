@@ -150,6 +150,7 @@
 
   {#if !linhas.length}
     <p class="apoio">Nenhuma demanda aberta nesta leitura.</p>
+    <a class="ui-button" data-variant="primary" href="/painel">Importar CSV no Diário do painel</a>
   {:else}
     <div class="tabela" role="table">
       <div class="th" role="row">

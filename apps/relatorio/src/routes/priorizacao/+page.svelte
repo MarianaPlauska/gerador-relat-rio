@@ -171,7 +171,6 @@
 
     <header>
       <div class="cabecalho-esq">
-        <p class="apoio"><a href="/priorizacao">Priorização</a></p>
         <h1>{m.nome}</h1>
       </div>
       <div class="acoes-topo">
@@ -484,6 +483,7 @@
   {
     display: grid;
     gap: var(--size-3);
+    padding-bottom: 36px;
   }
   .mapa-svg
   {
