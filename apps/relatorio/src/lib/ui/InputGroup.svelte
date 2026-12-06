@@ -51,14 +51,14 @@
   }
   input
   {
-    border-radius: var(--raio-controle) 0 0 var(--raio-controle);
+    border-radius: var(--radius-group-start);
   }
   .acao
   {
     min-width: 36px;
     padding: 0;
     border-left: 0;
-    border-radius: 0 var(--raio-controle) var(--raio-controle) 0;
+    border-radius: var(--radius-group-end);
   }
   svg
   {

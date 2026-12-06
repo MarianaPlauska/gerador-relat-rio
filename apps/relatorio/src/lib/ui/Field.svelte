@@ -24,13 +24,13 @@
     display: grid;
     gap: 6px;
     color: var(--t-2);
-    font-size: 0.8125rem;
+    font-size: var(--font-size-label);
     font-weight: 500;
   }
   small
   {
     color: var(--t-3);
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
     font-weight: 400;
   }
 </style>

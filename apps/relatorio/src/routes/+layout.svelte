@@ -4,8 +4,12 @@
   import '@fontsource/ibm-plex-sans/400.css';
   import '@fontsource/ibm-plex-sans/500.css';
   import '@fontsource/ibm-plex-sans/600.css';
-  import '@fontsource/space-grotesk/500.css';
-  import '@fontsource/space-grotesk/600.css';
+  import '@fontsource/martian-mono/400.css';
+  import '@fontsource/martian-mono/500.css';
+  import '@fontsource/schibsted-grotesk/500.css';
+  import '@fontsource/schibsted-grotesk/600.css';
+  import '@fontsource/source-sans-3/400.css';
+  import '@fontsource/source-sans-3/600.css';
   import '../app.css';
   import { page } from '$app/state';
   import { segundaDaSemana } from '@supervisao/core';
@@ -55,7 +59,7 @@
 
   let escuro = $state(typeof document === 'undefined' || document.documentElement.dataset.tema !== 'claro');
   // telas sem o cabeçalho do app: entrada, relatório recebido por link e as perguntas de início
-  const aberta = $derived(page.url.pathname === '/entrar' || page.url.pathname === '/ler' || page.url.pathname === '/comecar');
+  const aberta = $derived(page.url.pathname === '/entrar' || page.url.pathname === '/ler' || page.url.pathname === '/comecar' || page.url.pathname === '/brand-lab' || page.url.pathname === '/ui-kit');
   // Só o relatório público mantém o rodapé institucional. No sistema logado,
   // a barra de status é a única base da interface.
   const rodapePublico = $derived(page.url.pathname === '/ler');

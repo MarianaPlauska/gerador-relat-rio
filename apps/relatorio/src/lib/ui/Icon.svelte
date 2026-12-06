@@ -1,0 +1,75 @@
+<script lang="ts">
+  export type NomeIcone =
+    | 'search'
+    | 'sun'
+    | 'moon'
+    | 'sidebar'
+    | 'chevron'
+    | 'upload'
+    | 'alert'
+    | 'calendar'
+    | 'close'
+    | 'check'
+    | 'copy'
+    | 'pdf'
+    | 'team';
+
+  let { name, size = 16 }: { name: NomeIcone; size?: 16 | 20 } = $props();
+</script>
+
+<svg class="icone" width={size} height={size} viewBox={size === 20 ? '0 0 20 20' : '0 0 16 16'} aria-hidden="true">
+  <g transform={size === 20 ? 'translate(2 2)' : undefined}>
+  {#if name === 'search'}
+    <circle cx="7" cy="7" r="4" />
+    <path d="m10.2 10.2 3 3" />
+  {:else if name === 'sun'}
+    <circle cx="8" cy="8" r="2.5" />
+    <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.2 3.2l1.4 1.4M11.4 11.4l1.4 1.4M3.2 12.8l1.4-1.4M11.4 4.6l1.4-1.4" />
+  {:else if name === 'moon'}
+    <path d="M10 2.2A5.2 5.2 0 1 0 13.8 10 4.2 4.2 0 0 1 10 2.2z" />
+  {:else if name === 'sidebar'}
+    <rect x="2" y="2.5" width="12" height="11" rx="1" />
+    <path d="M6 2.5v11" />
+  {:else if name === 'chevron'}
+    <path d="m4 6 4 4 4-4" />
+  {:else if name === 'upload'}
+    <path d="M8 11V3M5 6l3-3 3 3M3 13h10" />
+  {:else if name === 'alert'}
+    <path d="M8 2.5 14 13H2z" />
+    <path d="M8 6.5v3" />
+  {:else if name === 'calendar'}
+    <rect x="2.5" y="3.5" width="11" height="10" rx="1" />
+    <path d="M2.5 6.5h11M5.5 2.5v2M10.5 2.5v2" />
+  {:else if name === 'close'}
+    <path d="m4 4 8 8M12 4 4 12" />
+  {:else if name === 'check'}
+    <path d="m3.5 8.5 3 3 6-6.5" />
+  {:else if name === 'copy'}
+    <rect x="5" y="5" width="8" height="8" rx="1" />
+    <path d="M3 11V3.5A.5.5 0 0 1 3.5 3H11" />
+  {:else if name === 'pdf'}
+    <path d="M4 2.5h5l3 3V13.5H4z" />
+    <path d="M9 2.5v3h3M6 9h4M6 11h3" />
+  {:else}
+    <circle cx="6" cy="6" r="2" />
+    <circle cx="11" cy="6.5" r="1.6" />
+    <path d="M2.5 13c.4-2 2-3 3.5-3s3.1 1 3.5 3M9.2 13c.2-1.4 1.2-2.2 2.3-2.2 1 0 1.8.6 2.2 2.2" />
+  {/if}
+  </g>
+</svg>
+
+<style>
+  @layer primitives {
+    .icone
+    {
+      display: block;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5px;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      vector-effect: non-scaling-stroke;
+    }
+  }
+</style>

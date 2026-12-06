@@ -1,4 +1,4 @@
-.ui-button
+.ui-button:not([data-primitive])
 {
   min-height: 36px;
   display: inline-flex;
@@ -19,51 +19,51 @@
     transform var(--motion-fast) var(--motion-ease);
 }
 
-.ui-button:hover:not(:disabled)
+.ui-button:not([data-primitive]):hover:not(:disabled)
 {
   border-color: var(--l-forte);
   background: var(--s-hover);
 }
 
-.ui-button:active:not(:disabled)
+.ui-button:not([data-primitive]):active:not(:disabled)
 {
   transform: translateY(1px);
 }
 
-.ui-button[data-variant='primary']
+.ui-button:not([data-primitive])[data-variant='primary']
 {
   border-color: var(--acao);
   background: var(--acao);
   color: var(--sobre-acao);
 }
 
-.ui-button[data-variant='primary']:hover:not(:disabled)
+.ui-button:not([data-primitive])[data-variant='primary']:hover:not(:disabled)
 {
   border-color: var(--acao-hover);
   background: var(--acao-hover);
 }
 
-.ui-button[data-variant='ghost']
+.ui-button:not([data-primitive])[data-variant='ghost']
 {
   border-color: transparent;
   background: transparent;
   color: var(--t-2);
 }
 
-.ui-button[data-variant='ghost']:hover:not(:disabled)
+.ui-button:not([data-primitive])[data-variant='ghost']:hover:not(:disabled)
 {
   border-color: transparent;
   background: var(--s-hover);
   color: var(--t-1);
 }
 
-.ui-button[data-variant='danger']
+.ui-button:not([data-primitive])[data-variant='danger']
 {
   border-color: var(--erro-fundo);
   color: var(--erro);
 }
 
-.ui-button:disabled
+.ui-button:not([data-primitive]):disabled
 {
   border-color: var(--l-divisor);
   background: var(--s-campo);
@@ -72,7 +72,7 @@
   cursor: default;
 }
 
-.ui-button:focus-visible,
+.ui-button:not([data-primitive]):focus-visible,
 .ui-control:focus-visible
 {
   outline: 2px solid var(--marca);
@@ -102,7 +102,7 @@
 .ui-control:focus
 {
   border-color: var(--marca);
-  box-shadow: 0 0 0 3px var(--marca-suave);
+  box-shadow: var(--shadow-focus);
   outline: none;
 }
 

@@ -3,7 +3,7 @@ import
   agoraLocal, dicionarioPadrao, migrarAta, migrarFluxograma, migrarLista, migrarMatriz, migrarPlanilha, migrarVivo,
   type Ata, type Fluxograma, type MatrizPriorizacao, type Planilha, type RelatorioVivo, type Bloco, type ControleCard, type CriterioOrdenacaoCards, type MarcaCalendario, type Lista, type Modelo, type CorSemaforo, type Pessoa, type PlanoSemana, type Promessa, type RegistroPainel, type Risco, type Snapshot,
 } from '@supervisao/core';
-import { agendarEnvio, baixarImagem, chaveDoEspaco, enviarPendenteAgora, imagemConfirmada, iniciarNuvem, marcarLocal, nuvemPronta, somenteLeitura } from './nuvem.svelte.ts';
+import { agendarEnvio, baixarImagem, chaveDoEspaco, enviarPendenteAgora, imagemConfirmada, iniciarNuvem, marcarLocal, nuvemPronta, preferirLocalNaSync, sincronizacaoAberta, somenteLeitura } from './nuvem.svelte.ts';
 import { capturasSemImagem, separarImagens } from './imagens.ts';
 
 // o que eu escrevo no relatório de cada foto
@@ -253,6 +253,108 @@ function lerLocal(): Dados
   }
 }
 
+// DEV vazio de fábrica: sem projeto, pessoa, leitura, plano ou governança.
+// É esse estado que não pode subir para o Firebase nem apagar o que já está no navegador.
+export function estadoVazio(bruto: Partial<Dados>): boolean
+{
+  const d = completar(bruto);
+  const projetos = (d.projetos ?? []).map((p) => p.toUpperCase()).filter((p) => p && p !== 'DEV');
+  return !projetos.length
+    && (d.prefixo || 'DEV').toUpperCase() === 'DEV'
+    && !d.pessoas.length
+    && !d.fotos.length
+    && !d.registros.length
+    && !d.planos.length
+    && !d.riscos.length
+    && !d.promessas.length
+    && !Object.keys(d.relatorios).length
+    && !Object.keys(d.controle).length
+    && !Object.keys(d.governancaSemanal ?? {}).length
+    && !d.listas.length
+    && !d.fluxos.length
+    && !d.vivos.length
+    && !d.planilhas.length
+    && !d.atas.length
+    && !d.matrizes.length
+    && !d.modelos.length
+    && !d.marcasCalendario.length
+    && !(d.identificacao.elaboradoPor ?? '').trim();
+}
+
+function maisCheio<T>(atual: T, outro: T): T
+{
+  return JSON.stringify(outro).length > JSON.stringify(atual).length ? outro : atual;
+}
+
+function unirPor<T>(base: T[], extra: T[], id: (item: T) => string): T[]
+{
+  const mapa = new Map<string, T>();
+  for (const item of base) mapa.set(id(item), item);
+  for (const item of extra)
+  {
+    const chaveItem = id(item);
+    const atual = mapa.get(chaveItem);
+    mapa.set(chaveItem, atual ? maisCheio(atual, item) : item);
+  }
+  return [...mapa.values()];
+}
+
+function unirMapa<T>(base: Record<string, T> | undefined, extra: Record<string, T> | undefined): Record<string, T>
+{
+  const saida: Record<string, T> = { ...(base ?? {}) };
+  for (const [k, v] of Object.entries(extra ?? {}))
+  {
+    const atual = saida[k];
+    saida[k] = atual === undefined ? v : maisCheio(atual, v);
+  }
+  return saida;
+}
+
+const chaveDaFoto = (f: Snapshot): string => (f.pasta && f.pasta.toUpperCase() !== 'DEV' ? `${f.pasta.toUpperCase()}__${f.data}` : f.data);
+
+// no primeiro login deste navegador, o que existia só aqui entra na conta em vez de ser descartado
+export function mesclarDados(remoto: Dados, local: Dados): Dados
+{
+  const r = completar(remoto);
+  const l = completar(local);
+  const prefixo = r.prefixo && r.prefixo.toUpperCase() !== 'DEV' ? r.prefixo : (l.prefixo || r.prefixo);
+  return completar({
+    ...r,
+    prefixo,
+    projetos: [...new Set([prefixo, r.prefixo, l.prefixo, ...(r.projetos ?? []), ...(l.projetos ?? [])].filter(Boolean))],
+    pessoas: unirPor(r.pessoas, l.pessoas, (p) => p.id),
+    fotos: unirPor(r.fotos, l.fotos, chaveDaFoto).sort((a, b) => a.data.localeCompare(b.data)),
+    registros: unirPor(r.registros, l.registros, (item) => item.id).sort((a, b) => a.data.localeCompare(b.data) || a.criadoEm.localeCompare(b.criadoEm)),
+    planos: unirPor(r.planos, l.planos, (p) => p.inicio),
+    riscos: unirPor(r.riscos, l.riscos, (item) => item.id),
+    promessas: unirPor(r.promessas, l.promessas, (item) => item.id),
+    modelos: unirPor(r.modelos, l.modelos, (item) => item.id),
+    listas: unirPor(r.listas, l.listas, (item) => item.id),
+    fluxos: unirPor(r.fluxos, l.fluxos, (item) => item.id),
+    vivos: unirPor(r.vivos, l.vivos, (item) => item.id),
+    planilhas: unirPor(r.planilhas, l.planilhas, (item) => item.id),
+    atas: unirPor(r.atas, l.atas, (item) => item.id),
+    matrizes: unirPor(r.matrizes, l.matrizes, (item) => item.id),
+    marcasCalendario: unirPor(r.marcasCalendario, l.marcasCalendario, (item) => item.id),
+    controle: unirMapa(r.controle, l.controle),
+    relatorios: unirMapa(r.relatorios, l.relatorios),
+    governancaSemanal: unirMapa(r.governancaSemanal, l.governancaSemanal),
+    anotacoesDemandas: unirMapa(r.anotacoesDemandas, l.anotacoesDemandas),
+    filaManual: unirMapa(r.filaManual, l.filaManual),
+    fluxo: { ...r.fluxo, ...l.fluxo, bufferPorPessoa: { ...r.fluxo?.bufferPorPessoa, ...l.fluxo?.bufferPorPessoa } },
+    identificacao: {
+      area: r.identificacao.area || l.identificacao.area,
+      elaboradoPor: r.identificacao.elaboradoPor || l.identificacao.elaboradoPor,
+      cargo: r.identificacao.cargo || l.identificacao.cargo,
+      destinatario: r.identificacao.destinatario || l.identificacao.destinatario,
+    },
+    dicionario: (l.dicionario?.length ?? 0) > (r.dicionario?.length ?? 0) ? l.dicionario : r.dicionario,
+    regrasDescarte: [...new Set([...(r.regrasDescarte ?? []), ...(l.regrasDescarte ?? [])])],
+    origensPersonalizadas: [...new Set([...(r.origensPersonalizadas ?? []), ...(l.origensPersonalizadas ?? [])])],
+    onboardingFeito: r.onboardingFeito || l.onboardingFeito,
+  });
+}
+
 // a versão mais nova da nuvem substitui a deste navegador e a tela recarrega com ela
 function receberDaNuvem(dados: Dados, quando: string, semDono: boolean): void
 {
@@ -260,7 +362,7 @@ function receberDaNuvem(dados: Dados, quando: string, semDono: boolean): void
   const mudou = json !== localStorage.getItem(chave());
   // o que havia só neste navegador, de uso sem conta, vira um backup baixado antes de ser trocado
   const local = lerLocal();
-  if (semDono && mudou && (local.fotos.length || local.planos.length)) exportarJson(local);
+  if (semDono && mudou && !estadoVazio(local)) exportarJson(local);
   localStorage.setItem(chave(), json);
   marcarLocal(quando);
   if (mudou) location.reload();
@@ -270,7 +372,7 @@ function receberDaNuvem(dados: Dados, quando: string, semDono: boolean): void
 function comecarVazia(): void
 {
   const local = lerLocal();
-  if (local.fotos.length || local.planos.length || local.registros.length || local.listas.length) exportarJson(local);
+  if (!estadoVazio(local)) exportarJson(local);
   localStorage.removeItem(chave());
   marcarLocal('');
   location.reload();
@@ -282,17 +384,26 @@ export function carregar(): Dados
   return lerLocal();
 }
 
-export function salvar(dados: Dados): void
+function gravar(dados: Dados, forcar: boolean): void
 {
   // leitor não grava nada, nem no navegador: a tela mostra o que o dono tem
   if (somenteLeitura()) return;
+  // o boot da tela carrega o DEV vazio antes do Firestore. Esse estado não pode carimbar horário nem subir.
+  if (!forcar && estadoVazio(dados))
+  {
+    if (!estadoVazio(lerLocal())) console.error('Save recusado: o estado vazio não substitui os dados já salvos neste navegador.');
+    if (sincronizacaoAberta() || !estadoVazio(lerLocal())) return;
+  }
+  if (forcar) preferirLocalNaSync();
+  const segurarHorario = !forcar && sincronizacaoAberta();
   // com a nuvem conectada, as imagens saem do navegador e ficam só nos documentos de imagem (o localStorage tem ~5 MB)
   const { leve, imagens } = nuvemPronta() ? separarImagens(dados, imagemConfirmada) : { leve: dados, imagens: new Map<string, string>() };
   const json = JSON.stringify(leve);
   if (json === localStorage.getItem(chave()))
   {
-    // dados iguais, mas pode haver imagem nova esperando para subir
-    if (imagens.size) agendarEnvio(leve, imagens);
+    // dados iguais, mas pode haver imagem nova esperando para subir; o backup forçado reenvia mesmo assim
+    if (forcar) marcarLocal();
+    if (imagens.size || forcar) agendarEnvio(leve, imagens);
     return;
   }
   try
@@ -312,14 +423,26 @@ export function salvar(dados: Dados): void
       // navegador sem espaço: segue enviando para a nuvem
     }
   }
-  marcarLocal();
+  if (!segurarHorario) marcarLocal();
   agendarEnvio(leve, imagens);
+}
+
+export function salvar(dados: Dados): void
+{
+  gravar(dados, false);
 }
 
 export function salvarAgora(dados: Dados): void
 {
   salvar(dados);
   void enviarPendenteAgora();
+}
+
+// troca o estado local pelo arquivo e manda essa cópia para o Firebase, mesmo que a nuvem esteja mais nova
+export async function restaurarBackup(dados: Dados): Promise<void>
+{
+  gravar(completar(dados), true);
+  await enviarPendenteAgora();
 }
 
 // as telas que mostram ou emitem prints (diário, relatório) chamam isto: baixa da nuvem as imagens que os dados

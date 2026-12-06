@@ -24,16 +24,28 @@ export function nomeDoDono(card: CardSnapshot, pessoas: Pessoa[]): string
   return pessoas.find((p) => p.id === id)?.nome ?? id;
 }
 
-export function fotosDoProjeto(dados: Dados): Snapshot[]
+export function fotosDoProjeto(dados: Dados, projeto = projetoAtivo(dados), somenteDoProjeto = false): Snapshot[]
 {
-  const projeto = projetoAtivo(dados);
-  const doProjeto = dados.fotos.filter((f) => (f.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === projeto && (f.cards?.length ?? 0) > 0);
-  return doProjeto.length ? doProjeto : dados.fotos.filter((f) => (f.cards?.length ?? 0) > 0);
+  const alvo = projeto.toUpperCase();
+  const doProjeto = dados.fotos.filter((f) => (f.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === alvo && (f.cards?.length ?? 0) > 0);
+  if (doProjeto.length || somenteDoProjeto) return doProjeto;
+  return dados.fotos.filter((f) => (f.cards?.length ?? 0) > 0);
 }
 
 export function fotoAteSemana(dados: Dados, sexta: string): Snapshot | undefined
 {
   return fotosDoProjeto(dados).filter((f) => f.data <= sexta).sort((a, b) => a.data.localeCompare(b.data)).at(-1);
+}
+
+// dentro da semana se houver leitura; senão a última do projeto com data até a sexta
+export function leituraParaPlanejar(dados: Dados, inicio: string, fim: string, projeto: string): { foto?: Snapshot; fallback: boolean }
+{
+  const ateOFim = fotosDoProjeto(dados, projeto, true)
+    .filter((f) => f.data <= fim)
+    .sort((a, b) => a.data.localeCompare(b.data));
+  const dentro = ateOFim.filter((f) => f.data >= inicio);
+  const foto = dentro.at(-1) ?? ateOFim.at(-1);
+  return { foto, fallback: !!foto && foto.data < inicio };
 }
 
 export function abertasDaFoto(foto?: Snapshot): CardSnapshot[]

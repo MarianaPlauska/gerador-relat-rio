@@ -13,7 +13,7 @@
   {:else if nuvem.verificando}
     Verificando…
   {:else if nuvem.estado === 'erro'}
-    Erro ao salvar
+    Erro ao sincronizar — operando local
     <button type="button" class="link" onclick={() => tentarDeNovo()}>Tentar de novo</button>
   {:else if nuvem.estado === 'sem_login'}
     <a href="/entrar?modo=conta">Só neste navegador</a>

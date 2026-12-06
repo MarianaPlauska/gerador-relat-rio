@@ -15,6 +15,7 @@
 </script>
 
 <div class="progresso" aria-label={label} role="progressbar" aria-valuenow={value} aria-valuemin="0" aria-valuemax={max}>
+  <!-- eslint-disable-next-line svelte/no-inline-styles -- a largura é o valor medido, não um estilo de marca -->
   <span data-tone={tone} style:width={`${pct}%`}></span>
 </div>
 
@@ -24,7 +25,7 @@
     width: 100%;
     height: 6px;
     overflow: hidden;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--s-hover);
   }
   span

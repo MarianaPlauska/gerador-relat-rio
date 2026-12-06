@@ -9,16 +9,26 @@
   import BarraPdi from '#lib/fluxo/BarraPdi.svelte';
   import { dataCurta, semanasDisponiveis } from '#lib/semana.ts';
   import Tabs from '#lib/ui/Tabs.svelte';
-  import { fotoAteSemana, fotosDoProjeto } from '#lib/visao.ts';
+  import { fotosDoProjeto, leituraParaPlanejar } from '#lib/visao.ts';
 
   let dados = $state<Dados>(carregar());
   $effect(() => salvar($state.snapshot(dados)));
 
   const hoje = agoraLocal().slice(0, 10);
   let semana = $state(segundaDaSemana(hoje));
+  let projeto = $state(dados.registros.at(-1)?.pasta ?? dados.prefixo ?? 'DEV');
+  const projetos = $derived([...new Set([
+    'DEV',
+    ...(dados.projetos ?? []),
+    dados.prefixo || 'DEV',
+    ...dados.registros.map((r) => r.pasta),
+    ...dados.fotos.map((f) => f.pasta).filter((p): p is string => !!p),
+    ...dados.pessoas.flatMap((p) => p.pastas ?? []),
+    projeto,
+  ])].filter(Boolean));
   $effect(() =>
   {
-    window.dispatchEvent(new CustomEvent('orbis-contexto', { detail: { semana } }));
+    window.dispatchEvent(new CustomEvent('orbis-contexto', { detail: { semana, projeto } }));
   });
   // abre na aba do dia: quarta é radar, sexta é fechamento
   const diaDaSemana = new Date(`${hoje}T12:00:00`).getDay();
@@ -26,10 +36,11 @@
 
   const semanas = $derived([...new Set([somarDias(segundaDaSemana(hoje), 7), ...semanasDisponiveis(dados)])].sort().reverse());
   const sexta = $derived(somarDias(semana, 4));
-  const foto = $derived(fotoAteSemana(dados, sexta));
+  const leitura = $derived(leituraParaPlanejar(dados, semana, sexta, projeto));
+  const foto = $derived(leitura.foto);
   const cards = $derived(foto?.cards ?? []);
   const config = $derived(configDe(dados.fluxo));
-  const sle = $derived(slePorTipo(fotosDoProjeto(dados), config));
+  const sle = $derived(slePorTipo(fotosDoProjeto(dados, projeto, true), config));
   const historico = $derived(historicoDasSemanas(dados, semana, 12));
 
   function garantirGov(): GovernancaSemana
@@ -47,12 +58,17 @@
     <div>
       <h1>Semana</h1>
     </div>
+    <label>Projeto
+      <select class="ui-control" bind:value={projeto}>
+        {#each projetos as p (p)}<option value={p}>{p}</option>{/each}
+      </select>
+    </label>
     <label>Semana de
       <select class="ui-control" bind:value={semana}>
         {#each semanas as s (s)}<option value={s}>{dataCurta(s)} a {dataCurta(somarDias(s, 4))}</option>{/each}
       </select>
     </label>
-    <span class="apoio">{foto ? `Leitura do painel de ${dataCurta(foto.data)}` : 'Sem leitura do painel até esta sexta. Importe o CSV no Diário do painel.'}</span>
+    <span class="apoio">{leitura.fallback && foto ? `Usando leitura salva em ${dataCurta(foto.data)}` : foto ? `Leitura do painel de ${dataCurta(foto.data)}` : 'Sem leitura do painel até esta sexta. Importe o CSV no Diário do painel.'}</span>
   </header>
 
   <section class="painel-pdi"><BarraPdi {historico} {semana} /></section>

@@ -14,6 +14,7 @@
   {#each items as item (item.id)}
     <button
       type="button"
+      data-primitive
       role="tab"
       aria-selected={value === item.id}
       onclick={() => (value = item.id)}
@@ -41,7 +42,8 @@
     border-radius: 0;
     background: transparent;
     color: var(--t-3);
-    font-size: 0.8rem;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
     transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease);
   }
   button::after
@@ -73,6 +75,6 @@
     margin-left: 6px;
     color: var(--t-3);
     font-family: var(--fonte-mono);
-    font-size: 0.68rem;
+    font-size: var(--font-size-2xs);
   }
 </style>

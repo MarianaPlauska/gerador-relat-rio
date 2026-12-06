@@ -37,13 +37,13 @@
   .rotulo
   {
     color: var(--t-3);
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
   }
   strong
   {
     color: var(--t-1);
     font-family: var(--fonte-display);
-    font-size: 1.4rem;
+    font-size: var(--font-size-lg);
     font-variant-numeric: tabular-nums;
     font-weight: 500;
     letter-spacing: -0.03em;
@@ -51,7 +51,7 @@
   small
   {
     color: var(--t-2);
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
     line-height: 1.4;
   }
 </style>

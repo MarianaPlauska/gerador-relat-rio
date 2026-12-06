@@ -31,7 +31,7 @@
   .overlay
   {
     position: fixed;
-    z-index: 70;
+    z-index: var(--z-overlay);
     inset: var(--header-altura) 0 var(--status-altura);
     width: auto;
     height: auto;
@@ -44,7 +44,7 @@
   .drawer
   {
     position: fixed;
-    z-index: 75;
+    z-index: var(--z-drawer);
     top: var(--header-altura);
     right: 0;
     bottom: var(--status-altura);
@@ -69,7 +69,7 @@
   {
     margin: 0;
     font-family: var(--fonte-display);
-    font-size: 1rem;
+    font-size: var(--font-size-md);
   }
   .fechar
   {

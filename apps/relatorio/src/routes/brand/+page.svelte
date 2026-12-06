@@ -1,6 +1,4 @@
 <script lang="ts">
-  import '@fontsource/space-grotesk/500.css';
-  import '@fontsource/space-grotesk/600.css';
   import SimboloOrbis from '#lib/brand/SimboloOrbis.svelte';
   import Badge from '#lib/ui/Badge.svelte';
   import Button from '#lib/ui/Button.svelte';

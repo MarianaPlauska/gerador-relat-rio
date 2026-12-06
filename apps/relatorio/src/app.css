@@ -1,10 +1,10 @@
 /* OrbisOS: bancada operacional. Superfícies neutras, assinatura esmeralda e cor semântica só para estado.
    Os nomes antigos (--fundo, --marca, --fonte-maquina) continuam e apontam para os tokens novos. */
-@import 'open-props/sizes';
-@import 'open-props/borders';
-@import 'open-props/shadows';
-@import 'open-props/easings';
-@import './lib/ui/tokens.css';
+@import 'open-props/sizes' layer(reset);
+@import 'open-props/borders' layer(reset);
+@import 'open-props/shadows' layer(reset);
+@import 'open-props/easings' layer(reset);
+@import './lib/styles/tokens.css';
 @import './lib/ui/primitives.css';
 
 :root
@@ -184,7 +184,7 @@ main > header h1
   }
 }
 
-button, .botao
+button:not([data-primitive]), .botao
 {
   font: inherit;
   font-family: var(--fonte-texto);
@@ -204,16 +204,16 @@ button, .botao
     background var(--motion-fast) var(--motion-ease),
     transform var(--motion-fast) var(--motion-ease);
 }
-button:hover:not(:disabled), .botao:hover
+button:not([data-primitive]):hover:not(:disabled), .botao:hover
 {
   border-color: var(--l-forte);
   background: var(--s-hover);
 }
-button:active:not(:disabled)
+button:not([data-primitive]):active:not(:disabled)
 {
   transform: translateY(1px);
 }
-button:disabled
+button:not([data-primitive]):disabled
 {
   opacity: 1;
   color: var(--t-3);
@@ -245,7 +245,7 @@ button.principal:hover:not(:disabled), a.botao.principal:hover
   outline-offset: 2px;
 }
 
-input, select, textarea
+input:not([data-primitive]), select:not([data-primitive]), textarea
 {
   font: inherit;
   font-size: 0.9rem;
@@ -259,11 +259,11 @@ input, select, textarea
     background var(--motion-fast) var(--motion-ease),
     box-shadow var(--motion-fast) var(--motion-ease);
 }
-input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled)
+input:not([data-primitive]):hover:not(:disabled), select:not([data-primitive]):hover:not(:disabled), textarea:hover:not(:disabled)
 {
   border-color: var(--l-forte);
 }
-input:focus, select:focus, textarea:focus
+input:not([data-primitive]):focus, select:not([data-primitive]):focus, textarea:focus
 {
   outline: none;
   border-color: var(--marca);

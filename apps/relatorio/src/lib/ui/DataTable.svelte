@@ -1,0 +1,112 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+
+  export type Coluna = {
+    id: string;
+    label: string;
+    kind?: 'text' | 'code' | 'date' | 'metric';
+  };
+
+  export type LinhaTabela = {
+    id: string;
+    cells: Record<string, string>;
+    deviation?: boolean;
+    selected?: boolean;
+  };
+
+  let {
+    columns,
+    rows,
+    density = 'compact',
+    caption = 'Tabela',
+    empty,
+  }: {
+    columns: Coluna[];
+    rows: LinhaTabela[];
+    density?: 'compact' | 'comfortable';
+    caption?: string;
+    empty?: Snippet;
+  } = $props();
+</script>
+
+<div class="moldura" data-density={density}>
+  <table>
+    <caption>{caption}</caption>
+    <thead>
+      <tr>
+        {#each columns as coluna (coluna.id)}
+          <th scope="col">{coluna.label}</th>
+        {/each}
+      </tr>
+    </thead>
+    <tbody>
+      {#each rows as linha (linha.id)}
+        <tr data-deviation={linha.deviation ? 'true' : undefined} data-selected={linha.selected ? 'true' : undefined} tabindex="0">
+          {#each columns as coluna (coluna.id)}
+            <td data-kind={coluna.kind ?? 'text'}>{linha.cells[coluna.id] ?? ''}</td>
+          {/each}
+        </tr>
+      {:else}
+        <tr class="vazio">
+          <td colspan={columns.length}>{#if empty}{@render empty()}{/if}</td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+</div>
+
+<style>
+  @layer primitives {
+    .moldura { overflow: auto; border: 1px solid var(--color-line); border-radius: var(--radius-panel); }
+    table { width: 100%; border-collapse: collapse; background: var(--color-surface); }
+    caption
+    {
+      padding: var(--space-8) var(--space-12);
+      text-align: left;
+      color: var(--color-muted);
+      font-family: var(--font-ui);
+      font-size: var(--font-size-xs);
+    }
+    th, td
+    {
+      padding: 0 var(--space-12);
+      border-bottom: 1px solid var(--color-line);
+      border-radius: var(--radius-none);
+      text-align: left;
+      vertical-align: middle;
+      color: var(--color-ink);
+      font-family: var(--font-ui);
+      font-size: var(--font-size-ui);
+      font-variant-numeric: tabular-nums;
+    }
+    th
+    {
+      position: sticky;
+      top: 0;
+      z-index: var(--z-overlay);
+      height: var(--space-32);
+      background: var(--color-canvas);
+      color: var(--color-muted);
+      font-size: var(--font-size-2xs);
+      font-weight: 600;
+    }
+    .moldura[data-density='compact'] td { height: var(--space-40); }
+    .moldura[data-density='comfortable'] td { height: var(--space-48); }
+    td[data-kind='code'],
+    td[data-kind='date']
+    {
+      font-family: var(--font-mono);
+      font-size: var(--font-size-2xs);
+      white-space: nowrap;
+    }
+    td[data-kind='text'] { white-space: normal; overflow-wrap: anywhere; }
+    tr[data-deviation='true'] { box-shadow: var(--shadow-deviation); }
+    tr[data-selected='true'] { background: var(--color-hover); }
+    tr:focus-visible
+    {
+      outline: 2px solid var(--color-accent);
+      outline-offset: -2px;
+    }
+    .vazio td { height: auto; padding: var(--space-16); }
+  }
+</style>

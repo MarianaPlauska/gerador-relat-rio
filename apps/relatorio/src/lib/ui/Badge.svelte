@@ -26,7 +26,7 @@
     gap: 6px;
     padding: 2px 7px;
     border: 1px solid var(--l-divisor);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--s-elevada);
     color: var(--t-2);
     font: 500 0.7rem/1 var(--fonte-ui);
@@ -35,7 +35,7 @@
   {
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-dot);
     background: var(--t-3);
   }
   [data-tone='brand'] i { background: var(--marca); }

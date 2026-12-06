@@ -68,6 +68,12 @@ export function trocarDeEspaco(donoUid: string | undefined): void
 const CHAVE_QUANDO = 'orbisos-atualizado-em';
 // conta que já sincronizou neste navegador; sem isso a nuvem vence, para um navegador novo não apagar os dados de lá
 const CHAVE_CONTA = 'orbisos-nuvem-conta';
+// backup importado à mão: essa cópia vence a nuvem na próxima decisão, em vez de ser trocada pelo remoto
+let preferirLocal = false;
+export function preferirLocalNaSync(): void
+{
+  preferirLocal = true;
+}
 const CHAVE_IMAGENS = 'orbisos-imagens-nuvem';
 export const quandoLocal = () => localStorage.getItem(chaveDoEspaco(CHAVE_QUANDO)) ?? '';
 export const marcarLocal = (quando = new Date().toISOString()) => localStorage.setItem(chaveDoEspaco(CHAVE_QUANDO), quando);
@@ -90,6 +96,18 @@ let iniciada = false;
 let ouvinteSaida = false;
 // só envia depois da primeira sincronização desta sessão
 let pronto = false;
+// a última leitura da nuvem tinha projeto, foto, pessoa ou plano; estado vazio não pode apagar isso
+let nuvemTemConteudo = false;
+
+// enquanto o Firestore desta sessão não decidiu o que vale, a tela não pode gravar o DEV vazio
+export function sincronizacaoAberta(): boolean
+{
+  if (!firebaseConfig.apiKey) return false;
+  if (pronto) return false;
+  if (nuvem.estado === 'desligada' || nuvem.estado === 'erro') return false;
+  if (nuvem.estado === 'sem_login' && !nuvem.verificando) return false;
+  return true;
+}
 
 async function abrir()
 {
@@ -166,8 +184,10 @@ async function confirmarPapel(): Promise<boolean>
 // foto de outro projeto no mesmo dia não pode sobrescrever a do DEV: o DEV mantém o id antigo (a data)
 const idDaFoto = (f: Snapshot): string => (f.pasta && f.pasta.toUpperCase() !== 'DEV' ? `${f.pasta.replace(/[/\\]/g, '_')}__${f.data}` : f.data);
 
-const temConteudo = (d: Dados): boolean =>
-  !!(d.fotos.length || d.planos.length || d.registros.length || d.listas.length || d.riscos.length || Object.keys(d.relatorios).length);
+async function ferramentasLocais()
+{
+  return import('./armazenamento.ts');
+}
 
 // aoReceber: semDono = o que havia no navegador era de uso sem conta (vale guardar um backup antes de trocar)
 // comecarVazia: apaga a cópia do navegador e recarrega, para a conta nova não herdar dados de outra pessoa
@@ -204,36 +224,98 @@ export function iniciarNuvem(aoReceber: (dados: Dados, quando: string, semDono: 
       {
         if (!(await confirmarPapel())) return;
         const remoto = await baixar();
+        const { estadoVazio, mesclarDados } = await ferramentasLocais();
         const chaveConta = chaveDoEspaco(CHAVE_CONTA);
         // conta que sincronizou por último neste navegador (vazio = os dados daqui são de uso sem conta)
         const dono = localStorage.getItem(chaveConta);
         const primeiraVez = dono !== uid;
-        localStorage.setItem(chaveConta, uid!);
-        pronto = true;
-        // leitor nunca envia: a nuvem sempre vence, e o que ele mexer na tela não volta para o dono
-        if (remoto && (primeiraVez || somenteLeitura() || remoto.quando > quandoLocal())) aoReceber(remoto.dados, remoto.quando, primeiraVez && !dono);
-        else if (!somenteLeitura())
+        const localDados = ultimoDadosPendente ?? local();
+        const localVazio = estadoVazio(localDados);
+
+        // importação manual durante o download: o arquivo vence, a nuvem não troca por cima
+        if (preferirLocal && !localVazio && !somenteLeitura())
         {
-          // conta sem nada na nuvem num navegador com dados: os de outra conta nunca vão para ela; os de uso sem conta, só se a pessoa quiser
-          const levar = !remoto && primeiraVez && temConteudo(local())
-            ? !dono && confirm(`Este navegador tem dados usados sem conta. Levar esses dados para a conta ${nuvem.email ?? ''}?\n\nOK: levar. Cancelar: começar a conta vazia.`)
-            : true;
-          if (!levar)
-          {
-            ultimoDadosPendente = undefined;
-            comecarVazia();
-            return;
-          }
-          await enviar(ultimoDadosPendente ?? local());
+          preferirLocal = false;
+          ultimoDadosPendente = undefined;
+          localStorage.setItem(chaveConta, uid!);
+          await enviar(localDados);
+          pronto = true;
+          return;
         }
+
+        // primeira vez neste navegador com dados dos dois lados: junta, em vez de ficar só com o DEV da nuvem ou só com o local
+        if (remoto && primeiraVez && !somenteLeitura() && !localVazio)
+        {
+          const escolhido = mesclarDados(remoto.dados, localDados);
+          ultimoDadosPendente = undefined;
+          console.info('Primeiro login neste navegador: dados locais mesclados com o Firebase.');
+          marcarLocal(new Date().toISOString());
+          await enviar(escolhido);
+          localStorage.setItem(chaveConta, uid!);
+          aoReceber(escolhido, quandoLocal(), !dono);
+          pronto = true;
+          return;
+        }
+
+        // a nuvem vazia não apaga um navegador que ainda tem projeto, foto ou plano — mesmo que o carimbo dela seja mais novo
+        if (remoto && estadoVazio(remoto.dados) && !localVazio && !somenteLeitura())
+        {
+          ultimoDadosPendente = undefined;
+          localStorage.setItem(chaveConta, uid!);
+          console.warn('O Firebase estava com o estado vazio e este navegador ainda tem os dados. Reenviando.');
+          marcarLocal(new Date().toISOString());
+          await enviar(localDados);
+          pronto = true;
+          return;
+        }
+
+        // nuvem vence quando é mais nova, quando o navegador ainda está no padrão, ou quando esta conta ainda não tinha sincronizado aqui
+        if (remoto && !estadoVazio(remoto.dados) && (somenteLeitura() || localVazio || primeiraVez || remoto.quando > quandoLocal()))
+        {
+          ultimoDadosPendente = undefined;
+          localStorage.setItem(chaveConta, uid!);
+          aoReceber(remoto.dados, remoto.quando, primeiraVez && !dono);
+          pronto = true;
+          return;
+        }
+
+        localStorage.setItem(chaveConta, uid!);
+        if (somenteLeitura() || localVazio)
+        {
+          // padrão vazio não sobe: se a nuvem não trouxe nada, também não há o que apagar
+          ultimoDadosPendente = undefined;
+          pronto = true;
+          return;
+        }
+        // conta sem nada na nuvem num navegador com dados: os de outra conta nunca vão para ela; os de uso sem conta, só se a pessoa quiser
+        if (!remoto && primeiraVez && dono)
+        {
+          ultimoDadosPendente = undefined;
+          pronto = true;
+          comecarVazia();
+          return;
+        }
+        if (!remoto && primeiraVez && !confirm(`Este navegador tem dados usados sem conta. Levar esses dados para a conta ${nuvem.email ?? ''}?\n\nOK: levar. Cancelar: começar a conta vazia.`))
+        {
+          ultimoDadosPendente = undefined;
+          pronto = true;
+          comecarVazia();
+          return;
+        }
+        const enviarDados = ultimoDadosPendente ?? localDados;
+        ultimoDadosPendente = undefined;
+        await enviar(enviarDados);
+        pronto = true;
+        if (ultimoDadosPendente) await enviar(ultimoDadosPendente);
         ultimoDadosPendente = undefined;
       });
     });
   }).catch((e) =>
   {
+    console.error('Erro ao sincronizar com o Firebase:', e);
     nuvem.verificando = false;
     nuvem.estado = 'erro';
-    nuvem.erro = String(e);
+    nuvem.erro = textoDoErro(e);
   });
 }
 
@@ -248,8 +330,9 @@ async function executar(tarefa: () => Promise<void>)
   }
   catch (e)
   {
+    console.error('Erro ao sincronizar com o Firebase:', e);
     nuvem.estado = 'erro';
-    nuvem.erro = String(e);
+    nuvem.erro = textoDoErro(e);
   }
 }
 
@@ -263,18 +346,25 @@ async function baixar(): Promise<{ dados: Dados; quando: string } | undefined>
   ]);
   fotosNaNuvem = new Map(fotos.docs.map((d) => [d.id, JSON.stringify(d.data())]));
   registrosNaNuvem = new Map(registros.docs.map((d) => [d.id, JSON.stringify(d.data())]));
-  if (!geral.exists()) return undefined;
-  const { atualizadoEm, ...resto } = geral.data() as Omit<Dados, 'fotos'> & { atualizadoEm: string };
+  const existeGeral = geral.exists();
+  const { atualizadoEm, ...resto } = (existeGeral ? geral.data() : {}) as Omit<Dados, 'fotos'> & { atualizadoEm?: string };
   const listaFotos = fotos.docs.map((d) => d.data() as Snapshot).sort((a, b) => a.data.localeCompare(b.data));
   // contas antigas ainda têm os registros dentro do documento geral; a coleção nova vale quando existe
   const listaRegistros = registros.size
     ? registros.docs.map((d) => d.data() as RegistroPainel).sort((a, b) => a.data.localeCompare(b.data) || a.criadoEm.localeCompare(b.criadoEm))
     : (resto.registros ?? []);
+  if (!existeGeral && !listaFotos.length && !listaRegistros.length)
+  {
+    nuvemTemConteudo = false;
+    return undefined;
+  }
   const dados: Dados = { ...resto, fotos: listaFotos, registros: listaRegistros };
+  const { estadoVazio } = await ferramentasLocais();
+  nuvemTemConteudo = !estadoVazio(dados);
   // tudo que veio com imagemId já está na nuvem
   for (const id of idsDeImagemUsados(dados)) imagensNaNuvem.add(id);
   guardarImagensEnviadas();
-  return { dados, quando: atualizadoEm };
+  return { dados, quando: atualizadoEm || '' };
 }
 
 // cada imagem sobe sozinha: uma que falha (grande demais, rede) fica pendente e não segura as outras nem os dados
@@ -311,6 +401,12 @@ async function enviarImagens(imagens: Map<string, string>, usadas: Set<string>)
 
 async function enviar(dadosCompletos: Dados)
 {
+  const { estadoVazio } = await ferramentasLocais();
+  if (nuvemTemConteudo && estadoVazio(dadosCompletos))
+  {
+    console.error('Envio recusado: o estado local está vazio e o Firebase já tem dados. Nada foi sobrescrito.');
+    throw new Error('Estado local vazio não substitui os dados do Firebase.');
+  }
   const { fs, banco } = await servico();
   // as imagens embutidas saem dos dados e vão para documentos próprios
   const { leve, imagens } = separarImagens(dadosCompletos);
@@ -355,6 +451,7 @@ async function enviar(dadosCompletos: Dados)
   }
   fotosNaNuvem = fotosAgora;
   registrosNaNuvem = registrosAgora;
+  nuvemTemConteudo = !estadoVazio(leve);
   nuvem.ultimoEnvio = new Date().toISOString();
   // as imagens vão depois dos dados: se uma falhar, o plano, a governança e os registros já estão salvos
   await enviarImagens(imagens, idsDeImagemUsados(leve));
@@ -415,7 +512,7 @@ export async function baixarImagem(id: string): Promise<string | undefined>
 // o Firebase Auth traz o código do erro; aqui vira uma frase para a tela
 export function textoDoErro(e: unknown): string
 {
-  const codigo = String((e as { code?: string })?.code ?? e);
+  const codigo = String((e as { code?: string })?.code ?? (e instanceof Error ? '' : e));
   const frases: Record<string, string> = {
     'auth/email-already-in-use': 'Já existe uma conta com esse e-mail. Use Entrar.',
     'auth/invalid-email': 'E-mail inválido.',
@@ -429,9 +526,14 @@ export function textoDoErro(e: unknown): string
     'auth/operation-not-allowed': 'Login por e-mail e senha ainda não foi ativado no Firebase.',
     'auth/missing-email': 'Digite o e-mail da conta.',
     'auth/unauthorized-continue-uri': 'Este endereço do site não está autorizado no Firebase.',
-    'permission-denied': 'Sem permissão para isso. Confira seu papel neste espaço e as regras do Firestore.',
+    'auth/unauthorized-domain': 'Este domínio não está autorizado no Firebase. Inclua o endereço em Authentication > Authorized domains.',
+    'permission-denied': 'Sem permissão no Firestore. Confira as regras e o domínio autorizado.',
+    'unavailable': 'Sem conexão com o Firebase. Os dados continuam neste navegador.',
+    'unauthenticated': 'A sessão não foi aceita pelo Firebase. Entre de novo.',
   };
-  return frases[codigo] ?? `Não deu certo (${codigo}).`;
+  if (codigo && frases[codigo]) return frases[codigo];
+  if (e instanceof Error && e.message) return e.message;
+  return `Não deu certo (${codigo || 'erro desconhecido'}).`;
 }
 
 // manter = continua conectada depois de fechar o navegador

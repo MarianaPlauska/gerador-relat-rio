@@ -1,0 +1,93 @@
+{
+  "$description": "OrbisOS T3 Cartografia de Radar. DTCG com $value, $type e $description. Primitive é valor bruto. Semantic é papel por modo. Component é uso. Fora deste arquivo, componente consome só o nome semântico.",
+  "primitive": {
+    "color": {
+      "mist": { "$type": "color", "$value": "oklch(0.960 0.006 210)", "$description": "Névoa fria, fundo claro. Dentro do sRGB." },
+      "paper": { "$type": "color", "$value": "oklch(0.995 0.002 210)", "$description": "Carta clara, superfície elevada." },
+      "midnight": { "$type": "color", "$value": "oklch(0.170 0.012 220)", "$description": "Meia-noite, fundo escuro." },
+      "night-card": { "$type": "color", "$value": "oklch(0.220 0.014 220)", "$description": "Carta sobre a meia-noite." },
+      "ink": { "$type": "color", "$value": "oklch(0.200 0.018 220)", "$description": "Tinta fria no claro. 16,10:1 sobre a névoa (AAA)." },
+      "foam": { "$type": "color", "$value": "oklch(0.920 0.010 180)", "$description": "Espuma no escuro. 15,13:1 sobre a meia-noite (AAA). APCA: par de corpo longo, Y 0,78 sobre Y 0,005, acima do limiar de leitura contínua." },
+      "muted-light": { "$type": "color", "$value": "oklch(0.420 0.020 210)", "$description": "Texto secundário no claro." },
+      "muted-dark": { "$type": "color", "$value": "oklch(0.750 0.015 180)", "$description": "Texto secundário no escuro. APCA: ainda lê como apoio, abaixo do corpo principal." },
+      "meridian": { "$type": "color", "$value": "oklch(0.460 0.095 152)", "$description": "Verde Meridiano no claro. 6,07:1 sobre a névoa (AA)." },
+      "meridian-bright": { "$type": "color", "$value": "oklch(0.760 0.125 150)", "$description": "Verde Meridiano no escuro. 9,34:1 sobre a meia-noite (AAA). APCA: acento legível em rótulo curto e em traço de desvio." },
+      "on-meridian": { "$type": "color", "$value": "oklch(0.985 0.004 150)", "$description": "Texto sobre o meridiano no claro. 6,53:1 (AA)." },
+      "on-meridian-dark": { "$type": "color", "$value": "oklch(0.150 0.025 152)", "$description": "Texto sobre o meridiano no escuro. 9,59:1 (AAA)." },
+      "hover-light": { "$type": "color", "$value": "oklch(0.930 0.008 210)", "$description": "Passo de névoa para hover." },
+      "hover-dark": { "$type": "color", "$value": "oklch(0.270 0.014 220)", "$description": "Passo de carta para hover no escuro." },
+      "field-dark": { "$type": "color", "$value": "oklch(0.140 0.012 220)", "$description": "Campo afundado no escuro." },
+      "line-light": { "$type": "color", "$value": "oklch(0.860 0.010 210)", "$description": "Divisória no claro." },
+      "line-strong-light": { "$type": "color", "$value": "oklch(0.760 0.014 210)", "$description": "Divisória forte no claro." },
+      "line-dark": { "$type": "color", "$value": "oklch(0.320 0.012 220)", "$description": "Divisória no escuro." },
+      "line-strong-dark": { "$type": "color", "$value": "oklch(0.420 0.014 220)", "$description": "Divisória forte no escuro." },
+      "meridian-hover": { "$type": "color", "$value": "oklch(0.400 0.095 152)", "$description": "Meridiano pressionado no claro." },
+      "meridian-bright-hover": { "$type": "color", "$value": "oklch(0.820 0.120 150)", "$description": "Meridiano pressionado no escuro." }
+    },
+    "space": {
+      "4": { "$type": "dimension", "$value": "4px", "$description": "Passo mínimo." },
+      "8": { "$type": "dimension", "$value": "8px", "$description": "Passo base." },
+      "12": { "$type": "dimension", "$value": "12px", "$description": "Passo de 4." },
+      "16": { "$type": "dimension", "$value": "16px", "$description": "Passo de 8." },
+      "24": { "$type": "dimension", "$value": "24px", "$description": "Bloco curto." },
+      "32": { "$type": "dimension", "$value": "32px", "$description": "Bloco." },
+      "40": { "$type": "dimension", "$value": "40px", "$description": "Linha compacta de tabela." },
+      "48": { "$type": "dimension", "$value": "48px", "$description": "Linha confortável ou capa." },
+      "64": { "$type": "dimension", "$value": "64px", "$description": "Respiro de seção." }
+    },
+    "radius": {
+      "none": { "$type": "dimension", "$value": "0px", "$description": "Divisória e barra acoplada. Nome CSS: --radius-none." },
+      "xs": { "$type": "dimension", "$value": "2px", "$description": "Reservado. Nome CSS: --radius-xs." },
+      "control": { "$type": "dimension", "$value": "4px", "$description": "Controle, input, badge e linha. Nome CSS: --radius-control. Não usa --radius-4, que o Open Props define como 2rem." },
+      "panel": { "$type": "dimension", "$value": "6px", "$description": "Teto do painel externo. Nome CSS: --radius-panel." },
+      "pill": { "$type": "dimension", "$value": "9999px", "$description": "Só avatar e ponto. Nome CSS: --radius-pill." }
+    },
+    "font": {
+      "display": { "$type": "fontFamily", "$value": "Schibsted Grotesk, Source Sans 3, sans-serif", "$description": "Capa e nome. Pesos 500 e 600." },
+      "ui": { "$type": "fontFamily", "$value": "Source Sans 3, sans-serif", "$description": "Interface. Pesos 400 e 600." },
+      "mono": { "$type": "fontFamily", "$value": "Martian Mono, ui-monospace, monospace", "$description": "Código DEV, hora e número. Pesos 400 e 500." }
+    }
+  },
+  "semantic": {
+    "light": {
+      "canvas": { "$type": "color", "$value": "{primitive.color.mist}", "$description": "Fundo claro." },
+      "surface": { "$type": "color", "$value": "{primitive.color.paper}", "$description": "Carta. Tinta 17,80:1 (AAA)." },
+      "ink": { "$type": "color", "$value": "{primitive.color.ink}", "$description": "Texto principal." },
+      "muted": { "$type": "color", "$value": "{primitive.color.muted-light}", "$description": "Apoio." },
+      "accent": { "$type": "color", "$value": "{primitive.color.meridian}", "$description": "Verde Meridiano. AA sobre a névoa." },
+      "on-accent": { "$type": "color", "$value": "{primitive.color.on-meridian}", "$description": "Texto do botão primário. AA." }
+    },
+    "dark": {
+      "canvas": { "$type": "color", "$value": "{primitive.color.midnight}", "$description": "Fundo escuro." },
+      "surface": { "$type": "color", "$value": "{primitive.color.night-card}", "$description": "Carta. Espuma 13,68:1 (AAA). APCA: superfície de leitura, não de decoração." },
+      "ink": { "$type": "color", "$value": "{primitive.color.foam}", "$description": "Texto principal no escuro. AAA e faixa APCA de corpo." },
+      "muted": { "$type": "color", "$value": "{primitive.color.muted-dark}", "$description": "Apoio no escuro." },
+      "accent": { "$type": "color", "$value": "{primitive.color.meridian-bright}", "$description": "Meridiano luminoso. AAA e APCA de rótulo." },
+      "on-accent": { "$type": "color", "$value": "{primitive.color.on-meridian-dark}", "$description": "Texto sobre o meridiano. AAA." }
+    }
+  },
+  "component": {
+    "button": {
+      "radius": { "$type": "dimension", "$value": "{primitive.radius.control}", "$description": "Botão, input e badge." },
+      "height": { "$type": "dimension", "$value": "36px", "$description": "Altura do controle." }
+    },
+    "panel": {
+      "radius": { "$type": "dimension", "$value": "{primitive.radius.panel}", "$description": "Teto do painel externo." }
+    },
+    "table": {
+      "radius": { "$type": "dimension", "$value": "{primitive.radius.none}", "$description": "Linha de tabela não arredonda a divisória." },
+      "row-compact": { "$type": "dimension", "$value": "{primitive.space.40}", "$description": "Linha compacta." }
+    },
+    "deviation": {
+      "width": { "$type": "dimension", "$value": "2px", "$description": "Filete vertical de desvio." },
+      "color": { "$type": "color", "$value": "{semantic.light.accent}", "$description": "No escuro o alias segue o meridiano luminoso." }
+    },
+    "load-bar": {
+      "radius": { "$type": "dimension", "$value": "{primitive.radius.control}", "$description": "Barra de carga. Não é pílula." },
+      "height": { "$type": "dimension", "$value": "8px", "$description": "Espessura da barra." }
+    },
+    "drawer": {
+      "radius": { "$type": "dimension", "$value": "{primitive.radius.none}", "$description": "Gaveta encostada na borda." }
+    }
+  }
+}

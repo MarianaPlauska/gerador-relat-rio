@@ -1,8 +1,11 @@
 <script lang="ts">
-  import type { LinhaHistorico } from '@supervisao/core';
+  import { somarDias, type LinhaHistorico } from '@supervisao/core';
   import { metaDoMes } from '#lib/governanca.ts';
 
   let { historico, semana }: { historico: LinhaHistorico[]; semana: string } = $props();
+
+  // a semana que começa em novembro e fecha em dezembro conta no mês da sexta
+  const fim = $derived(somarDias(semana, 4));
 
   const NOMES_MES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
@@ -14,7 +17,7 @@
     {
       const medido = historico.filter((h) => h.semana.startsWith(mes) && h.prazoPct !== undefined).at(-1)?.prazoPct;
       const meta = metaDoMes(`${mes}-01`);
-      return { mes, nome: NOMES_MES[Number(mes.slice(5, 7)) - 1], meta, medido, atual: semana.startsWith(mes) };
+      return { mes, nome: NOMES_MES[Number(mes.slice(5, 7)) - 1], meta: mes === fim.slice(0, 7) ? metaDoMes(fim) : meta, medido, atual: fim.startsWith(mes) };
     });
   });
   const qualidade = $derived(historico.filter((h) => h.qualidadePct !== undefined).at(-1)?.qualidadePct);

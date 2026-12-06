@@ -1,7 +1,7 @@
 <script lang="ts">
   import { progressoDosItens, type CardSnapshot, type Publicacao } from '@supervisao/core';
   import { goto } from '$app/navigation';
-  import { carregar, exportarJson, importarJson, salvar, type Dados } from '#lib/armazenamento.ts';
+  import { carregar, exportarJson, importarJson, restaurarBackup, salvar, type Dados } from '#lib/armazenamento.ts';
   import { minhasPublicacoes } from '#lib/links.ts';
   import QuemPodeEntrar from '#lib/QuemPodeEntrar.svelte';
   import { firebaseConfig } from '#lib/firebaseConfig.ts';
@@ -19,7 +19,7 @@
     nuvem.estado === 'ok' ? (nuvem.email ?? 'conectado')
     : nuvem.estado === 'sincronizando' ? 'sincronizando'
     : nuvem.verificando ? 'verificando a conta'
-    : nuvem.estado === 'erro' ? 'erro ao salvar'
+    : nuvem.estado === 'erro' ? 'erro ao sincronizar'
     : nuvem.estado === 'sem_login' ? 'sem login'
     : 'desligada',
   );
@@ -159,12 +159,22 @@
 
   async function importar(e: Event)
   {
-    const arquivo = (e.currentTarget as HTMLInputElement).files?.[0];
-    if (!arquivo || !confirm('Importar este backup substitui os dados deste navegador. Continuar?')) return;
+    const input = e.currentTarget as HTMLInputElement;
+    const arquivo = input.files?.[0];
+    input.value = '';
+    if (!arquivo || !confirm('Importar este backup substitui os dados deste navegador e envia a cópia para o Firebase. Continuar?')) return;
     importando = true;
     try
     {
-      salvar(await importarJson(arquivo));
+      const restaurado = await importarJson(arquivo);
+      dados = restaurado;
+      await restaurarBackup(restaurado);
+      if (nuvem.estado === 'erro')
+      {
+        avisar('dados', false, `O backup ficou neste navegador, mas o Firebase não recebeu. ${nuvem.erro ?? ''}`.trim());
+        importando = false;
+        return;
+      }
       location.reload();
     }
     catch
@@ -382,11 +392,11 @@
     <section class="cartao">
       <h2>Seus dados</h2>
       <div class="linha">
-        <button onclick={() => exportarJson(carregar())}>Baixar backup</button>
-        <label class="arquivo botao">Importar backup<input type="file" accept="application/json,.json" onchange={importar} disabled={importando} hidden /></label>
+        <button onclick={() => exportarJson(carregar())}>Exportar backup (.json)</button>
+        <label class="arquivo botao">Importar backup (.json)<input type="file" accept="application/json,.json" onchange={importar} disabled={importando} hidden /></label>
       </div>
       {#if msg.dados}<p class="ruim">{msg.dados.texto}</p>{/if}
-      <p class="dica">O backup tem fotos do painel, planos, listas, fluxos e modelos. Os links publicados ficam na <a href="/retornos">tela Retornos</a>.</p>
+      <p class="dica">O arquivo traz projetos, pessoas, capacidades, fotos do painel, planos e a governança semanal. Serve para levar os dados entre este computador e o site publicado. Os links publicados ficam na <a href="/retornos">tela Retornos</a>.</p>
     </section>
 
     <section class="cartao">

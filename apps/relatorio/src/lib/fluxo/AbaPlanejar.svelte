@@ -202,7 +202,7 @@
     border-radius:0;
     background:transparent;
   }
-  .compromisso-bloco { padding:18px 0 18px 20px; border-left:1px solid var(--l-divisor); }
+  .compromisso-bloco { align-content: start; padding:18px 0 18px 20px; border-left:1px solid var(--l-divisor); }
   .aviso-calibracao { border-color: var(--alerta); background: var(--alerta-fundo); }
   .aviso-calibracao p { margin: 0; color: var(--t-1); font-size: 0.84rem; }
   h2 { margin: 0; font-size: 1rem; }
@@ -217,7 +217,7 @@
   .referencias-sle span { display:grid; gap:2px; }
   .referencias-sle b { color:var(--t-1); font-variant-numeric:tabular-nums; font-weight:500; }
   .referencias-sle small { color:var(--t-3); }
-  .importar { width:fit-content; min-height:38px; }
+  .importar { align-self: start; width: fit-content; height: 36px; box-sizing: border-box; }
   .pessoa { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid var(--l-divisor); }
   .linha-pessoa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 0.82rem; }
   .linha-pessoa .num { color: var(--t-2); }

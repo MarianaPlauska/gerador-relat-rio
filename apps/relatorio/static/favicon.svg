@@ -1,13 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
   <style>
-    .base{fill:#111419}.marca{stroke:#66b982}.nucleo{fill:#66b982}
-    @media (prefers-color-scheme:light){.base{fill:#ffffff}.marca{stroke:#236a43}.nucleo{fill:#236a43}}
+    .arco { stroke: oklch(0.200 0.018 220); }
+    .desvio { stroke: oklch(0.460 0.095 152); }
+    @media (prefers-color-scheme: dark) {
+      .arco { stroke: oklch(0.920 0.010 180); }
+      .desvio { stroke: oklch(0.760 0.125 150); }
+    }
   </style>
-  <rect class="base" width="32" height="32" rx="5"/>
-  <g class="marca" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M16 4a12 12 0 0 1 10.5 6M28 16a12 12 0 0 1-6 10.5M16 28A12 12 0 0 1 5.5 22M4 16a12 12 0 0 1 6-10.5"/>
-    <path d="M16 9v4M16 19v4M9 16h4M19 16h4" opacity=".5"/>
-    <circle cx="26.2" cy="9.8" r="1.3"/>
-  </g>
-  <rect class="nucleo" x="14" y="14" width="4" height="4" rx=".8"/>
+  <mask id="vao">
+    <rect width="24" height="24" fill="white" />
+    <path d="M12 12 12 0h12V12Z" fill="black" />
+  </mask>
+  <circle class="arco" cx="12" cy="12" r="7" fill="none" stroke-width="3" mask="url(#vao)" />
+  <path class="desvio" d="M16 2a7 7 0 0 1 6 8" fill="none" stroke-width="3" />
 </svg>
