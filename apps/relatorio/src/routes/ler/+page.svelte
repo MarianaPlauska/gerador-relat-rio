@@ -1,21 +1,110 @@
 <script lang="ts">
-  import { codigoValido, type Publicacao } from '@supervisao/core';
+  import { agoraLocal, codigoValido, nomesMarca, type MarcaInterativa, type Publicacao } from '@supervisao/core';
   import { page } from '$app/state';
-  import { ouvirPublicacao } from '#lib/links.ts';
+  import { enviarResposta, ouvirPublicacao } from '#lib/links.ts';
   import { ehEspelhoSemana, type EspelhoSemanaPublico } from '#lib/semana/linkVivo.ts';
   import { baixarPdfEspelho } from '#lib/semana/pdfEspelho.ts';
   import
   {
-    BarChart, Button, DataTable, EmptyState, Icon, IconButton, LineChart, MetricBar, MetricCard, SegmentedControl, StatusLozenge,
+    BarChart, Button, DataTable, EmptyState, Icon, IconButton, Input, LineChart, MetricBar, MetricCard, SegmentedControl, StatusLozenge,
   } from '#lib/ui/index.ts';
 
   const codigo = $derived(page.url.searchParams.get('c') ?? page.url.searchParams.get('id'));
+  const marcas = Object.keys(nomesMarca) as MarcaInterativa[];
+  const CHAVE_NOME = 'orbisos-leitor-nome';
+
+  type ReacaoLocal = { marca?: MarcaInterativa; comentarios: { texto: string; em: string }[] };
+
+  const lerLocal = <T,>(chave: string, padrao: T): T =>
+  {
+    try
+    {
+      const bruto = localStorage.getItem(chave);
+      return bruto ? (JSON.parse(bruto) as T) : padrao;
+    }
+    catch
+    {
+      return padrao;
+    }
+  };
 
   let estado = $state<'carregando' | 'ok' | 'indisponivel' | 'erro'>('carregando');
   let publicacao = $state<Publicacao>();
   let escuro = $state(false);
   let baixandoPdf = $state(false);
   let erroPdf = $state('');
+
+  let nomeLeitor = $state(typeof localStorage !== 'undefined' ? lerLocal(CHAVE_NOME, '') : '');
+  let minhas = $state<Record<string, ReacaoLocal>>({});
+  let comentando = $state<Record<string, boolean>>({});
+  let rascunhos = $state<Record<string, string>>({});
+  let enviando = $state('');
+  let falhaFeedback = $state('');
+
+  $effect(() =>
+  {
+    if (typeof localStorage === 'undefined' || !codigo) return;
+    minhas = lerLocal(`orbisos-leitor-${codigo}`, {});
+  });
+
+  function guardarLocal()
+  {
+    try
+    {
+      localStorage.setItem(CHAVE_NOME, JSON.stringify(nomeLeitor));
+      if (codigo) localStorage.setItem(`orbisos-leitor-${codigo}`, JSON.stringify($state.snapshot(minhas)));
+    }
+    catch
+    {
+      // armazenamento indisponível
+    }
+  }
+
+  async function enviarFeedback(secaoId: string, marca: MarcaInterativa | undefined, texto = '')
+  {
+    if (!codigo) return;
+    if (!nomeLeitor.trim())
+    {
+      falhaFeedback = 'Informe seu nome no campo acima para registrar sua marca ou comentário.';
+      return;
+    }
+    falhaFeedback = '';
+    enviando = secaoId;
+    const em = agoraLocal();
+    const limpo = texto.trim();
+    try
+    {
+      await enviarResposta(codigo, {
+        secaoId,
+        ...(marca ? { marca } : {}),
+        texto: limpo,
+        nome: nomeLeitor.trim(),
+        em,
+      });
+      const atual = minhas[secaoId] ?? { comentarios: [] };
+      minhas = {
+        ...minhas,
+        [secaoId]: {
+          marca: marca ?? atual.marca,
+          comentarios: limpo ? [...atual.comentarios, { texto: limpo, em }] : atual.comentarios,
+        },
+      };
+      if (limpo)
+      {
+        rascunhos = { ...rascunhos, [secaoId]: '' };
+        comentando = { ...comentando, [secaoId]: false };
+      }
+      guardarLocal();
+    }
+    catch
+    {
+      falhaFeedback = 'Não consegui enviar sua resposta. Verifique a conexão e tente novamente.';
+    }
+    finally
+    {
+      enviando = '';
+    }
+  }
 
   // modo claro padrão no link público, com alternância discreta de tema
   $effect(() =>
@@ -77,6 +166,7 @@
   const espelho = $derived<EspelhoSemanaPublico | undefined>(
     publicacao && ehEspelhoSemana(publicacao.conteudo) ? publicacao.conteudo : undefined,
   );
+  const codigosExcedente = $derived(new Set((espelho?.excedente?.codigosExcedente ?? []).map((c) => c.toUpperCase())));
 
   let filtroPessoa = $state('todos');
   let filtroCategoria = $state('todas');
@@ -94,11 +184,13 @@
   const opcoesCategoria = $derived.by(() =>
   {
     const tot = espelho?.analise.totais;
+    const excCount = espelho?.excedente?.totalCards ?? 0;
     return [
       { id: 'todas', label: `Todas (${tot?.totalDemandas ?? 0})` },
       { id: 'suporte', label: `Suporte (${tot?.qtdSuporte ?? 0})` },
       { id: 'ajustes', label: `Ajustes (${tot?.qtdAjustes ?? 0})` },
       { id: 'sistema', label: `Sistema (${tot?.qtdSistema ?? 0})` },
+      ...(excCount > 0 ? [{ id: 'excedente', label: `Excedente (${excCount})` }] : []),
     ];
   });
 
@@ -106,8 +198,12 @@
   {
     if (!espelho) return [];
     return espelho.analise.demandas.filter((d) =>
-      (filtroPessoa === 'todos' || d.responsavel === filtroPessoa)
-      && (filtroCategoria === 'todas' || d.categoria === filtroCategoria));
+    {
+      const pessoaOk = filtroPessoa === 'todos' || d.responsavel === filtroPessoa;
+      if (!pessoaOk) return false;
+      if (filtroCategoria === 'excedente') return codigosExcedente.has(d.codigo.toUpperCase());
+      return filtroCategoria === 'todas' || d.categoria === filtroCategoria;
+    });
   });
 
   const horas = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
@@ -124,18 +220,23 @@
     { id: 'prazo', label: 'Prazo', kind: 'date' as const },
   ];
 
-  const linhasDemandas = $derived(demandasFiltradas.map((d) => ({
-    id: d.codigo,
-    cells: {
-      codigo: d.codigo,
-      demanda: d.titulo,
-      categoria: d.categoriaLabel,
-      pessoa: d.responsavel,
-      prioridade: d.prioridade,
-      horas: d.horas ? `${horas(d.horas)}h` : '—',
-      prazo: d.prazo,
-    },
-  })));
+  const linhasDemandas = $derived(demandasFiltradas.map((d) =>
+  {
+    const ehExc = codigosExcedente.has(d.codigo.toUpperCase());
+    return {
+      id: d.codigo,
+      deviation: ehExc,
+      cells: {
+        codigo: d.codigo,
+        demanda: d.titulo,
+        categoria: ehExc ? `${d.categoriaLabel} · Excedente` : d.categoriaLabel,
+        pessoa: d.responsavel,
+        prioridade: d.prioridade,
+        horas: d.horas ? `${horas(d.horas)}h` : '—',
+        prazo: d.prazo,
+      },
+    };
+  }));
 
   const colunasCategorias = [
     { id: 'pessoa', label: 'Pessoa', kind: 'text' as const },
@@ -262,6 +363,56 @@
   }
 </script>
 
+{#snippet barraFeedback(secaoId: string)}
+  {@const r = minhas[secaoId]}
+  <div class="feedback">
+    <div class="feedback-botoes">
+      {#each marcas as marca (marca)}
+        <Button
+          variant={r?.marca === marca ? (marca === 'duvida' ? 'danger' : 'secondary') : 'ghost'}
+          size="compact"
+          disabled={enviando === secaoId}
+          onclick={() => enviarFeedback(secaoId, marca)}
+        >
+          {nomesMarca[marca]}
+        </Button>
+      {/each}
+      <Button
+        variant="ghost"
+        size="compact"
+        onclick={() => (comentando = { ...comentando, [secaoId]: !comentando[secaoId] })}
+      >
+        {comentando[secaoId] ? 'Fechar' : 'Comentar'}
+      </Button>
+    </div>
+    {#if comentando[secaoId]}
+      <div class="feedback-campo">
+        <Input
+          label="Seu comentário"
+          value={rascunhos[secaoId] ?? ''}
+          placeholder="Escreva uma observação ou dúvida sobre este bloco"
+          aodigitar={(valor) => (rascunhos = { ...rascunhos, [secaoId]: valor })}
+        />
+        <Button
+          variant="secondary"
+          size="compact"
+          disabled={!(rascunhos[secaoId] ?? '').trim() || enviando === secaoId}
+          onclick={() => enviarFeedback(secaoId, r?.marca, rascunhos[secaoId] ?? '')}
+        >
+          Enviar
+        </Button>
+      </div>
+    {/if}
+    {#if r?.comentarios.length}
+      <ul class="feedback-lista">
+        {#each r.comentarios as item, idx (idx)}
+          <li><span>{item.texto}</span><small>{hora(item.em)}</small></li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
+{/snippet}
+
 <svelte:head>
   <title>{espelho?.titulo ?? publicacao?.conteudo.titulo ?? 'Relatório'}</title>
   <meta name="robots" content="noindex" />
@@ -274,8 +425,12 @@
         <span class="eyebrow">Projeto {espelho.projeto}</span>
         <span class="separador">·</span>
         <span class="atualizacao">Atualizado ao vivo em {hora(espelho.atualizadoEm)}</span>
+      {:else if publicacao}
+        <span class="eyebrow">{publicacao.conteudo.subtitulo || 'Relatório'}</span>
+        <span class="separador">·</span>
+        <span class="atualizacao">{publicacao.conteudo.periodo}</span>
       {:else}
-        <span class="eyebrow">Relatório compartilhado</span>
+        <span class="eyebrow">Acompanhamento executivo</span>
       {/if}
     </div>
     <div class="controles-topo">
@@ -302,6 +457,7 @@
       {@const p = espelho.partes}
       {@const tot = espelho.analise.totais}
       {@const fr = espelho.filaResumo}
+      {@const pdi = espelho.pdi}
       {#if erroPdf}<p class="erro">{erroPdf}</p>{/if}
 
       <section class="cabecalho-executivo" aria-label="Identificação do relatório">
@@ -318,6 +474,15 @@
           <div><dt>Destinatário</dt><dd>{espelho.destinatario}</dd></div>
           <div><dt>Atualização</dt><dd>{hora(espelho.atualizadoEm)}</dd></div>
         </dl>
+        <div class="assinatura-leitor">
+          <Input
+            label="Seu nome (para reagir ou comentar)"
+            value={nomeLeitor}
+            placeholder="Ex.: Diretoria / Seu nome"
+            aodigitar={(v) => { nomeLeitor = v; guardarLocal(); }}
+          />
+          {#if falhaFeedback}<p class="erro">{falhaFeedback}</p>{/if}
+        </div>
       </section>
 
       {#if espelho.nota}
@@ -326,6 +491,7 @@
           {#each espelho.nota.split(/\n+/).map((l) => l.trim()).filter(Boolean) as paragrafo, i (i)}
             <p class="corpo">{paragrafo}</p>
           {/each}
+          {@render barraFeedback('nota')}
         </section>
       {/if}
 
@@ -337,10 +503,20 @@
               <li>{item}</li>
             {/each}
           </ul>
+          {@render barraFeedback('destaques')}
         </section>
       {/if}
 
       <section class="kpis" aria-label="Indicadores principais">
+        {#if pdi}
+          <MetricCard
+            label={`Probabilidade PDI (meta ${pdi.metaPrazo}%)`}
+            value={`${pdi.probabilidadePct}%`}
+            detail={pdi.resumo}
+            progress={pdi.probabilidadePct}
+            tone={pdi.tom}
+          />
+        {/if}
         <MetricCard
           label="Demandas ativas"
           value={String(tot.totalDemandas)}
@@ -359,13 +535,6 @@
           detail={`Saldo ${num(fr.saldo, true)}${fr.cresceu2Seguidas ? ' · Backlog cresceu 2 semanas' : ''}`}
           tone={fr.cresceu2Seguidas ? 'danger' : 'brand'}
         />
-        <MetricCard
-          label="Entregas no prazo"
-          value={fr.prazoPct !== undefined ? `${fr.prazoPct}%` : '—'}
-          detail={`Meta do mês: ≥ ${fr.metaPrazo}%`}
-          progress={fr.prazoPct}
-          tone={fr.prazoPct === undefined ? 'brand' : fr.prazoPct >= fr.metaPrazo ? 'success' : 'danger'}
-        />
       </section>
 
       {#if p.categorias && espelho.analise.pessoas.length}
@@ -377,6 +546,7 @@
             rows={linhasCategorias}
             caption="Distribuição por pessoa e categoria"
           />
+          {@render barraFeedback('categorias')}
         </section>
       {/if}
 
@@ -385,7 +555,7 @@
           <header class="cabeca-secao">
             <div>
               <h2>Demandas da semana</h2>
-              <p class="nota">Filtre por pessoa ou por categoria (Suporte, Ajustes, Sistema).</p>
+              <p class="nota">Filtre por pessoa, categoria ou excedente pós-congelamento.</p>
             </div>
           </header>
           <div class="filtros">
@@ -399,6 +569,7 @@
           >
             {#snippet empty()}Nenhuma demanda neste filtro.{/snippet}
           </DataTable>
+          {@render barraFeedback('demandas')}
         </section>
       {/if}
 
@@ -410,6 +581,7 @@
             rows={linhasCompromissos}
             caption="Demandas com prazo assumido, dependência ou atraso"
           />
+          {@render barraFeedback('compromissos')}
         </section>
       {/if}
 
@@ -433,6 +605,7 @@
               </div>
             {/each}
           </div>
+          {@render barraFeedback('capacidade')}
         </section>
       {/if}
 
@@ -451,17 +624,32 @@
           {:else}
             <p class="nota">Nenhuma inclusão ou exclusão registrada nesta semana.</p>
           {/if}
+          {@render barraFeedback('movimentacoes')}
         </section>
       {/if}
 
       {#if p.graficos}
         {@const g = espelho.graficos}
-        {@const temGrafico = g.carga.categorias.length || g.fluxo.categorias.length || g.prazo.categorias.length || g.backlog.categorias.length || g.qualidade.categorias.length}
+        {@const temGrafico = (g.planejadoExcedente?.categorias.length ?? 0) || (g.palavrasChave?.categorias.length ?? 0) || g.carga.categorias.length || g.fluxo.categorias.length || g.prazo.categorias.length || g.backlog.categorias.length || g.qualidade.categorias.length}
         {#if temGrafico}
           <section class="secao" aria-label="Gráficos e telemetria">
             <h2>Gráficos e telemetria</h2>
             <div class="grade-graficos">
-              {#if p.capacidade && g.carga.categorias.length}
+              {#if p.capacidade && g.planejadoExcedente?.categorias.length}
+                <div class="bloco-grafico">
+                  <BarChart
+                    label="Planejado × Excedente × Capacidade"
+                    unit="h"
+                    categories={g.planejadoExcedente.categorias}
+                    series={[
+                      { id: 'planejado', label: 'Planejado', values: g.planejadoExcedente.planejado, tone: 'accent' },
+                      { id: 'excedente', label: 'Excedente', values: g.planejadoExcedente.excedente, tone: 'warn' },
+                      { id: 'capacidade', label: 'Capacidade semanal', values: g.planejadoExcedente.capacidade, tone: 'muted' },
+                    ]}
+                  />
+                  <p class="legenda-grafico">Horas planejadas na segunda somadas ao excedente pós-congelamento frente à capacidade disponível.</p>
+                </div>
+              {:else if p.capacidade && g.carga.categorias.length}
                 <div class="bloco-grafico">
                   <BarChart
                     label="Carga por pessoa"
@@ -473,6 +661,17 @@
                     ]}
                   />
                   <p class="legenda-grafico">Horas planejadas na semana frente à capacidade disponível de cada pessoa.</p>
+                </div>
+              {/if}
+              {#if g.palavrasChave?.categorias.length}
+                <div class="bloco-grafico">
+                  <BarChart
+                    label="Temas e palavras-chave que mais consomem tempo"
+                    unit="h"
+                    categories={g.palavrasChave.categorias}
+                    series={[{ id: 'horas', label: 'Horas consumidas', values: g.palavrasChave.horas, tone: 'accent' }]}
+                  />
+                  <p class="legenda-grafico">Assuntos recorrentes ordenados pelas horas consumidas pela equipe na semana.</p>
                 </div>
               {/if}
               {#if g.fluxo.categorias.length}
@@ -522,6 +721,7 @@
                 </div>
               {/if}
             </div>
+            {@render barraFeedback('graficos')}
           </section>
         {/if}
       {/if}
@@ -554,6 +754,15 @@
           </div>
           <h1>{legado.titulo}</h1>
         </div>
+        <div class="assinatura-leitor">
+          <Input
+            label="Seu nome (para reagir ou comentar)"
+            value={nomeLeitor}
+            placeholder="Ex.: Diretoria / Seu nome"
+            aodigitar={(v) => { nomeLeitor = v; guardarLocal(); }}
+          />
+          {#if falhaFeedback}<p class="erro">{falhaFeedback}</p>{/if}
+        </div>
       </section>
       {#each legado.secoes as secao (secao.id)}
         <section class="secao">
@@ -568,6 +777,7 @@
               {/each}
             </ul>
           {/if}
+          {@render barraFeedback(secao.id)}
         </section>
       {/each}
     {/if}
@@ -594,7 +804,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-12);
-    max-width: 1180px;
+    max-width: 1120px;
     width: 100%;
     margin: 0 auto;
     padding: var(--space-16) var(--space-16) var(--space-12);
@@ -603,7 +813,8 @@
   .contexto-topo,
   .controles-topo,
   .selos-topo,
-  .filtros
+  .filtros,
+  .feedback-botoes
   {
     display: flex;
     flex-wrap: wrap;
@@ -633,7 +844,7 @@
     display: grid;
     align-content: start;
     gap: var(--space-24);
-    max-width: 1180px;
+    max-width: 1120px;
     width: 100%;
     margin: 0 auto;
     padding: var(--space-24) var(--space-16) var(--space-48);
@@ -644,6 +855,12 @@
     gap: var(--space-16);
     padding-bottom: var(--space-20);
     border-bottom: 1px solid var(--color-line);
+  }
+  .assinatura-leitor
+  {
+    display: grid;
+    gap: var(--space-8);
+    max-width: 24rem;
   }
   .titulo-bloco
   {
@@ -753,6 +970,49 @@
     gap: var(--space-8);
     align-content: start;
   }
+  .feedback
+  {
+    display: grid;
+    gap: var(--space-8);
+    padding-top: var(--space-8);
+    border-top: 1px solid var(--color-line);
+  }
+  .feedback-campo
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-8);
+    max-width: 36rem;
+  }
+  .feedback-campo > :global(label) { flex: 1 1 16rem; }
+  .feedback-lista
+  {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .feedback-lista li
+  {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-8);
+    padding: var(--space-4) var(--space-8);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .feedback-lista small
+  {
+    color: var(--color-muted);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+  }
   .erro
   {
     margin: 0;
@@ -762,7 +1022,7 @@
   }
   .rodape-discreto
   {
-    max-width: 1180px;
+    max-width: 1120px;
     width: 100%;
     margin: 0 auto;
     padding: var(--space-16);

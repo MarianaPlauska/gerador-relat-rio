@@ -1,13 +1,18 @@
 import { agoraLocal, estaConcluido, somarDias, type RelatorioInterativo } from '@supervisao/core';
 import type { ConfigLinkVivo, Dados, GovernancaSemana } from '../armazenamento.ts';
 import { ROTULO_CAUSA, auditarFila } from '../auditoriaFila.ts';
-import { capacidadeComBuffer, configDe, wipPorPessoa } from '../fluxo/motorFluxo.ts';
+import { capacidadeComBuffer, configDe, slePorTipo, wipPorPessoa } from '../fluxo/motorFluxo.ts';
 import { metaDoMes } from '../governanca.ts';
 import { atualizarConteudo, mudarAtivo, nuvemLigada, publicar } from '../links.ts';
 import { dataCurta } from '../semana.ts';
-import { leituraParaPlanejar } from '../visao.ts';
+import { fotosDoProjeto, leituraParaPlanejar } from '../visao.ts';
 import { aplicarEtapas } from '../../routes/semana/etapas.ts';
 import { comDonoCadastrado, comLeitura, historicoDoBacklog } from '../../routes/semana/fila.ts';
+import
+{
+  analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi,
+  type AnaliseConsumoTempo, type AnaliseExcedente, type ProbabilidadePdi,
+} from './analiseTempo.ts';
 import { analisarSemanaPorCategoria, classificarDemanda, fotoAnteriorDoProjeto, type AnaliseSemanaCategoria } from './classificacao.ts';
 
 export type TomSituacao = 'brand' | 'warn' | 'danger' | 'neutral';
@@ -70,11 +75,16 @@ export interface EspelhoSemanaPublico extends RelatorioInterativo
     qualidadePct?: number;
   };
   analise: AnaliseSemanaCategoria;
+  excedente?: AnaliseExcedente;
+  consumoTempo?: AnaliseConsumoTempo;
+  pdi?: ProbabilidadePdi;
   compromissos: CompromissoPublico[];
   capacidades: CapacidadePublica[];
   historicoFila: LinhaFilaPublica[];
   graficos: {
     carga: { categorias: string[]; estimado: number[]; capacidade: number[] };
+    planejadoExcedente?: { categorias: string[]; planejado: number[]; excedente: number[]; capacidade: number[] };
+    palavrasChave?: { categorias: string[]; horas: number[] };
     fluxo: { categorias: string[]; entradas: number[]; saidas: number[] };
     prazo: { categorias: string[]; valores: number[]; metas: number[] };
     backlog: { categorias: string[]; valores: number[] };
@@ -131,6 +141,10 @@ export function montarEspelhoSemana(dados: Dados, cfg: ConfigLinkVivo): EspelhoS
   const saidasNaMaioria = medidasFila.length > 0 && saidasOkCount * 2 > medidasFila.length;
 
   const analise = analisarSemanaPorCategoria(aplicarEtapas(cards, gov), cardsAnteriores, dados.pessoas);
+  const excedente = analisarExcedente(abertas, gov.extrato, dados.pessoas);
+  const consumoTempo = analisarConsumoTempo(abertas, excedente.codigosExcedente);
+  const sle = slePorTipo(fotosDoProjeto(dados, projeto, true), configFluxo);
+  const pdi = calcularProbabilidadePdi(historico, abertas, sle, metaDoMes(sexta), excedente.totalHoras, analise.totais.capacidade);
 
   const corte = agoraLocal().slice(0, 10);
   const auditoria = auditarFila(cards, cardsAnteriores, corte, dados.pessoas);
@@ -217,6 +231,9 @@ export function montarEspelhoSemana(dados: Dados, cfg: ConfigLinkVivo): EspelhoS
       ...(linhaAtual?.qualidadePct !== undefined ? { qualidadePct: linhaAtual.qualidadePct } : {}),
     },
     analise,
+    excedente,
+    consumoTempo,
+    pdi,
     compromissos,
     capacidades,
     historicoFila: historico.map((l) => ({
@@ -232,6 +249,16 @@ export function montarEspelhoSemana(dados: Dados, cfg: ConfigLinkVivo): EspelhoS
         categorias: capacidades.map((c) => c.nome),
         estimado: capacidades.map((c) => c.utilizado),
         capacidade: capacidades.map((c) => c.capacidade),
+      },
+      planejadoExcedente: {
+        categorias: excedente.porPessoa.map((p) => p.nome),
+        planejado: excedente.porPessoa.map((p) => p.horasPlanejado),
+        excedente: excedente.porPessoa.map((p) => p.horasExcedente),
+        capacidade: excedente.porPessoa.map((p) => p.capacidade),
+      },
+      palavrasChave: {
+        categorias: consumoTempo.palavrasChave.map((k) => k.termo),
+        horas: consumoTempo.palavrasChave.map((k) => k.horas),
       },
       fluxo: {
         categorias: fluxo.map((l) => dataCurta(l.semana)),

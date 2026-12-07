@@ -14,6 +14,7 @@
   import { page } from '$app/state';
   import { segundaDaSemana, somarDias } from '@supervisao/core';
   import { aoSalvar, carregar, type Dados } from '#lib/armazenamento.ts';
+  import { iniciarMonitorRetornos } from '#lib/retornosResumo.svelte.ts';
   import { sincronizarLinksVivosEmSegundoPlano } from '#lib/semana/linkVivo.ts';
   import AppShell from '#lib/shell/AppShell.svelte';
   import { lembrarContexto, lerContextoBarra, listarProjetos, publicarContexto, type ContextoBarra } from '#lib/shell/contexto.ts';
@@ -32,6 +33,7 @@
   const projetoTravado = $derived(page.url.pathname === '/painel');
 
   $effect(() => aoSalvar((salvos) => sincronizarLinksVivosEmSegundoPlano(salvos)));
+  $effect(() => { if (!aberta) void iniciarMonitorRetornos(); });
 
   $effect(() =>
   {

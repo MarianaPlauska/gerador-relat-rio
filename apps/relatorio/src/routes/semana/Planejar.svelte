@@ -25,6 +25,7 @@
     NOMES_CATEGORIA, RECOMENDACAO_FATIAR, bufferPeloHistorico, calibracao, capacidadeComBuffer, rightSizing, sugerirPrazoSLE, wipPorPessoa,
     type ConfigFluxo, type MapaSle,
   } from '#lib/fluxo/motorFluxo.ts';
+  import { analisarExcedente } from '#lib/semana/analiseTempo.ts';
   import { aplicarEtapas, etapasVisiveis } from './etapas.ts';
 
   let {
@@ -75,6 +76,8 @@
   }));
   const horas = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
   const codigosRisco = $derived(new Set(riscos.map(({ card }) => card.codigo)));
+  const excedente = $derived(analisarExcedente(abertas, gov.extrato, dados.pessoas));
+  const codigosExcedente = $derived(new Set(excedente.codigosExcedente.map((c) => c.toUpperCase())));
   let filtroPessoa = $state('todos');
   let filtroRisco = $state('todas');
   const opcoesPessoa = $derived([
@@ -84,7 +87,36 @@
       .map((pessoa) => ({ id: pessoa.id, label: pessoa.nome.split(' ')[0] ?? pessoa.nome })),
   ]);
   const visiveis = $derived(linhas.filter(({ card }) =>
-    (filtroPessoa === 'todos' || dono(card) === filtroPessoa) && (filtroRisco === 'todas' || codigosRisco.has(card.codigo))));
+  {
+    const pessoaOk = filtroPessoa === 'todos' || dono(card) === filtroPessoa;
+    if (!pessoaOk) return false;
+    if (filtroRisco === 'riscos') return codigosRisco.has(card.codigo);
+    if (filtroRisco === 'excedentes') return codigosExcedente.has(card.codigo.toUpperCase());
+    return true;
+  }));
+  const opcoesFiltroLista = $derived([
+    { id: 'todas', label: 'Todas' },
+    { id: 'riscos', label: `Só riscos de prazo (${riscos.length})` },
+    ...(excedente.extratoCongelado ? [{ id: 'excedentes', label: `Só excedentes (${excedente.totalCards})` }] : []),
+  ]);
+  const colunasRepriorizar = [
+    { id: 'codigo', label: 'Card', kind: 'code' as const },
+    { id: 'demanda', label: 'Demanda', kind: 'text' as const },
+    { id: 'pessoa', label: 'Quem', kind: 'text' as const },
+    { id: 'horas', label: 'Horas', kind: 'metric' as const },
+    { id: 'motivo', label: 'Por que repriorizar', kind: 'text' as const },
+  ];
+  const linhasRepriorizar = $derived(excedente.repriorizar.map((item) => ({
+    id: item.codigo,
+    deviation: true,
+    cells: {
+      codigo: item.codigo,
+      demanda: item.titulo,
+      pessoa: item.responsavel,
+      horas: item.horas ? `${horas(item.horas)}h` : '—',
+      motivo: item.motivo,
+    },
+  })));
   let aberta = $state('');
   let gavetaDemanda = $state(false);
   let gavetaCapacidade = $state(false);
@@ -140,20 +172,24 @@
     { id: 'previsao', label: 'Previsão', kind: 'date' as const },
     { id: 'tamanho', label: 'Tamanho', kind: 'text' as const },
   ];
-  const tabela = $derived(visiveis.map(({ card, sugerido, tamanho }) => ({
-    id: card.codigo,
-    deviation: codigosRisco.has(card.codigo),
-    selected: card.codigo === aberta,
-    cells: {
-      codigo: card.codigo,
-      demanda: card.titulo || card.assunto || 'Sem título',
-      pessoa: nome(dono(card)),
-      prioridade: card.prioridadeCard || '—',
-      horas: horasDaDemanda(card) ? `${horas(horasDaDemanda(card))}h` : '—',
-      previsao: dataCurta(sugerido),
-      tamanho: tamanho.fatiar ? 'Fatiar' : 'Cabe',
-    },
-  })));
+  const tabela = $derived(visiveis.map(({ card, sugerido, tamanho }) =>
+  {
+    const ehExc = codigosExcedente.has(card.codigo.toUpperCase());
+    return {
+      id: card.codigo,
+      deviation: codigosRisco.has(card.codigo) || ehExc,
+      selected: card.codigo === aberta,
+      cells: {
+        codigo: card.codigo,
+        demanda: card.titulo || card.assunto || 'Sem título',
+        pessoa: nome(dono(card)),
+        prioridade: card.prioridadeCard || '—',
+        horas: horasDaDemanda(card) ? `${horas(horasDaDemanda(card))}h` : '—',
+        previsao: dataCurta(sugerido),
+        tamanho: ehExc ? (tamanho.fatiar ? 'Excedente · Fatiar' : 'Excedente') : tamanho.fatiar ? 'Fatiar' : 'Cabe',
+      },
+    };
+  }));
 
   function abrirDemanda(codigo: string)
   {
@@ -693,16 +729,39 @@
     {/if}
   </div>
 
+  {#if excedente.extratoCongelado && excedente.totalCards > 0}
+    <div class="impacto-excedente">
+      <div class="selos">
+        <StatusLozenge tone="warn">
+          Excedente pós-congelamento: {excedente.totalCards} {excedente.totalCards === 1 ? 'demanda' : 'demandas'} ({horas(excedente.totalHoras)}h)
+        </StatusLozenge>
+        {#each excedente.porPessoa.filter((p) => p.cardsExcedente > 0) as pessoa (pessoa.pessoaId)}
+          <StatusLozenge tone={pessoa.estouroHoras > 0 ? 'danger' : 'neutral'}>
+            {pessoa.nome.split(' ')[0]}: +{horas(pessoa.horasExcedente)}h{pessoa.estouroHoras > 0 ? ` (estouro de ${horas(pessoa.estouroHoras)}h)` : ''}
+          </StatusLozenge>
+        {/each}
+      </div>
+      {#if linhasRepriorizar.length}
+        <DataTable
+          columns={colunasRepriorizar}
+          rows={linhasRepriorizar}
+          caption="Demandas sugeridas para repriorizar ou adiar para absorver o excedente sem estourar o prazo"
+          onrowclick={abrirDemanda}
+        />
+      {/if}
+    </div>
+  {/if}
+
   {#if !linhas.length}
     <EmptyState title="Nenhuma demanda aberta" text="Esta leitura não tem demanda em aberto. Importe o CSV no Diário do painel para montar o extrato." />
   {:else if tabelaAberta}
     <div class="filtros">
       <SegmentedControl label="Filtrar por pessoa" bind:value={filtroPessoa} options={opcoesPessoa} />
       <SegmentedControl
-        label="Só riscos de prazo"
+        label="Filtrar por risco ou excedente"
         bind:value={filtroRisco}
         emphasis="riscos"
-        options={[{ id: 'todas', label: 'Todas' }, { id: 'riscos', label: `Só riscos de prazo (${riscos.length})` }]}
+        options={opcoesFiltroLista}
       />
     </div>
     <DataTable
@@ -893,10 +952,18 @@
     padding-top: var(--space-12);
     border-top: 1px solid var(--color-line);
   }
-  .miolo
+  .miolo,
+  .impacto-excedente
   {
     display: grid;
     gap: var(--space-12);
+  }
+  .impacto-excedente
+  {
+    padding: var(--space-12);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface);
   }
   .barra-planejar
   {

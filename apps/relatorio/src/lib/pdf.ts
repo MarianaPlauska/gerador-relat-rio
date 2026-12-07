@@ -24,6 +24,7 @@ import { NOMES_NO_PRAZO, calibracao, configDe, fechamentoDaSemana, slePorTipo, w
 import { fotosDoProjeto } from './visao.ts';
 import { explicarSituacao, formatarEmissao } from './situacao.ts';
 import { MODELOS_EXECUTIVOS, painelExecutivo } from './textosExecutivo.ts';
+import { analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi } from './semana/analiseTempo.ts';
 import { analisarSemanaPorCategoria, classificarDemanda, fotoAnteriorDoProjeto } from './semana/classificacao.ts';
 
 const LARGURA = 515;
@@ -940,6 +941,62 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     }
     if ((notas.incluir?.telemetria ?? true) && temLeitura && comGraficos)
     {
+      const abertasPdf = cards.filter((c) => !estaConcluido(c));
+      const configPdf = configDe(dados.fluxo);
+      const slePdf = slePorTipo(fotosDoProjeto(dados, atual.foto?.pasta ?? dados.prefixo, true), configPdf);
+      const excedentePdf = analisarExcedente(abertasPdf, govSemana.extrato, dados.pessoas);
+      const consumoPdf = analisarConsumoTempo(abertasPdf, excedentePdf.codigosExcedente);
+      const pdiPdf = calcularProbabilidadePdi(filaDesenho, abertasPdf, slePdf, metaDoMes(ctx.fim), excedentePdf.totalHoras, analiseCategorias.totais.capacidade);
+
+      conteudo.push(kpis([
+        {
+          rotulo: `Probabilidade PDI (meta ${pdiPdf.metaPrazo}%)`,
+          valor: `${pdiPdf.probabilidadePct}%`,
+          detalhe: `Margem de risco: ${pdiPdf.margemRisco} ${pdiPdf.margemRisco === 1 ? 'entrega' : 'entregas'}`,
+          cor: pdiPdf.tom === 'success' ? cores.verde : pdiPdf.tom === 'warning' ? cores.amarelo : cores.vermelho,
+        },
+        {
+          rotulo: 'SLE P50 / P85 (Suporte)',
+          valor: `${pdiPdf.p50Suporte}d / ${pdiPdf.p85Suporte}d`,
+          detalhe: 'Dias úteis até concluir',
+        },
+        {
+          rotulo: 'SLE P50 / P85 (Sistema)',
+          valor: `${pdiPdf.p50Sistema}d / ${pdiPdf.p85Sistema}d`,
+          detalhe: 'Dias úteis até concluir',
+        },
+        {
+          rotulo: 'Excedente pós-congelamento',
+          valor: excedentePdf.extratoCongelado ? `${excedentePdf.totalCards} (${casa(excedentePdf.totalHoras)}h)` : 'Sem extrato',
+          detalhe: excedentePdf.totalCards ? 'Entrou após segunda' : 'Dentro do extrato congelado',
+          cor: excedentePdf.totalCards ? cores.amarelo : cores.verde,
+        },
+      ]));
+      conteudo.push(p(pdiPdf.resumo));
+
+      if (excedentePdf.totalCards > 0 && excedentePdf.porPessoa.length)
+      {
+        const barrasExc = excedentePdf.porPessoa.map((pessoa) => ({
+          rotulo: pessoa.nome.split(' ')[0] ?? pessoa.nome,
+          partes: [
+            { valor: pessoa.horasPlanejado, cor: cores.marca },
+            { valor: pessoa.horasExcedente, cor: cores.amarelo },
+          ],
+        }));
+        conteudo.push(figura('Planejado e Excedente por pessoa (horas)', svgBarrasEmpilhadas(barrasExc, { largura: 450, fonte: 'Texto' }), 450, 'extrato congelado e leitura atual'));
+        conteudo.push(p('Horas planejadas originalmente na segunda-feira (verde) somadas ao excedente que entrou depois (âmbar).'));
+      }
+
+      if (consumoPdf.palavrasChave.length)
+      {
+        const barrasTemas = consumoPdf.palavrasChave.map((item) => ({
+          rotulo: item.termo,
+          partes: [{ valor: item.horas || item.quantidade, cor: cores.marca }],
+        }));
+        conteudo.push(figura('Temas e palavras-chave que mais consomem tempo', svgBarrasEmpilhadas(barrasTemas, { largura: 450, fonte: 'Texto' }), 450, 'títulos e horas das demandas abertas'));
+        conteudo.push(p('Assuntos recorrentes ordenados pelas horas consumidas na semana.'));
+      }
+
       const fluxo = filaDesenho.filter((h) => h.entradas !== undefined || h.saidas !== undefined);
       const barrasFluxo = (fluxo.length ? fluxo : [{ semana: atual.inicio, entradas: 0, saidas: 0 }]).map((h) => ({ rotulo: dataCurta(h.semana), antes: h.entradas ?? 0, agora: h.saidas ?? 0 }));
       conteudo.push(figura('Entradas e saídas do backlog', svgBarrasComparadas(barrasFluxo, { largura: 450, fonte: 'Texto', max: Math.max(1, ...barrasFluxo.map((h) => Math.max(h.antes, h.agora))), sufixo: '', legendaAntes: 'entradas', legendaAgora: 'saídas' }), 450, 'governança semanal'));

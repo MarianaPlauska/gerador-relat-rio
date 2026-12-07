@@ -8,8 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "lint:css": "stylelint \"src/lib/styles/**/*.css\" \"src/lib/ui/**/*.{css,svelte}\" \"src/lib/shell/**/*.svelte\" \"src/routes/entrar/**/*.svelte\" \"src/routes/+page.svelte\" \"src/routes/painel/**/*.svelte\" \"src/routes/semana/**/*.svelte\" \"src/routes/ritual/**/*.svelte\" \"src/routes/consultor/**/*.svelte\" \"src/routes/relatorio/**/*.svelte\" \"src/routes/modelos/**/*.svelte\" \"src/routes/vivos/**/*.svelte\"",
-    "lint": "eslint \"src/lib/ui/**/*.svelte\" \"src/lib/brand-lab/**/*.svelte\" \"src/lib/shell/**/*.svelte\" \"src/routes/brand-lab/**/*.svelte\" \"src/routes/ui-kit/**/*.svelte\" \"src/routes/entrar/**/*.svelte\" \"src/routes/semana/**/*.svelte\" \"src/routes/ritual/**/*.svelte\" \"src/routes/consultor/**/*.svelte\" \"src/routes/relatorio/**/*.svelte\" \"src/routes/modelos/**/*.svelte\" \"src/routes/vivos/**/*.svelte\"",
+    "lint:css": "stylelint \"src/lib/styles/**/*.css\" \"src/lib/ui/**/*.{css,svelte}\" \"src/lib/shell/**/*.svelte\" \"src/routes/entrar/**/*.svelte\" \"src/routes/+page.svelte\" \"src/routes/painel/**/*.svelte\" \"src/routes/semana/**/*.svelte\" \"src/routes/ritual/**/*.svelte\" \"src/routes/consultor/**/*.svelte\" \"src/routes/relatorio/**/*.svelte\" \"src/routes/modelos/**/*.svelte\" \"src/routes/vivos/**/*.svelte\" \"src/routes/ler/**/*.svelte\"",
+    "lint": "eslint \"src/lib/ui/**/*.svelte\" \"src/lib/brand-lab/**/*.svelte\" \"src/lib/shell/**/*.svelte\" \"src/routes/brand-lab/**/*.svelte\" \"src/routes/ui-kit/**/*.svelte\" \"src/routes/entrar/**/*.svelte\" \"src/routes/semana/**/*.svelte\" \"src/routes/ritual/**/*.svelte\" \"src/routes/consultor/**/*.svelte\" \"src/routes/relatorio/**/*.svelte\" \"src/routes/modelos/**/*.svelte\" \"src/routes/vivos/**/*.svelte\" \"src/routes/ler/**/*.svelte\"",
     "test": "vitest run src/lib/fluxo"
   },
   "dependencies": {

@@ -13,6 +13,7 @@ export default {
     '!src/routes/relatorio/**',
     '!src/routes/modelos/**',
     '!src/routes/vivos/**',
+    '!src/routes/ler/**',
     'src/lib/brand/**',
     'src/lib/brand-lab/**',
     'src/lib/fluxo/**',

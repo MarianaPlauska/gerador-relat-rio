@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
   import { agoraLocal, estaConcluido, segundaDaSemana, somarDias, type CorSemaforo } from '@supervisao/core';
   import { carregar, salvar, salvarAgora, type Dados, type GovernancaSemana, type NotasRelatorio } from '#lib/armazenamento.ts';
   import { capacidadeComBuffer, configDe, slePorTipo } from '#lib/fluxo/motorFluxo.ts';
@@ -7,6 +8,8 @@
   import { linkDe, nuvemLigada } from '#lib/links.ts';
   import { nuvem } from '#lib/nuvem.svelte.ts';
   import { baixarPdf } from '#lib/pdf.ts';
+  import { retornosResumo } from '#lib/retornosResumo.svelte.ts';
+  import { analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi } from '#lib/semana/analiseTempo.ts';
   import { analisarSemanaPorCategoria, fotoAnteriorDoProjeto } from '#lib/semana/classificacao.ts';
   import { chaveLinkVivo, desativarLinkVivo, publicarOuAtualizarLinkVivo } from '#lib/semana/linkVivo.ts';
   import { baixarXlsxSemana } from '#lib/semana/xlsxSemana.ts';
@@ -20,6 +23,7 @@
   import Icon from '#lib/ui/Icon.svelte';
   import Input from '#lib/ui/Input.svelte';
   import LineChart from '#lib/ui/LineChart.svelte';
+  import MetricCard from '#lib/ui/MetricCard.svelte';
   import ExpandableRow from '#lib/ui/ExpandableRow.svelte';
   import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
   import Select from '#lib/ui/Select.svelte';
@@ -87,8 +91,13 @@
   const pessoas = $derived(dados.pessoas.filter((pessoa) => !pessoa.removidaDaOrganizacao));
   const abertas = $derived(aplicarEtapas(cards.filter((card) => !estaConcluido(card)), gov));
   const capacidades = $derived(pessoas.map((pessoa) => capacidadeComBuffer(pessoa, abertas, config)));
+  const capacidadeTotal = $derived(capacidades.reduce((soma, p) => soma + p.capacidade, 0));
+  const excedenteSemana = $derived(analisarExcedente(abertas, gov.extrato, dados.pessoas));
+  const consumoTempo = $derived(analisarConsumoTempo(abertas, excedenteSemana.codigosExcedente));
+  const pdiSemana = $derived(calcularProbabilidadePdi(historico, abertas, sle, metaDoMes(sexta), excedenteSemana.totalHoras, capacidadeTotal));
   const temGraficos = $derived(
-    (capacidades.length ? 1 : 0)
+    (excedenteSemana.porPessoa.length ? 1 : 0)
+    + (consumoTempo.palavrasChave.length ? 1 : 0)
     + (fluxo.length ? 1 : 0)
     + (prazo.length ? 1 : 0)
     + (backlog.length ? 1 : 0)
@@ -450,6 +459,9 @@
       {:else if ciclo !== undefined && ciclo >= 3}
         <StatusLozenge tone="neutral">Modo autônomo</StatusLozenge>
       {/if}
+      <Button variant={retornosResumo.duvidas > 0 ? 'danger' : 'ghost'} size="compact" onclick={() => goto('/retornos')}>
+        Ver retornos ({retornosResumo.total})
+      </Button>
       <Button variant="secondary" onclick={abrirLinkVivo}>
         {#if linkVivoAtivo}<span class="ponto-ativo" aria-hidden="true"></span>{/if}
         <Icon name="copy" />
@@ -600,16 +612,57 @@
     ]}
   />
 
-  <ExpandableRow title="Gráficos e telemetria" meta={temGraficos ? `${temGraficos} gráficos` : 'Sem leitura'}>
+  <ExpandableRow title="Gráficos e telemetria" meta={temGraficos ? `${temGraficos} gráficos · PDI ${pdiSemana.probabilidadePct}%` : 'Sem leitura'}>
+    <div class="painel-pdi">
+      <MetricCard
+        label={`Probabilidade PDI (meta ${pdiSemana.metaPrazo}%)`}
+        value={`${pdiSemana.probabilidadePct}%`}
+        detail={pdiSemana.resumo}
+        progress={pdiSemana.probabilidadePct}
+        tone={pdiSemana.tom}
+      />
+      <MetricCard
+        label="SLE P50 / P85"
+        value={`${pdiSemana.p50Suporte}d–${pdiSemana.p85Suporte}d · ${pdiSemana.p50Sistema}d–${pdiSemana.p85Sistema}d`}
+        detail="Suporte (esq.) e Sistema (dir.) em dias úteis até concluir"
+        tone="brand"
+      />
+      <MetricCard
+        label="Excedente pós-congelamento"
+        value={excedenteSemana.extratoCongelado ? `${excedenteSemana.totalCards} (${excedenteSemana.totalHoras}h)` : 'Sem extrato'}
+        detail={excedenteSemana.totalCards ? 'Demandas que entraram após congelar segunda' : 'Nenhuma demanda fora do extrato congelado'}
+        tone={excedenteSemana.totalCards ? 'warning' : 'success'}
+      />
+    </div>
+    {#if consumoTempo.porTipo.some((t) => t.quantidade > 0)}
+      <div class="selos">
+        {#each consumoTempo.porTipo.filter((t) => t.quantidade > 0) as tipo (tipo.id)}
+          <StatusLozenge tone={tipo.id === 'excedente' ? 'warn' : 'neutral'}>
+            {tipo.label}: {tipo.horas}h ({tipo.pctHoras}% · {tipo.quantidade})
+          </StatusLozenge>
+        {/each}
+      </div>
+    {/if}
     <div class="grade">
-      {#if capacidades.length}
+      {#if excedenteSemana.porPessoa.length}
         <BarChart
-          label="Carga por pessoa"
+          label="Planejado × Excedente × Capacidade por pessoa"
           unit="h"
-          categories={capacidades.map((pessoa) => pessoa.nome)}
+          categories={excedenteSemana.porPessoa.map((pessoa) => pessoa.nome)}
           series={[
-            { id: 'estimado', label: 'Horas estimadas', values: capacidades.map((pessoa) => Math.round((pessoa.planejado + pessoa.suporte) * 10) / 10), tone: 'accent' },
-            { id: 'capacidade', label: 'Capacidade semanal', values: capacidades.map((pessoa) => pessoa.capacidade), tone: 'muted' },
+            { id: 'planejado', label: 'Planejado', values: excedenteSemana.porPessoa.map((pessoa) => pessoa.horasPlanejado), tone: 'accent' },
+            { id: 'excedente', label: 'Excedente', values: excedenteSemana.porPessoa.map((pessoa) => pessoa.horasExcedente), tone: 'warn' },
+            { id: 'capacidade', label: 'Capacidade semanal', values: excedenteSemana.porPessoa.map((pessoa) => pessoa.capacidade), tone: 'muted' },
+          ]}
+        />
+      {/if}
+      {#if consumoTempo.palavrasChave.length}
+        <BarChart
+          label="Temas e palavras-chave que mais consomem tempo"
+          unit="h"
+          categories={consumoTempo.palavrasChave.map((k) => `${k.termo} (${k.quantidade})`)}
+          series={[
+            { id: 'horas', label: 'Horas consumidas', values: consumoTempo.palavrasChave.map((k) => k.horas), tone: 'accent' },
           ]}
         />
       {/if}
@@ -814,6 +867,13 @@
     margin: 0;
     accent-color: var(--color-accent);
     cursor: pointer;
+  }
+  .painel-pdi
+  {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: var(--space-12);
+    padding: var(--space-12) 0;
   }
   .grade
   {

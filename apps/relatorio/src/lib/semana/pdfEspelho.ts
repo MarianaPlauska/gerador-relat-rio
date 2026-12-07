@@ -7,7 +7,7 @@ import display700 from '@fontsource/schibsted-grotesk/files/schibsted-grotesk-la
 import texto400 from '@fontsource/source-sans-3/files/source-sans-3-latin-400-normal.woff?url';
 import texto400i from '@fontsource/source-sans-3/files/source-sans-3-latin-400-italic.woff?url';
 import texto600 from '@fontsource/source-sans-3/files/source-sans-3-latin-600-normal.woff?url';
-import { cores, svgBarrasComparadas, svgLinhas } from '../graficos.ts';
+import { cores, svgBarrasComparadas, svgBarrasEmpilhadas, svgLinhas } from '../graficos.ts';
 import type { EspelhoSemanaPublico } from './linkVivo.ts';
 
 let fontesProntas: Promise<void> | undefined;
@@ -194,10 +194,19 @@ export async function baixarPdfEspelho(espelho: EspelhoSemanaPublico): Promise<v
     ));
   }
 
+  if (espelho.pdi)
+  {
+    conteudo.push(h1('Probabilidade de cumprimento do PDI'));
+    conteudo.push(
+      { text: espelho.pdi.resumo, fontSize: 10.5, bold: true, color: cores.tinta, margin: [0, 0, 0, 4] },
+      { text: `Probabilidade estimada: ${espelho.pdi.probabilidadePct}% · Meta do mês: ≥ ${espelho.pdi.metaPrazo}% · Margem de risco: ${espelho.pdi.margemRisco} entrega(s) · SLE Suporte P50 ${espelho.pdi.p50Suporte}d / P85 ${espelho.pdi.p85Suporte}d · Sistema P50 ${espelho.pdi.p50Sistema}d / P85 ${espelho.pdi.p85Sistema}d.`, fontSize: 9, color: cores.suave, margin: [0, 0, 0, 8] },
+    );
+  }
+
   if (espelho.partes.graficos)
   {
     const g = espelho.graficos;
-    const temAlgum = g.carga.categorias.length || g.fluxo.categorias.length || g.prazo.categorias.length || g.backlog.categorias.length;
+    const temAlgum = g.carga.categorias.length || g.fluxo.categorias.length || g.prazo.categorias.length || g.backlog.categorias.length || (g.planejadoExcedente?.categorias.length ?? 0) || (g.palavrasChave?.categorias.length ?? 0);
     if (temAlgum)
     {
       conteudo.push(h1('Telemetria e gráficos'));
@@ -211,6 +220,31 @@ export async function baixarPdfEspelho(espelho: EspelhoSemanaPublico): Promise<v
         conteudo.push(
           { svg: svgBarrasComparadas(barras, { largura: 440, fonte: 'Texto', max: Math.max(40, ...barras.map((b) => Math.max(b.antes, b.agora))), sufixo: 'h', legendaAntes: 'capacidade', legendaAgora: 'estimado' }), width: 440, alignment: 'center', margin: [0, 4, 0, 4] },
           { text: 'Horas planejadas na semana frente à capacidade disponível de cada pessoa.', fontSize: 8.5, color: cores.suave, margin: [0, 0, 0, 10] },
+        );
+      }
+      if (g.planejadoExcedente?.categorias.length)
+      {
+        const barras = g.planejadoExcedente.categorias.map((nome, i) => ({
+          rotulo: nome,
+          partes: [
+            { valor: Math.round((g.planejadoExcedente!.planejado[i] ?? 0) * 10) / 10, cor: cores.marca },
+            { valor: Math.round((g.planejadoExcedente!.excedente[i] ?? 0) * 10) / 10, cor: cores.amarelo },
+          ],
+        }));
+        conteudo.push(
+          { svg: svgBarrasEmpilhadas(barras, { largura: 440, fonte: 'Texto' }), width: 440, alignment: 'center', margin: [0, 4, 0, 4] },
+          { text: 'Horas planejadas no extrato de segunda (verde) somadas ao excedente pós-congelamento (âmbar) por pessoa.', fontSize: 8.5, color: cores.suave, margin: [0, 0, 0, 10] },
+        );
+      }
+      if (g.palavrasChave?.categorias.length)
+      {
+        const barras = g.palavrasChave.categorias.map((tema, i) => ({
+          rotulo: tema,
+          partes: [{ valor: Math.round((g.palavrasChave!.horas[i] ?? 0) * 10) / 10, cor: cores.tinta }],
+        }));
+        conteudo.push(
+          { svg: svgBarrasEmpilhadas(barras, { largura: 440, fonte: 'Texto' }), width: 440, alignment: 'center', margin: [0, 4, 0, 4] },
+          { text: 'Temas e palavras-chave recorrentes nas demandas que mais consumiram horas da equipe na semana.', fontSize: 8.5, color: cores.suave, margin: [0, 0, 0, 10] },
         );
       }
       if (g.fluxo.categorias.length)

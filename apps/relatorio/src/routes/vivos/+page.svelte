@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
   import { agoraLocal, segundaDaSemana, somarDias } from '@supervisao/core';
   import { carregar, salvar, salvarAgora, type ConfigLinkVivo, type Dados } from '#lib/armazenamento.ts';
   import { linkDe, nuvemLigada } from '#lib/links.ts';
   import { acharModelo } from '#lib/modelos.ts';
   import { nuvem } from '#lib/nuvem.svelte.ts';
+  import { retornosResumo } from '#lib/retornosResumo.svelte.ts';
   import { dataCurta, semanasDisponiveis } from '#lib/semana.ts';
   import { chaveLinkVivo, desativarLinkVivo, publicarOuAtualizarLinkVivo } from '#lib/semana/linkVivo.ts';
   import { lerSessao } from '#lib/sessao.ts';
@@ -250,10 +252,15 @@
       <h1>Links ao vivo</h1>
       <p class="nota">Links públicos que atualizam sozinhos sempre que você edita o Diário ou a Semana — a gestão acompanha sem precisar de login.</p>
     </div>
-    <Button variant="primary" onclick={abrirCriar}>
-      <Icon name="copy" />
-      Criar link ao vivo
-    </Button>
+    <div class="acoes">
+      <Button variant={retornosResumo.duvidas > 0 ? 'danger' : 'secondary'} onclick={() => goto('/retornos')}>
+        Ver retornos ({retornosResumo.total})
+      </Button>
+      <Button variant="primary" onclick={abrirCriar}>
+        <Icon name="copy" />
+        Criar link ao vivo
+      </Button>
+    </div>
   </header>
 
   {#if aviso}<p class="aviso">{aviso}</p>{/if}
@@ -267,12 +274,18 @@
   {:else}
     <ul class="lista">
       {#each links as { chave, cfg } (chave)}
+        {@const ret = retornosResumo.porCodigo[cfg.codigo]}
         <li class="linha">
           <div class="info">
             <div class="titulo-linha">
               <strong>{cfg.titulo}</strong>
               <StatusLozenge tone={cfg.ativo ? 'brand' : 'neutral'}>{cfg.ativo ? 'Ativo' : 'Desativado'}</StatusLozenge>
               <StatusLozenge tone="neutral">{cfg.projeto} · {textoSemana(cfg.semana)}</StatusLozenge>
+              {#if ret && ret.total > 0}
+                <StatusLozenge tone={ret.duvidas > 0 ? 'danger' : 'info'}>
+                  {ret.total} {ret.total === 1 ? 'retorno' : 'retornos'}{ret.duvidas > 0 ? ` · ${ret.duvidas} dúvida(s)` : ''}
+                </StatusLozenge>
+              {/if}
             </div>
             <p class="nota">
               Para {cfg.destinatario} · Última atualização: {hora(cfg.atualizadoEm)}

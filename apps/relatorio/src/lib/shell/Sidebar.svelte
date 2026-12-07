@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '#lib/ui/Icon.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
+  import { retornosResumo } from '#lib/retornosResumo.svelte.ts';
   import { gruposMenu, inicioMenu, type GrupoMenu, type ItemMenu } from './navigation';
 
   let {
@@ -122,7 +123,14 @@
     aria-current={ativo(item.href) ? 'page' : undefined}
     title={item.dica}
     onclick={() => ir()}
-  >{item.nome}</a>
+  >
+    <span>{item.nome}</span>
+    {#if item.href === '/retornos' && retornosResumo.total > 0}
+      <span class="contador" data-alerta={retornosResumo.duvidas > 0 ? 'true' : undefined}>
+        {retornosResumo.total}
+      </span>
+    {/if}
+  </a>
 {/snippet}
 
 <style>
@@ -198,6 +206,8 @@
   {
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
     min-height: var(--space-32);
     padding: 0 var(--space-16);
     border-radius: var(--radius-none);
@@ -205,6 +215,26 @@
     font-family: var(--font-ui);
     font-size: var(--font-size-ui);
     text-decoration: none;
+  }
+  .contador
+  {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--space-20);
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-control);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .contador[data-alerta='true']
+  {
+    background: var(--color-danger);
+    color: var(--color-on-accent);
   }
   .grupo .item
   {
