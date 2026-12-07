@@ -11,6 +11,7 @@ export default {
     '!src/routes/ritual/**',
     '!src/routes/consultor/**',
     '!src/routes/relatorio/**',
+    '!src/routes/modelos/**',
     'src/lib/brand/**',
     'src/lib/brand-lab/**',
     'src/lib/fluxo/**',

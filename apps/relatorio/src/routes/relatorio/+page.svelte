@@ -1,29 +1,29 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { agoraLocal, alternarItem, filtrarRegistros, idCurto, itemFeito, novoVivo, progressoVivo, resumoSugerido, segundaDaSemana, somarDias, type Bloco, type CorSemaforo } from '@supervisao/core';
-  import { carregar, hidratarImagens, salvar, type Dados, type NotasRelatorio } from '#lib/armazenamento.ts';
-  import { montarInterativo } from '#lib/interativo.ts';
+  import { carregar, hidratarImagens, salvar, salvarAgora, type Dados, type NotasRelatorio } from '#lib/armazenamento.ts';
   import EscreverComIa from '#lib/EscreverComIa.svelte';
   import ListaDeBlocos from '#lib/ListaDeBlocos.svelte';
-  import { atualizarConteudo, linkDe, publicar } from '#lib/links.ts';
+  import { linkDe, nuvemLigada } from '#lib/links.ts';
   import { nuvem, textoDoErro } from '#lib/nuvem.svelte.ts';
   import { acharModelo, blocosDoRelatorio, chaveDoRelatorio, ehPronto, novoId, todosModelos } from '#lib/modelos.ts';
   import { historicoDasSemanas, metaDoMes } from '#lib/governanca.ts';
   import { baixarPdf, gerarPdf, numeroDoRelatorio } from '#lib/pdf.ts';
   import { baixarTexto, copiar, textoPacote, textoTeams } from '#lib/saidas.ts';
   import { contextoDoRelatorio, dataCurta, dataMedia, hoje, periodoDaSemana, semaforoDoRelatorio, semanasDisponiveis, type Periodo } from '#lib/semana.ts';
+  import { analisarSemanaPorCategoria, fotoAnteriorDoProjeto } from '#lib/semana/classificacao.ts';
+  import { chaveLinkVivo, desativarLinkVivo, publicarOuAtualizarLinkVivo } from '#lib/semana/linkVivo.ts';
+  import { baixarXlsxSemana } from '#lib/semana/xlsxSemana.ts';
+  import { lerSessao } from '#lib/sessao.ts';
   import { explicarSituacao, NOMES_SITUACAO } from '#lib/situacao.ts';
   import type { CapaRelatorio, PartesPdf, RedacaoDiretoria } from '#lib/armazenamento.ts';
   import { auditarFila, frasesDaAuditoria, semanasComLeitura } from '#lib/auditoriaFila.ts';
   import { MODELOS_EXECUTIVOS, painelExecutivo } from '#lib/textosExecutivo.ts';
   import TextoComCitacoes from '#lib/TextoComCitacoes.svelte';
   import { citadosNoTexto, fraseDoImpacto, impactoDaConclusao } from '#lib/impacto.ts';
-  import BarChart from '#lib/ui/BarChart.svelte';
-  import Button from '#lib/ui/Button.svelte';
-  import Input from '#lib/ui/Input.svelte';
-  import LineChart from '#lib/ui/LineChart.svelte';
-  import Select from '#lib/ui/Select.svelte';
+  import { BarChart, Button, Icon, Input, LineChart, MetricCard, Select, StatusLozenge } from '#lib/ui/index.ts';
   import { dataDaDemanda, nomeDoDono } from '#lib/visao.ts';
+  import { comDonoCadastrado } from '../semana/fila.ts';
 
   let dados = $state<Dados>(carregar());
   // quem chega de um relatório vivo traz o período na URL
@@ -294,25 +294,89 @@
     blocos: $state.snapshot(blocos) as Bloco[],
   });
 
-  // link interativo: o mesmo conteúdo do relatório, em página web com marcas e comentários
+  const projetoAtual = $derived(ctx.atual.foto?.pasta || dados.prefixo || 'DEV');
+  const semanaRef = $derived(periodo.livre ? segundaDaSemana(periodo.fim) : semana);
+  const chaveVivo = $derived(chaveLinkVivo(projetoAtual, semanaRef));
+  const linkVivoAtual = $derived(dados.linksVivosSemana?.[chaveVivo]);
+  const linkVivoAtivo = $derived(!!linkVivoAtual?.ativo && !!linkVivoAtual?.codigo);
+  const cardsComDono = $derived(comDonoCadastrado(demandasPdf, dados.pessoas));
+  const fotoAnteriorRel = $derived(fotoAnteriorDoProjeto(dados, ctx.atual.foto, projetoAtual));
+  const cardsAnterioresRel = $derived(fotoAnteriorRel ? comDonoCadastrado(fotoAnteriorRel.cards ?? [], dados.pessoas) : undefined);
+  const analiseRelatorio = $derived(analisarSemanaPorCategoria(cardsComDono, cardsAnterioresRel, dados.pessoas));
+  const totAnalise = $derived(analiseRelatorio.totais);
+  const situacaoAtual = $derived(situacaoParaLink());
+  const linhaFilaAtual = $derived(filaRelatorio.at(-1));
+  const metaAtual = $derived(metaDoMes(periodo.fim));
+  const horasFmt = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+
   const logada = $derived(nuvem.estado === 'ok' || nuvem.estado === 'sincronizando' || nuvem.estado === 'erro');
-  const codigoLink = $derived(notas.links?.[modelo.id]);
   let publicando = $state(false);
+  let desativandoLink = $state(false);
+  let emitindoExcel = $state(false);
   let erroLink = $state('');
-  let ignoradas = $state<string[]>([]);
+  let avisoLink = $state('');
+
+  function sugerirElaboradoPor(): string
+  {
+    const candidatos = [
+      nuvem.nome?.trim(),
+      lerSessao()?.nome?.trim(),
+      dados.identificacao.elaboradoPor?.trim(),
+    ].filter((valor): valor is string => !!valor);
+    return candidatos.find((nome) => /\s+/.test(nome)) ?? candidatos[0] ?? '';
+  }
+
+  function situacaoParaLink(): { codigo: 'no_prazo' | 'atencao' | 'em_risco' | 'personalizado'; texto: string }
+  {
+    const cor = notas.semaforo ?? semaforoAuto;
+    if (cor === 'verde') return { codigo: 'no_prazo', texto: 'No prazo' };
+    if (cor === 'amarelo') return { codigo: 'atencao', texto: 'Atenção' };
+    if (cor === 'vermelho') return { codigo: 'em_risco', texto: 'Em risco' };
+    return { codigo: 'personalizado', texto: notas.capa?.situacao?.trim() || 'Acompanhamento' };
+  }
 
   async function publicarLink()
   {
+    if (!nuvemLigada())
+    {
+      erroLink = 'Entre na sua conta para publicar o link vivo.';
+      return;
+    }
     publicando = true;
     erroLink = '';
+    avisoLink = '';
     try
     {
-      const { relatorio, ignoradas: fora } = montarInterativo(entrada());
-      ignoradas = fora;
-      if (!relatorio.secoes.length) throw new Error('Este modelo não tem nenhum ponto que dê para publicar. Use o modelo Interativo.');
-      if (codigoLink) await atualizarConteudo(codigoLink, relatorio);
-      else anotar('links', { ...notas.links, [modelo.id]: await publicar(relatorio) });
-      await copiarSaida('link', linkDe((notas.links ?? {})[modelo.id] ?? codigoLink ?? ''));
+      const instantaneo = $state.snapshot(dados) as Dados;
+      const sit = situacaoParaLink();
+      const salvo = await publicarOuAtualizarLinkVivo(
+        instantaneo,
+        {
+          projeto: projetoAtual,
+          semana: semanaRef,
+          titulo: tituloCapa,
+          elaboradoPor: sugerirElaboradoPor(),
+          destinatario: dados.identificacao.destinatario || 'Diretoria / Gestão',
+          situacao: sit.codigo,
+          situacaoTexto: sit.texto,
+          periodo: periodoCapa,
+          nota: notas.abertura ?? notas.resumo ?? '',
+          destaques: notas.destaques ?? notas.proximosPassos ?? '',
+          partes: {
+            fila: parteLigada('fila'),
+            demandas: parteLigada('demandas'),
+            capacidade: parteLigada('capacidade'),
+            graficos: parteLigada('graficos'),
+            categorias: parteLigada('categorias'),
+            movimentacoes: parteLigada('movimentacoes'),
+          },
+        },
+        linkVivoAtual?.codigo,
+      );
+      dados.linksVivosSemana = { ...dados.linksVivosSemana, [chaveVivo]: salvo };
+      salvarAgora($state.snapshot(dados) as Dados);
+      await copiarSaida('link', linkDe(salvo.codigo));
+      avisoLink = 'Link vivo publicado e copiado.';
     }
     catch (x)
     {
@@ -321,6 +385,60 @@
     finally
     {
       publicando = false;
+    }
+  }
+
+  async function desativarLinkAtual()
+  {
+    if (!linkVivoAtual?.codigo) return;
+    desativandoLink = true;
+    erroLink = '';
+    avisoLink = '';
+    try
+    {
+      await desativarLinkVivo(linkVivoAtual.codigo);
+      dados.linksVivosSemana = {
+        ...dados.linksVivosSemana,
+        [chaveVivo]: { ...linkVivoAtual, ativo: false },
+      };
+      salvarAgora($state.snapshot(dados) as Dados);
+      avisoLink = 'Link vivo desativado.';
+    }
+    catch (x)
+    {
+      erroLink = x instanceof Error && !('code' in x) ? x.message : textoDoErro(x);
+    }
+    finally
+    {
+      desativandoLink = false;
+    }
+  }
+
+  async function exportarExcel()
+  {
+    emitindoExcel = true;
+    erro = '';
+    try
+    {
+      const sit = situacaoParaLink();
+      await baixarXlsxSemana(analiseRelatorio, {
+        titulo: tituloCapa,
+        projeto: projetoAtual,
+        periodo: periodoCapa,
+        elaboradoPor: sugerirElaboradoPor(),
+        destinatario: dados.identificacao.destinatario || 'Diretoria / Gestão',
+        situacao: sit.texto,
+        semana: semanaRef,
+        fim: periodo.fim,
+      });
+    }
+    catch (x)
+    {
+      erro = `Não consegui gerar o Excel: ${String(x)}`;
+    }
+    finally
+    {
+      emitindoExcel = false;
     }
   }
 
@@ -654,27 +772,46 @@
     </div>
 
     <div class="bloco">
-      <h2>Enviar por link (interativo)</h2>
-      <p class="dica">Quem receber lê no navegador, marca Ciente, Concordo ou Dúvida em cada ponto e comenta. As respostas chegam em <a href="/retornos">Retornos</a>. Sem conta para quem recebe.</p>
+      <h2>Link vivo interativo</h2>
+      <p class="dica">Funciona com qualquer modelo. Gera um link público somente-leitura que se atualiza automaticamente quando você edita o Diário ou a Semana.</p>
       {#if nuvem.estado === 'desligada'}
         <p class="aviso">Precisa da nuvem ligada. Veja Meu perfil.</p>
       {:else if !logada}
         <p class="aviso">Entre na sua conta para publicar. <a href="/entrar">Entrar</a></p>
       {:else}
         <div class="saidas">
-          <Button variant="secondary" disabled={publicando} loading={publicando} onclick={publicarLink}>{publicando ? 'Publicando...' : codigoLink ? 'Atualizar o link' : 'Publicar link'}</Button>
-          {#if codigoLink}
-            <Button variant="ghost" onclick={() => copiarSaida('link', linkDe(codigoLink))}>{copiado === 'link' ? 'Link copiado!' : 'Copiar link'}</Button>
-            <a class="botao" href="/retornos?c={codigoLink}">Ver retornos</a>
+          <Button variant="secondary" disabled={publicando} loading={publicando} onclick={publicarLink}>
+            <Icon name="copy" />
+            {linkVivoAtivo ? 'Atualizar e copiar link vivo' : 'Publicar / Copiar link vivo'}
+          </Button>
+          {#if linkVivoAtivo && linkVivoAtual}
+            <div class="linha-vivo">
+              <StatusLozenge tone="brand">Link vivo ativo</StatusLozenge>
+              <Button variant="ghost" size="compact" onclick={() => copiarSaida('link', linkDe(linkVivoAtual.codigo))}>
+                <Icon name="copy" />
+                {copiado === 'link' ? 'Link copiado!' : 'Copiar link'}
+              </Button>
+              <Button variant="ghost" size="compact" loading={desativandoLink} onclick={desativarLinkAtual}>
+                Desativar link
+              </Button>
+            </div>
           {/if}
         </div>
-        {#if codigoLink}<p class="dica">Atualizar troca o conteúdo e mantém o mesmo link e as respostas já recebidas.</p>{/if}
-        {#if ignoradas.length}<p class="dica">Só no PDF, fora do link: {ignoradas.join(', ')}.</p>{/if}
+        {#if avisoLink}<p class="aviso-ok">{avisoLink}</p>{/if}
         {#if erroLink}<p class="aviso">{erroLink}</p>{/if}
       {/if}
     </div>
 
-    <Button variant="primary" onclick={async () => { try { erro = ''; await baixarPdf(entrada()); } catch (x) { erro = `Não consegui baixar o PDF: ${String(x)}`; } }}>Baixar PDF</Button>
+    <div class="acoes-principais">
+      <Button variant="primary" onclick={async () => { try { erro = ''; await baixarPdf(entrada()); } catch (x) { erro = `Não consegui baixar o PDF: ${String(x)}`; } }}>
+        <Icon name="pdf" />
+        Baixar PDF
+      </Button>
+      <Button variant="secondary" loading={emitindoExcel} onclick={exportarExcel}>
+        <Icon name="sheet" />
+        Exportar Excel (.xlsx)
+      </Button>
+    </div>
     <div class="saidas">
       <Button variant="ghost" size="compact" onclick={() => copiarSaida('teams', textoTeams(dados, ctx, notas))}>{copiado === 'teams' ? 'Copiado!' : 'Copiar mensagem do Teams'}</Button>
       <Button variant="ghost" size="compact" onclick={() => copiarSaida('pacote', textoPacote(dados, ctx, notas))}>{copiado === 'pacote' ? 'Copiado!' : 'Copiar pacote para IA'}</Button>
@@ -682,46 +819,95 @@
     </div>
   </aside>
 
-  <section class="previa">
-    <h2>Telemetria</h2>
-    {#if cargaRelatorio.length}
-      <BarChart
-        label="Carga por pessoa"
-        unit="h"
-        categories={cargaRelatorio.map((pessoa) => pessoa.nome)}
-        series={[
-          { id: 'planejado', label: 'Horas planejadas', values: cargaRelatorio.map((pessoa) => pessoa.planejado), tone: 'accent' },
-          { id: 'capacidade', label: 'Capacidade semanal', values: cargaRelatorio.map((pessoa) => pessoa.capacidade), tone: 'muted' },
-        ]}
+  <section class="previa" aria-label="Prévia viva do relatório">
+    <header class="cabeca-previa">
+      <div>
+        <div class="selos-previa">
+          <StatusLozenge tone="neutral">{projetoCapa}</StatusLozenge>
+          <StatusLozenge tone={situacaoAtual.codigo === 'no_prazo' ? 'brand' : situacaoAtual.codigo === 'atencao' ? 'warn' : situacaoAtual.codigo === 'em_risco' ? 'danger' : 'neutral'}>{situacaoAtual.texto}</StatusLozenge>
+          {#if linkVivoAtivo}
+            <StatusLozenge tone="brand">Link vivo ativo</StatusLozenge>
+          {/if}
+        </div>
+        <h2>{tituloCapa}</h2>
+        <p class="dica">{periodoCapa} · Modelo {modelo.nome}</p>
+      </div>
+    </header>
+
+    <div class="grade-kpis">
+      <MetricCard
+        label="Demandas ativas"
+        value={String(totAnalise.totalDemandas)}
+        detail={`Suporte: ${totAnalise.qtdSuporte} · Ajustes: ${totAnalise.qtdAjustes} · Sistema: ${totAnalise.qtdSistema}`}
+        tone="brand"
       />
-    {/if}
-    {#if fluxoRelatorio.length}
-      <BarChart
-        label="Entradas × saídas por semana"
-        categories={fluxoRelatorio.map((linha) => dataCurta(linha.semana))}
-        series={[
-          { id: 'entradas', label: 'Entradas', values: fluxoRelatorio.map((linha) => linha.entradas ?? 0), tone: 'accent' },
-          { id: 'saidas', label: 'Saídas', values: fluxoRelatorio.map((linha) => linha.saidas ?? 0), tone: 'ink' },
-        ]}
+      <MetricCard
+        label="Tempo hábil restante"
+        value={`${horasFmt(totAnalise.tempoHabilRestante)}h`}
+        detail={`Capacidade ${horasFmt(totAnalise.capacidade)}h · Alocado ${horasFmt(totAnalise.horasAlocadas)}h`}
+        tone={totAnalise.tempoHabilRestante < 0 ? 'danger' : 'success'}
       />
-    {/if}
-    {#if prazoRelatorio.length}
-      <LineChart
-        label="Evolução semanal do percentual no prazo"
-        unit="%"
-        categories={prazoRelatorio.map((linha) => dataCurta(linha.semana))}
-        series={[{ id: 'prazo', label: 'No prazo', values: prazoRelatorio.map((linha) => linha.prazoPct ?? 0), tone: 'accent' }]}
-        reference={{ label: 'Meta do mês', values: prazoRelatorio.map((linha) => metaDoMes(linha.semana)) }}
+      <MetricCard
+        label="Entregas no prazo"
+        value={linhaFilaAtual?.prazoPct !== undefined ? `${linhaFilaAtual.prazoPct}%` : '—'}
+        detail={`Meta do mês: ≥ ${metaAtual}%`}
+        progress={linhaFilaAtual?.prazoPct}
+        tone={linhaFilaAtual?.prazoPct === undefined ? 'brand' : linhaFilaAtual.prazoPct >= metaAtual ? 'success' : 'danger'}
       />
+    </div>
+
+    <div class="selos-previa">
+      {#if parteLigada('fila')}<StatusLozenge tone="neutral">Fila e prazos</StatusLozenge>{/if}
+      {#if parteLigada('demandas')}<StatusLozenge tone="neutral">Demandas e riscos</StatusLozenge>{/if}
+      {#if parteLigada('categorias')}<StatusLozenge tone="neutral">Suporte × Ajustes × Sistema</StatusLozenge>{/if}
+      {#if parteLigada('capacidade')}<StatusLozenge tone="neutral">Capacidade</StatusLozenge>{/if}
+      {#if parteLigada('movimentacoes')}<StatusLozenge tone="neutral">Movimentações</StatusLozenge>{/if}
+      {#if parteLigada('graficos')}<StatusLozenge tone="neutral">Gráficos</StatusLozenge>{/if}
+    </div>
+
+    {#if cargaRelatorio.length || fluxoRelatorio.length || prazoRelatorio.length || backlogRelatorio.length}
+      <div class="grade-graficos">
+        {#if cargaRelatorio.length}
+          <BarChart
+            label="Carga por pessoa"
+            unit="h"
+            categories={cargaRelatorio.map((pessoa) => pessoa.nome)}
+            series={[
+              { id: 'planejado', label: 'Horas planejadas', values: cargaRelatorio.map((pessoa) => pessoa.planejado), tone: 'accent' },
+              { id: 'capacidade', label: 'Capacidade semanal', values: cargaRelatorio.map((pessoa) => pessoa.capacidade), tone: 'muted' },
+            ]}
+          />
+        {/if}
+        {#if fluxoRelatorio.length}
+          <BarChart
+            label="Entradas × saídas por semana"
+            categories={fluxoRelatorio.map((linha) => dataCurta(linha.semana))}
+            series={[
+              { id: 'entradas', label: 'Entradas', values: fluxoRelatorio.map((linha) => linha.entradas ?? 0), tone: 'accent' },
+              { id: 'saidas', label: 'Saídas', values: fluxoRelatorio.map((linha) => linha.saidas ?? 0), tone: 'ink' },
+            ]}
+          />
+        {/if}
+        {#if prazoRelatorio.length}
+          <LineChart
+            label="Evolução semanal do percentual no prazo"
+            unit="%"
+            categories={prazoRelatorio.map((linha) => dataCurta(linha.semana))}
+            series={[{ id: 'prazo', label: 'No prazo', values: prazoRelatorio.map((linha) => linha.prazoPct ?? 0), tone: 'accent' }]}
+            reference={{ label: 'Meta do mês', values: prazoRelatorio.map((linha) => metaDoMes(linha.semana)) }}
+          />
+        {/if}
+        {#if backlogRelatorio.length}
+          <LineChart
+            label="Evolução do backlog"
+            categories={backlogRelatorio.map((linha) => dataCurta(linha.semana))}
+            series={[{ id: 'backlog', label: 'Backlog', values: backlogRelatorio.map((linha) => linha.backlog ?? 0), tone: 'ink' }]}
+          />
+        {/if}
+      </div>
     {/if}
-    {#if backlogRelatorio.length}
-      <LineChart
-        label="Evolução do backlog"
-        categories={backlogRelatorio.map((linha) => dataCurta(linha.semana))}
-        series={[{ id: 'backlog', label: 'Backlog', values: backlogRelatorio.map((linha) => linha.backlog ?? 0), tone: 'ink' }]}
-      />
-    {/if}
-    <span class="etiqueta">prévia{gerando ? ' · atualizando...' : ''}</span>
+
+    <span class="etiqueta">prévia do PDF{gerando ? ' · atualizando...' : ''}</span>
     {#if erro}<p class="aviso">{erro}</p>{/if}
     {#if previa}
       <iframe src={previa} title="Prévia do relatório"></iframe>
@@ -735,9 +921,10 @@
   main
   {
     display: grid;
-    grid-template-columns: minmax(20rem, 28rem) minmax(0, 1fr);
+    grid-template-columns: minmax(360px, 460px) 1fr;
     gap: var(--space-24);
-    max-width: 1320px;
+    align-items: start;
+    max-width: 1360px;
     margin: 0 auto;
     padding: var(--space-24) var(--space-16) var(--space-48);
   }
@@ -855,11 +1042,62 @@
     font-size: var(--font-size-xs);
     font-variant-numeric: tabular-nums;
   }
-  .previa { align-content: start; }
+  .previa
+  {
+    position: sticky;
+    top: var(--space-16);
+    align-content: start;
+    gap: var(--space-16);
+    max-height: calc(100vh - var(--space-32));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    min-width: 0;
+  }
+  .acoes-principais
+  {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-8);
+  }
+  .linha-vivo,
+  .selos-previa
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+  }
+  .aviso-ok
+  {
+    margin: 0;
+    color: var(--color-accent);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .cabeca-previa
+  {
+    display: grid;
+    gap: var(--space-8);
+    padding-bottom: var(--space-12);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .cabeca-previa h2 { margin-top: var(--space-8); }
+  .grade-kpis
+  {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: var(--space-12);
+  }
+  .grade-graficos
+  {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: var(--space-16);
+  }
   iframe
   {
     width: 100%;
-    min-height: 70vh;
+    min-height: 62vh;
     border: 1px solid var(--color-line);
     border-radius: var(--radius-panel);
     background: var(--color-surface);
@@ -882,5 +1120,12 @@
   @media (width <= 1000px)
   {
     main { grid-template-columns: 1fr; }
+    .previa
+    {
+      position: static;
+      max-height: none;
+      overflow-y: visible;
+    }
+    .acoes-principais { grid-template-columns: 1fr; }
   }
 </style>
