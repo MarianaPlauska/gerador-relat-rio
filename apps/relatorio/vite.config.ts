@@ -41,6 +41,10 @@ function ouvirIa(caminho: string, tratar: (entrada: unknown) => Promise<unknown>
 }
 
 export default defineConfig({
+  server: {
+    host: true,
+    allowedHosts: true,
+  },
   // pasta fixa: sem opções, na Vercel o adapter grava em .vercel/output e o vercel.json não acha o site
   plugins: [
     ouvirIa('/api/ia/organizar', organizar, 'Não consegui organizar o texto.'),
