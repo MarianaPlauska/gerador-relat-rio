@@ -24,7 +24,7 @@ import { NOMES_NO_PRAZO, calibracao, configDe, fechamentoDaSemana, slePorTipo, w
 import { fotosDoProjeto } from './visao.ts';
 import { explicarSituacao, formatarEmissao } from './situacao.ts';
 import { MODELOS_EXECUTIVOS, painelExecutivo } from './textosExecutivo.ts';
-import { analisarSemanaPorCategoria, fotoAnteriorDoProjeto } from './semana/classificacao.ts';
+import { analisarSemanaPorCategoria, classificarDemanda, fotoAnteriorDoProjeto } from './semana/classificacao.ts';
 
 const LARGURA = 515;
 const corTendencia: Record<Tendencia, string> = { melhorou: cores.verde, piorou: cores.vermelho, igual: cores.suave, neutra: cores.suave };
@@ -752,28 +752,32 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     const govSemana = dados.governancaSemanal?.[atual.inicio] ?? {};
     if (comDemandas && auditoria.compromissos.length)
     {
-      const causaDeItem = (item: (typeof auditoria.compromissos)[number]) =>
-        govSemana.causaPorItem?.[item.codigo]?.trim() || (item.causa ? ROTULO_CAUSA[item.causa] : '');
-      const temDependencia = auditoria.compromissos.some((item) => !!item.dependencia?.trim());
-      const temCausa = auditoria.compromissos.some((item) => !!causaDeItem(item));
-      const temAtraso = auditoria.compromissos.some((item) => !!item.atrasoDias);
-      const cabecalhoComp = ['Demanda', 'Prazo'];
-      const largurasComp: (number | string)[] = ['*', 55];
-      if (temDependencia) { cabecalhoComp.push('Dependência'); largurasComp.push('*'); }
-      if (temCausa) { cabecalhoComp.push('Causa'); largurasComp.push(86); }
-      if (temAtraso) { cabecalhoComp.push('Atraso'); largurasComp.push(44); }
-      conteudo.push(tabela('Compromissos com prazo ou dependência', cabecalhoComp, auditoria.compromissos.map((item) =>
+      const traco = { text: '—', fontSize: 8, color: cores.suave, alignment: 'center' as const };
+      const causaDeItem = (item: (typeof auditoria.compromissos)[number]): string =>
+      {
+        const manual = govSemana.causaPorItem?.[item.codigo]?.trim();
+        if (manual) return manual;
+        if (item.causa) return ROTULO_CAUSA[item.causa];
+        const card = porCodigo.get(item.codigo);
+        const relacionados = (card?.cardsRelacionados ?? []).map((c) => c.trim()).filter(Boolean);
+        if (relacionados.length) return `Aguardando ${relacionados.join(', ')}`;
+        if (item.dependencia?.trim()) return tx(item.dependencia.replace(/^depende de\s+/i, 'Aguardando '));
+        if (card && classificarDemanda(card) === 'suporte') return 'Demanda de suporte';
+        if ((item.atrasoDias ?? 0) > 0 || card?.situacao === 'atrasado' || card?.ritmoPainel === 'atrasado') return 'Acima do prazo previsto';
+        if (card?.etapaAtualStatus === 'parada_na_fila' || /parad|bloquead|aguard/i.test(card?.statusCard ?? '')) return 'Parada na fila';
+        return '';
+      };
+      conteudo.push(tabela('Compromissos com prazo ou dependência', ['Demanda', 'Prazo', 'Dependência', 'Causa', 'Atraso'], auditoria.compromissos.map((item) =>
       {
         const causa = causaDeItem(item);
-        const linha: TableCell[] = [
+        return [
           { text: item.titulo ? `${item.codigo}: ${tx(item.titulo)}` : item.codigo, fontSize: 8 },
-          item.prazo ? { text: dataCurta(item.prazo), font: 'Maquina', fontSize: 8 } : branco,
+          item.prazo ? { text: dataCurta(item.prazo), font: 'Maquina', fontSize: 8 } : traco,
+          item.dependencia?.trim() ? { text: tx(item.dependencia), fontSize: 8 } : traco,
+          causa ? { text: tx(causa), fontSize: 8 } : traco,
+          item.atrasoDias ? { text: `${item.atrasoDias} ${item.atrasoDias === 1 ? 'dia' : 'dias'}`, font: 'Maquina', fontSize: 8 } : traco,
         ];
-        if (temDependencia) linha.push(item.dependencia ? { text: tx(item.dependencia), fontSize: 8 } : branco);
-        if (temCausa) linha.push(causa ? { text: tx(causa), fontSize: 8 } : branco);
-        if (temAtraso) linha.push(item.atrasoDias ? { text: `${item.atrasoDias} ${item.atrasoDias === 1 ? 'dia' : 'dias'}`, fontSize: 8 } : branco);
-        return linha;
-      }), largurasComp, 'descrição da demanda e governança da semana'));
+      }), ['*', 52, 84, 96, 44], 'descrição da demanda e governança da semana'));
     }
     if (comCategorias && (analiseCategorias.pessoas.length || analiseCategorias.demandas.length))
     {
