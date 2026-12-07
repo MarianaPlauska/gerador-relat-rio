@@ -9,16 +9,7 @@
   import { baixarPdf } from '#lib/pdf.ts';
   import { contextoDoRelatorio, dataCurta, periodoDaSemana } from '#lib/semana.ts';
   import { painelExecutivo } from '#lib/textosExecutivo.ts';
-  import Button from '#lib/ui/Button.svelte';
-  import DataTable from '#lib/ui/DataTable.svelte';
-  import EmptyState from '#lib/ui/EmptyState.svelte';
-  import Icon from '#lib/ui/Icon.svelte';
-  import Input from '#lib/ui/Input.svelte';
-  import MetricBar from '#lib/ui/MetricBar.svelte';
-  import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
-  import Select from '#lib/ui/Select.svelte';
-  import SideDrawer from '#lib/ui/SideDrawer.svelte';
-  import StatusLozenge from '#lib/ui/StatusLozenge.svelte';
+  import { Button, DataTable, EmptyState, Icon, Input, MetricBar, SegmentedControl, Select, SideDrawer, StatusLozenge } from '#lib/ui/index.ts';
   import { horasDaDemanda } from '#lib/visao.ts';
   import
   {
@@ -53,7 +44,7 @@
     avisoLeitura: string;
     garantirGov: () => GovernancaSemana;
     publicarGov: () => void;
-    gravarAgora: () => void;
+    gravarAgora: () => void | Promise<void>;
   } = $props();
 
   const gov = $derived<GovernancaSemana>(dados.governancaSemanal?.[semana] ?? {});
@@ -188,12 +179,29 @@
 
   const diffImportacao = $derived.by<DiffImportacao[]>(() =>
   {
-    const existentes = new Map(cards.map((c) => [c.codigo.toUpperCase(), c]));
+    const codigoNormalizado = (codigo: string) => codigo.trim().toUpperCase();
+    const existentes = new Map<string, CardSnapshot>();
+    for (const linha of gov.extrato?.linhas ?? [])
+    {
+      const card: CardSnapshot = {
+        codigo: linha.codigo,
+        titulo: linha.titulo,
+        responsaveis: linha.responsavel && linha.responsavel !== 'Sem responsável' ? [linha.responsavel] : [],
+        origens: ['demandas'],
+        ...(linha.responsavel && linha.responsavel !== 'Sem responsável' ? { responsavelEtapaAtual: linha.responsavel } : {}),
+        ...(linha.prioridade ? { prioridadeCard: linha.prioridade } : {}),
+        ...(linha.prazo ? { vencimento: linha.prazo } : {}),
+        ...(linha.horas ? { horasEstimadas: linha.horas } : {}),
+      };
+      existentes.set(codigoNormalizado(linha.codigo), card);
+    }
+    // A leitura corrente vence o snapshot de segunda para os campos que mudaram depois do congelamento.
+    for (const card of cards) existentes.set(codigoNormalizado(card.codigo), card);
     return [...lidosImportacao]
       .sort(compararPrioridadeEPrazo)
       .map((card) =>
       {
-        const atual = existentes.get(card.codigo.toUpperCase());
+        const atual = existentes.get(codigoNormalizado(card.codigo));
         if (!atual) return { card, tipo: 'novo' as const, mudancas: ['Novo card'] };
         const mudancas: string[] = [];
         const prazoAtual = (prazoCsv(atual) ?? '').slice(0, 10);
@@ -210,7 +218,7 @@
         }
         const donoAtual = dono(atual) ?? '';
         const donoNovo = dono(card) ?? '';
-        if (donoNovo && donoNovo !== donoAtual)
+        if (donoNovo && nome(donoNovo).trim().toLocaleLowerCase('pt-BR') !== nome(donoAtual).trim().toLocaleLowerCase('pt-BR'))
         {
           mudancas.push(`Responsável: ${nome(donoAtual)} → ${nome(donoNovo)}`);
         }
@@ -363,7 +371,7 @@
       return;
     }
     const mapa = new Map<string, CardSnapshot>();
-    for (const item of [...lidosImportacao, ...encontrados]) mapa.set(item.codigo.toUpperCase(), item);
+    for (const item of [...lidosImportacao, ...encontrados]) mapa.set(item.codigo.trim().toUpperCase(), item);
     lidosImportacao = [...mapa.values()];
     avisoImportacao = `${lidosImportacao.length} ${lidosImportacao.length === 1 ? 'demanda lida' : 'demandas lidas'}. Confira as diferenças abaixo antes de adicionar.`;
   }
@@ -550,17 +558,17 @@
     gravarAgora();
   }
 
-  function marcarApresentado(sim: boolean)
+  async function marcarApresentado(sim: boolean)
   {
     const g = garantirGov();
     g.extratoSegundaApresentado = sim;
     if (sim) g.extratoApresentadoEm = agoraLocal();
     else delete g.extratoApresentadoEm;
     publicarGov();
-    gravarAgora();
+    await gravarAgora();
   }
 
-  function congelarSnapshot()
+  async function congelarSnapshot()
   {
     const g = garantirGov();
     if (g.extrato) return;
@@ -578,7 +586,7 @@
       }),
     };
     publicarGov();
-    gravarAgora();
+    await gravarAgora();
   }
 
   async function emitirPdf()
@@ -598,7 +606,7 @@
     erro = '';
     try
     {
-      congelarSnapshot();
+      await congelarSnapshot();
       await emitirPdf();
     }
     catch (falha)
@@ -944,38 +952,14 @@
       {#if avisoImportacao}<p class="nota">{avisoImportacao}</p>{/if}
       {#if erroAdicionar}<p class="erro">{erroAdicionar}</p>{/if}
       {#if diffImportacao.length}
-        <div class="selos">
-          <StatusLozenge tone={novosEAlterados.length ? 'brand' : 'neutral'}>
-            Novos / Diferentes: {novosEAlterados.length}
-          </StatusLozenge>
-          {#if iguaisImportacao.length}
-            <StatusLozenge tone="neutral">
-              Já existentes sem mudança: {iguaisImportacao.length} (ignorados)
-            </StatusLozenge>
-          {/if}
-          {#if gov.extrato && novosEAlterados.length}
-            <StatusLozenge tone="warn">Entram marcados como Excedente</StatusLozenge>
-          {/if}
-        </div>
+        <p class="resumo-importacao">{novosEAlterados.filter((item) => item.tipo === 'novo').length} novas · {novosEAlterados.filter((item) => item.tipo === 'alterado').length} alteradas · {iguaisImportacao.length} já estão no plano</p>
         {#if novosEAlterados.length}
           <ul class="lista-lidos">
             {#each novosEAlterados as item (item.card.codigo)}
-              <li class:excedente={!!gov.extrato}>
-                <div class="card-pessoa-topo">
-                  <strong>{item.card.codigo}</strong>
-                  <div class="selos">
-                    <StatusLozenge tone={item.tipo === 'novo' ? 'warn' : 'info'}>
-                      {item.tipo === 'novo' ? 'Novo' : 'Alterado'}
-                    </StatusLozenge>
-                    {#if item.card.prioridadeCard}
-                      <StatusLozenge tone="neutral">{item.card.prioridadeCard}</StatusLozenge>
-                    {/if}
-                  </div>
-                </div>
-                <span>{item.card.titulo || item.card.assunto || 'Sem título'}</span>
-                <span class="diff-detalhe">
-                  {item.mudancas.join(' · ')}{prazoCsv(item.card) ? ` · Prazo ${dataCurta(prazoCsv(item.card))}` : ''}
-                </span>
+              <li>
+                <code>{item.card.codigo.trim().toUpperCase()}</code>
+                <span title={item.card.titulo || item.card.assunto || 'Sem título'}>{item.card.titulo || item.card.assunto || 'Sem título'}</span>
+                <small>{item.tipo === 'novo' ? 'Novo' : item.mudancas[0]?.startsWith('Prazo:') ? 'Prazo alterado' : item.mudancas[0]?.split(':')[0] ?? 'Alterada'}</small>
               </li>
             {/each}
           </ul>
@@ -983,7 +967,7 @@
             Adicionar {novosEAlterados.length} {novosEAlterados.length === 1 ? 'demanda' : 'demandas'} à semana
           </Button>
         {:else}
-          <p class="nota">Todas as demandas lidas já existem na semana sem alterações.</p>
+          <p class="nota">Nenhuma demanda nova ou alterada nesta leitura.</p>
         {/if}
       {/if}
     {/if}
@@ -1276,8 +1260,7 @@
     cursor: pointer;
   }
   .card-pessoa:hover { background: var(--color-hover); }
-  .card-pessoa.excedente,
-  .lista-lidos li.excedente
+  .card-pessoa.excedente
   {
     background: var(--alerta-fundo);
     box-shadow: var(--shadow-warn-row);
@@ -1302,8 +1285,7 @@
     font-family: var(--font-ui);
     font-size: var(--font-size-ui);
   }
-  .card-pessoa-meta,
-  .diff-detalhe
+  .card-pessoa-meta
   {
     color: var(--color-muted);
     font-family: var(--font-ui);
@@ -1365,28 +1347,32 @@
   .lista-lidos
   {
     display: grid;
-    gap: var(--space-8);
+    gap: 0;
     margin: 0;
     padding: 0;
+    border-top: 1px solid var(--color-line);
     list-style: none;
   }
   .lista-lidos li
   {
     display: grid;
-    gap: var(--space-4);
-    padding: var(--space-8);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-control);
-    font-family: var(--font-ui);
+    grid-template-columns: 6rem minmax(0, 1fr) 7rem;
+    align-items: center;
+    gap: var(--space-8);
+    min-width: 0;
+    padding: var(--space-8) 0;
+    border-bottom: 1px solid var(--color-line);
     font-size: var(--font-size-sm);
   }
-  .lista-lidos strong
+  .lista-lidos code
   {
     color: var(--color-ink);
     font-family: var(--font-mono);
     font-size: var(--font-size-xs);
   }
-  .lista-lidos span { color: var(--color-muted); }
+  .lista-lidos span { overflow: hidden; color: var(--color-ink); text-overflow: ellipsis; white-space: nowrap; }
+  .lista-lidos small { color: var(--color-muted); font-size: var(--font-size-xs); }
+  .resumo-importacao { margin: 0; color: var(--color-muted); font-size: var(--font-size-sm); }
   progress { width: 100%; }
   .etapa > :global(label) { flex: 1; min-width: 8rem; }
   @media (width <= 800px)

@@ -243,7 +243,9 @@ export interface ResumoEmailSemana
 {
   objetivo: string;
   necessidade: string;
+  prerequisitosTexto?: string;
   bloqueiosTexto?: string;
+  resultadoSemana?: string;
   prerequisitos: DemandaResumoSemana[];
   bloqueios: DemandaResumoSemana[];
   vinculadas: DemandaResumoSemana[];
@@ -400,7 +402,24 @@ export function mesclarDados(remoto: Dados, local: Dados): Dados
     marcasCalendario: unirPor(r.marcasCalendario, l.marcasCalendario, (item) => item.id),
     controle: unirMapa(r.controle, l.controle),
     relatorios: unirMapa(r.relatorios, l.relatorios),
-    governancaSemanal: unirMapa(r.governancaSemanal, l.governancaSemanal),
+    governancaSemanal: Object.fromEntries([...new Set([...Object.keys(r.governancaSemanal ?? {}), ...Object.keys(l.governancaSemanal ?? {})])].map((semana) =>
+    {
+      const nuvem = r.governancaSemanal?.[semana] ?? {};
+      const navegador = l.governancaSemanal?.[semana] ?? {};
+      return [semana, {
+        ...nuvem,
+        ...navegador,
+        extrato: navegador.extrato ?? nuvem.extrato,
+        etapasPorItem: { ...nuvem.etapasPorItem, ...navegador.etapasPorItem },
+        horasReaisPorItem: { ...nuvem.horasReaisPorItem, ...navegador.horasReaisPorItem },
+        sinalizado48hPorItem: { ...nuvem.sinalizado48hPorItem, ...navegador.sinalizado48hPorItem },
+        prazoAssumido: { ...nuvem.prazoAssumido, ...navegador.prazoAssumido },
+        causaPorItem: { ...nuvem.causaPorItem, ...navegador.causaPorItem },
+        fatiar: { ...nuvem.fatiar, ...navegador.fatiar },
+        renegociacoes: { ...nuvem.renegociacoes, ...navegador.renegociacoes },
+        fechamento: { ...nuvem.fechamento, ...navegador.fechamento },
+      }];
+    })),
     anotacoesDemandas: unirMapa(r.anotacoesDemandas, l.anotacoesDemandas),
     filaManual: unirMapa(r.filaManual, l.filaManual),
     fluxo: { ...r.fluxo, ...l.fluxo, bufferPorPessoa: { ...r.fluxo?.bufferPorPessoa, ...l.fluxo?.bufferPorPessoa } },
@@ -414,6 +433,7 @@ export function mesclarDados(remoto: Dados, local: Dados): Dados
     regrasDescarte: [...new Set([...(r.regrasDescarte ?? []), ...(l.regrasDescarte ?? [])])],
     origensPersonalizadas: [...new Set([...(r.origensPersonalizadas ?? []), ...(l.origensPersonalizadas ?? [])])],
     onboardingFeito: r.onboardingFeito || l.onboardingFeito,
+    resumosEmailSemana: unirMapa(r.resumosEmailSemana, l.resumosEmailSemana),
   });
 }
 
@@ -503,10 +523,10 @@ export function salvar(dados: Dados): void
   for (const fn of ouvintesSalvar) fn(dados);
 }
 
-export function salvarAgora(dados: Dados): void
+export async function salvarAgora(dados: Dados): Promise<void>
 {
   salvar(dados);
-  void enviarPendenteAgora();
+  await enviarPendenteAgora();
 }
 
 // troca o estado local pelo arquivo e manda essa cópia para o Firebase, mesmo que a nuvem esteja mais nova
