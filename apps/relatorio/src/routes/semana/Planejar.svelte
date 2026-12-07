@@ -22,7 +22,7 @@
   import { horasDaDemanda } from '#lib/visao.ts';
   import
   {
-    NOMES_CATEGORIA, RECOMENDACAO_FATIAR, bufferPeloHistorico, calibracao, capacidadeComBuffer, rightSizing, sugerirPrazoSLE, wipPorPessoa,
+    RECOMENDACAO_FATIAR, bufferPeloHistorico, calibracao, capacidadeComBuffer, rightSizing, sugerirPrazoSLE, wipPorPessoa,
     type ConfigFluxo, type MapaSle,
   } from '#lib/fluxo/motorFluxo.ts';
   import { analisarExcedente } from '#lib/semana/analiseTempo.ts';
@@ -123,14 +123,7 @@
   let gavetaAdicionar = $state(false);
   let capacidadeAberta = $state(true);
   let tabelaAberta = $state(true);
-  const tudoRecolhido = $derived(!capacidadeAberta && !tabelaAberta);
-
-  function alternarTudo()
-  {
-    const proximo = tudoRecolhido;
-    capacidadeAberta = proximo;
-    tabelaAberta = proximo;
-  }
+  const planejamentoFechado = $derived(!!gov.extrato && (!!gov.extratoSegundaApresentado || !!gov.revisaoSextaFeita));
 
   let modoAdicionar = $state<'manual' | 'print'>('manual');
   let novaCodigo = $state('');
@@ -177,7 +170,8 @@
     const ehExc = codigosExcedente.has(card.codigo.toUpperCase());
     return {
       id: card.codigo,
-      deviation: codigosRisco.has(card.codigo) || ehExc,
+      deviation: !ehExc && codigosRisco.has(card.codigo),
+      ...(ehExc ? { tone: 'warn' as const, badge: { column: 'tamanho', label: 'Excedente', tone: 'warn' as const } } : {}),
       selected: card.codigo === aberta,
       cells: {
         codigo: card.codigo,
@@ -186,7 +180,7 @@
         prioridade: card.prioridadeCard || '—',
         horas: horasDaDemanda(card) ? `${horas(horasDaDemanda(card))}h` : '—',
         previsao: dataCurta(sugerido),
-        tamanho: ehExc ? (tamanho.fatiar ? 'Excedente · Fatiar' : 'Excedente') : tamanho.fatiar ? 'Fatiar' : 'Cabe',
+        tamanho: ehExc ? (tamanho.fatiar ? 'Fatiar' : '') : tamanho.fatiar ? 'Fatiar' : 'Cabe',
       },
     };
   }));
@@ -499,13 +493,7 @@
   }
 </script>
 
-<div class="barra-planejar">
-  <p class="nota">{avisoLeitura}</p>
-  <Button variant="ghost" size="compact" onclick={alternarTudo}>
-    <span class="seta" class:recolhida={tudoRecolhido}><Icon name="chevron" /></span>
-    {tudoRecolhido ? 'Expandir tudo' : 'Recolher tudo'}
-  </Button>
-</div>
+<p class="nota">{avisoLeitura}</p>
 
 {#if calibrar.length}
   {#each calibrar as item (item.motivo)}
@@ -517,13 +505,13 @@
   <header class="cabeca">
     <h2>Capacidade semanal</h2>
     <div class="acoes-cabeca">
+      <Button variant="secondary" size="compact" onclick={() => (gavetaCapacidade = true)}>Ajustar capacidade</Button>
       {#if capacidades.length}
-        <Button variant="ghost" size="compact" onclick={() => (capacidadeAberta = !capacidadeAberta)}>
+        <Button variant="secondary" size="compact" onclick={() => (capacidadeAberta = !capacidadeAberta)}>
           <span class="seta" class:recolhida={!capacidadeAberta}><Icon name="chevron" /></span>
-          {capacidadeAberta ? `Recolher (${capacidades.length})` : `Mostrar (${capacidades.length})`}
+          {capacidadeAberta ? 'Recolher' : `Mostrar (${capacidades.length})`}
         </Button>
       {/if}
-      <Button variant="secondary" size="compact" onclick={() => (gavetaCapacidade = true)}>Ajustar capacidade</Button>
     </div>
   </header>
   {#if capacidadeAberta}
@@ -607,31 +595,26 @@
 
 <section class="bloco" aria-label="Compromisso da semana">
   <header class="cabeca">
-    <div>
-      <h2>O que entra na semana</h2>
-      <p class="referencia">
-        <span>Previsão por tipo:</span>
-        {#each Object.values(sle) as tipo (tipo.categoria)}
-          <span>{NOMES_CATEGORIA[tipo.categoria]} até {tipo.p85Dias} {tipo.p85Dias === 1 ? 'dia útil' : 'dias úteis'}</span>
-        {/each}
-      </p>
-      {#if gov.extrato}
-        <p class="nota">Extrato congelado em {dataCurta(gov.extrato.em)} com {gov.extrato.linhas.length} demandas. A sexta compara com esta lista.</p>
-      {/if}
-    </div>
+    <h2>O que entra na semana · {linhas.length}</h2>
     <div class="acoes-cabeca">
-      {#if linhas.length}
-        <Button variant="ghost" size="compact" onclick={() => (tabelaAberta = !tabelaAberta)}>
-          <span class="seta" class:recolhida={!tabelaAberta}><Icon name="chevron" /></span>
-          {tabelaAberta ? `Recolher tabela (${linhas.length})` : `Mostrar tabela (${linhas.length})`}
-        </Button>
-      {/if}
       <Button variant="secondary" size="compact" onclick={abrirAdicionarDemanda}>
         + Adicionar demanda
       </Button>
-      <Button variant="primary" loading={emitindo} disabled={emitindo || (!gov.extrato && !linhas.length)} onclick={congelar}>
-        {gov.extrato ? 'Gerar PDF do extrato' : 'Congelar extrato de segunda'}
+      <Button
+        variant={planejamentoFechado ? 'secondary' : 'primary'}
+        size="compact"
+        loading={emitindo}
+        disabled={emitindo || (!gov.extrato && !linhas.length)}
+        onclick={congelar}
+      >
+        {planejamentoFechado ? 'Reemitir PDF do extrato' : gov.extrato ? 'Gerar PDF do extrato' : 'Congelar extrato de segunda'}
       </Button>
+      {#if linhas.length}
+        <Button variant="secondary" size="compact" onclick={() => (tabelaAberta = !tabelaAberta)}>
+          <span class="seta" class:recolhida={!tabelaAberta}><Icon name="chevron" /></span>
+          {tabelaAberta ? 'Recolher' : 'Mostrar'}
+        </Button>
+      {/if}
     </div>
   </header>
 
@@ -715,19 +698,37 @@
   </div>
 </SideDrawer>
   {#if erro}<p class="erro">{erro}</p>{/if}
-  <div class="rito">
-    <p>Extrato apresentado na reunião de segunda</p>
-    <SegmentedControl
-      label="Extrato apresentado na reunião de segunda"
-      value={gov.extratoSegundaApresentado ? 'sim' : 'nao'}
-      emphasis="sim"
-      options={[{ id: 'nao', label: 'Ainda não' }, { id: 'sim', label: 'Apresentado' }]}
-      onchange={(valor) => marcarApresentado(valor === 'sim')}
-    />
-    {#if gov.extratoApresentadoEm}
-      <p class="nota">Registrado em {dataCurta(gov.extratoApresentadoEm.slice(0, 10))} {gov.extratoApresentadoEm.slice(11, 16)}</p>
-    {/if}
-  </div>
+  {#if planejamentoFechado}
+    <div class="faixa-fechada">
+      <div class="selos">
+        <StatusLozenge tone="brand">
+          {gov.revisaoSextaFeita
+            ? 'Semana fechada'
+            : gov.extratoApresentadoEm
+              ? `Apresentado em ${dataCurta(gov.extratoApresentadoEm.slice(0, 10))} ${gov.extratoApresentadoEm.slice(11, 16)}`
+              : 'Extrato apresentado'}
+        </StatusLozenge>
+        <p class="nota">Planejamento fechado — novas demandas adicionadas agora entram marcadas como Excedente.</p>
+      </div>
+      {#if gov.extratoSegundaApresentado}
+        <Button variant="ghost" size="compact" onclick={() => marcarApresentado(false)}>Desfazer</Button>
+      {/if}
+    </div>
+  {:else}
+    <div class="rito">
+      <p>Extrato apresentado na reunião de segunda</p>
+      <SegmentedControl
+        label="Extrato apresentado na reunião de segunda"
+        value={gov.extratoSegundaApresentado ? 'sim' : 'nao'}
+        emphasis="sim"
+        options={[{ id: 'nao', label: 'Ainda não' }, { id: 'sim', label: 'Apresentado' }]}
+        onchange={(valor) => marcarApresentado(valor === 'sim')}
+      />
+      {#if gov.extratoApresentadoEm}
+        <p class="nota">Registrado em {dataCurta(gov.extratoApresentadoEm.slice(0, 10))} {gov.extratoApresentadoEm.slice(11, 16)}</p>
+      {/if}
+    </div>
+  {/if}
 
   {#if excedente.extratoCongelado && excedente.totalCards > 0}
     <div class="impacto-excedente">
@@ -875,8 +876,7 @@
 
 <style>
   .nota,
-  .erro,
-  .referencia
+  .erro
   {
     margin: 0;
     color: var(--color-muted);
@@ -884,12 +884,6 @@
     font-size: var(--font-size-sm);
   }
   .erro { color: var(--color-danger); }
-  .referencia
-  {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-8) var(--space-16);
-  }
   .bloco
   {
     display: grid;
@@ -904,10 +898,9 @@
   {
     display: flex;
     flex-wrap: wrap;
-    align-items: end;
+    align-items: center;
     gap: var(--space-12);
   }
-  .acoes-cabeca { align-items: center; }
   .seta
   {
     display: inline-flex;
@@ -915,8 +908,6 @@
   }
   .seta.recolhida { transform: rotate(-90deg); }
   .cabeca { justify-content: space-between; }
-  .cabeca > div { flex: 1; min-width: 16rem; }
-  .filtros { align-items: center; }
   h2,
   h3,
   .titulo
@@ -965,13 +956,17 @@
     border-radius: var(--radius-panel);
     background: var(--color-surface);
   }
-  .barra-planejar
+  .faixa-fechada
   {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-8);
+    gap: var(--space-8) var(--space-12);
+    padding: var(--space-8) var(--space-12);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
   }
   .grupo-pessoa
   {

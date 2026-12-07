@@ -24,7 +24,6 @@
   import Input from '#lib/ui/Input.svelte';
   import LineChart from '#lib/ui/LineChart.svelte';
   import MetricCard from '#lib/ui/MetricCard.svelte';
-  import ExpandableRow from '#lib/ui/ExpandableRow.svelte';
   import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
   import Select from '#lib/ui/Select.svelte';
   import SideDrawer from '#lib/ui/SideDrawer.svelte';
@@ -63,8 +62,7 @@
     return () => window.removeEventListener('orbis-contexto', ouvir);
   });
 
-  const diaDaSemana = new Date(`${hoje}T12:00:00`).getDay();
-  let aba = $state(diaDaSemana === 3 ? 'radar' : diaDaSemana === 5 ? 'fechar' : 'planejar');
+  let aba = $state<'visao' | 'planejar' | 'radar' | 'fechar'>('visao');
 
   const sexta = $derived(somarDias(semana, 4));
   const leitura = $derived(leituraParaPlanejar(dados, semana, sexta, projeto));
@@ -442,7 +440,9 @@
   <header class="topo">
     <div>
       <h1>Semana</h1>
-      <p class="nota">{dataCurta(semana)} a {dataCurta(sexta)} · {projeto}</p>
+      <p class="nota">
+        {dataCurta(semana)} a {dataCurta(sexta)} · {projeto}{#if ciclo !== undefined && ciclo >= 3} · Modo autônomo{/if}
+      </p>
     </div>
     <div class="acoes">
       {#if ciclo === 1 || ciclo === 2}
@@ -456,8 +456,6 @@
             onchange={(valor) => marcarRevisao(valor === 'sim')}
           />
         </div>
-      {:else if ciclo !== undefined && ciclo >= 3}
-        <StatusLozenge tone="neutral">Modo autônomo</StatusLozenge>
       {/if}
       <Button variant={retornosResumo.duvidas > 0 ? 'danger' : 'ghost'} size="compact" onclick={() => goto('/retornos')}>
         Ver retornos ({retornosResumo.total})
@@ -606,118 +604,119 @@
     label="Etapas da semana"
     bind:value={aba}
     items={[
+      { id: 'visao', label: 'Visão & Gráficos' },
       { id: 'planejar', label: 'Planejar (Sex/Seg)' },
       { id: 'radar', label: 'Radar das 48h (Qua)' },
       { id: 'fechar', label: 'Fechar Semana (Sex)' },
     ]}
   />
 
-  <ExpandableRow title="Gráficos e telemetria" meta={temGraficos ? `${temGraficos} gráficos · PDI ${pdiSemana.probabilidadePct}%` : 'Sem leitura'}>
-    <div class="painel-pdi">
-      <MetricCard
-        label={`Probabilidade PDI (meta ${pdiSemana.metaPrazo}%)`}
-        value={`${pdiSemana.probabilidadePct}%`}
-        detail={pdiSemana.resumo}
-        progress={pdiSemana.probabilidadePct}
-        tone={pdiSemana.tom}
-      />
-      <MetricCard
-        label="SLE P50 / P85"
-        value={`${pdiSemana.p50Suporte}d–${pdiSemana.p85Suporte}d · ${pdiSemana.p50Sistema}d–${pdiSemana.p85Sistema}d`}
-        detail="Suporte (esq.) e Sistema (dir.) em dias úteis até concluir"
-        tone="brand"
-      />
-      <MetricCard
-        label="Excedente pós-congelamento"
-        value={excedenteSemana.extratoCongelado ? `${excedenteSemana.totalCards} (${excedenteSemana.totalHoras}h)` : 'Sem extrato'}
-        detail={excedenteSemana.totalCards ? 'Demandas que entraram após congelar segunda' : 'Nenhuma demanda fora do extrato congelado'}
-        tone={excedenteSemana.totalCards ? 'warning' : 'success'}
-      />
-    </div>
-    {#if consumoTempo.porTipo.some((t) => t.quantidade > 0)}
-      <div class="selos">
-        {#each consumoTempo.porTipo.filter((t) => t.quantidade > 0) as tipo (tipo.id)}
-          <StatusLozenge tone={tipo.id === 'excedente' ? 'warn' : 'neutral'}>
-            {tipo.label}: {tipo.horas}h ({tipo.pctHoras}% · {tipo.quantidade})
-          </StatusLozenge>
-        {/each}
+  {#if aba === 'visao'}
+    <section class="visao-exec" aria-label="Visão executiva e gráficos">
+      <div class="painel-pdi">
+        <MetricCard
+          label={`Probabilidade PDI (meta ${pdiSemana.metaPrazo}%)`}
+          value={`${pdiSemana.probabilidadePct}%`}
+          detail={pdiSemana.resumo}
+          progress={pdiSemana.probabilidadePct}
+          tone={pdiSemana.tom}
+        />
+        <MetricCard
+          label="SLE P50 / P85"
+          value={`${pdiSemana.p50Suporte}d–${pdiSemana.p85Suporte}d · ${pdiSemana.p50Sistema}d–${pdiSemana.p85Sistema}d`}
+          detail="Suporte (esq.) e Sistema (dir.) em dias úteis até concluir"
+          tone="brand"
+        />
+        <MetricCard
+          label="Excedente pós-congelamento"
+          value={excedenteSemana.extratoCongelado ? `${excedenteSemana.totalCards} (${excedenteSemana.totalHoras}h)` : 'Sem extrato'}
+          detail={excedenteSemana.totalCards ? 'Demandas que entraram após congelar segunda' : 'Nenhuma demanda fora do extrato congelado'}
+          tone={excedenteSemana.totalCards ? 'warning' : 'success'}
+        />
       </div>
-    {/if}
-    <div class="grade">
-      {#if excedenteSemana.porPessoa.length}
-        <BarChart
-          label="Planejado × Excedente × Capacidade por pessoa"
-          unit="h"
-          categories={excedenteSemana.porPessoa.map((pessoa) => pessoa.nome)}
-          series={[
-            { id: 'planejado', label: 'Planejado', values: excedenteSemana.porPessoa.map((pessoa) => pessoa.horasPlanejado), tone: 'accent' },
-            { id: 'excedente', label: 'Excedente', values: excedenteSemana.porPessoa.map((pessoa) => pessoa.horasExcedente), tone: 'warn' },
-            { id: 'capacidade', label: 'Capacidade semanal', values: excedenteSemana.porPessoa.map((pessoa) => pessoa.capacidade), tone: 'muted' },
-          ]}
-        />
+      {#if consumoTempo.porTipo.some((t) => t.quantidade > 0)}
+        <div class="selos">
+          {#each consumoTempo.porTipo.filter((t) => t.quantidade > 0) as tipo (tipo.id)}
+            <StatusLozenge tone={tipo.id === 'excedente' ? 'warn' : 'neutral'}>
+              {tipo.label}: {tipo.horas}h ({tipo.pctHoras}% · {tipo.quantidade})
+            </StatusLozenge>
+          {/each}
+        </div>
       {/if}
-      {#if consumoTempo.palavrasChave.length}
-        <BarChart
-          label="Temas e palavras-chave que mais consomem tempo"
-          unit="h"
-          categories={consumoTempo.palavrasChave.map((k) => `${k.termo} (${k.quantidade})`)}
-          series={[
-            { id: 'horas', label: 'Horas consumidas', values: consumoTempo.palavrasChave.map((k) => k.horas), tone: 'accent' },
-          ]}
-        />
+      <div class="grade">
+        {#if excedenteSemana.porPessoa.length}
+          <BarChart
+            label="Planejado × Excedente × Capacidade por pessoa"
+            unit="h"
+            categories={excedenteSemana.porPessoa.map((pessoa) => pessoa.nome)}
+            series={[
+              { id: 'planejado', label: 'Planejado', values: excedenteSemana.porPessoa.map((pessoa) => pessoa.horasPlanejado), tone: 'accent' },
+              { id: 'excedente', label: 'Excedente', values: excedenteSemana.porPessoa.map((pessoa) => pessoa.horasExcedente), tone: 'warn' },
+              { id: 'capacidade', label: 'Capacidade semanal', values: excedenteSemana.porPessoa.map((pessoa) => pessoa.capacidade), tone: 'muted' },
+            ]}
+          />
+        {/if}
+        {#if consumoTempo.palavrasChave.length}
+          <BarChart
+            label="Temas e palavras-chave que mais consomem tempo"
+            unit="h"
+            categories={consumoTempo.palavrasChave.map((k) => `${k.termo} (${k.quantidade})`)}
+            series={[
+              { id: 'horas', label: 'Horas consumidas', values: consumoTempo.palavrasChave.map((k) => k.horas), tone: 'accent' },
+            ]}
+          />
+        {/if}
+        {#if fluxo.length}
+          <BarChart
+            label="Entradas × saídas por semana"
+            categories={fluxo.map((linha) => dataCurta(linha.semana))}
+            series={[
+              { id: 'entradas', label: 'Entradas', values: fluxo.map((linha) => linha.entradas ?? 0), tone: 'accent' },
+              { id: 'saidas', label: 'Saídas', values: fluxo.map((linha) => linha.saidas ?? 0), tone: 'ink' },
+            ]}
+          />
+        {/if}
+        {#if prazo.length}
+          <LineChart
+            label="Evolução semanal do percentual no prazo"
+            unit="%"
+            categories={prazo.map((linha) => dataCurta(linha.semana))}
+            series={[{ id: 'prazo', label: 'No prazo', values: prazo.map((linha) => linha.prazoPct ?? 0), tone: 'accent' }]}
+            reference={{ label: 'Meta do mês', values: prazo.map((linha) => metaDoMes(linha.semana)) }}
+          />
+        {/if}
+        {#if backlog.length}
+          <LineChart
+            label="Evolução do backlog"
+            categories={backlog.map((linha) => dataCurta(linha.semana))}
+            series={[{ id: 'backlog', label: 'Backlog', values: backlog.map((linha) => linha.backlog ?? 0), tone: 'ink' }]}
+          />
+        {/if}
+        {#if qualidade.length}
+          <LineChart
+            label="Evolução da qualidade"
+            unit="%"
+            categories={qualidade.map((linha) => dataCurta(linha.semana))}
+            series={[{ id: 'qualidade', label: 'Qualidade', values: qualidade.map((linha) => linha.qualidadePct ?? 0), tone: 'accent' }]}
+          />
+        {/if}
+      </div>
+      {#if !temGraficos}
+        <p class="nota">Sem leitura suficiente para desenhar os gráficos desta semana.</p>
       {/if}
-      {#if fluxo.length}
-        <BarChart
-          label="Entradas × saídas por semana"
-          categories={fluxo.map((linha) => dataCurta(linha.semana))}
-          series={[
-            { id: 'entradas', label: 'Entradas', values: fluxo.map((linha) => linha.entradas ?? 0), tone: 'accent' },
-            { id: 'saidas', label: 'Saídas', values: fluxo.map((linha) => linha.saidas ?? 0), tone: 'ink' },
-          ]}
-        />
-      {/if}
-      {#if prazo.length}
-        <LineChart
-          label="Evolução semanal do percentual no prazo"
-          unit="%"
-          categories={prazo.map((linha) => dataCurta(linha.semana))}
-          series={[{ id: 'prazo', label: 'No prazo', values: prazo.map((linha) => linha.prazoPct ?? 0), tone: 'accent' }]}
-          reference={{ label: 'Meta do mês', values: prazo.map((linha) => metaDoMes(linha.semana)) }}
-        />
-      {/if}
-      {#if backlog.length}
-        <LineChart
-          label="Evolução do backlog"
-          categories={backlog.map((linha) => dataCurta(linha.semana))}
-          series={[{ id: 'backlog', label: 'Backlog', values: backlog.map((linha) => linha.backlog ?? 0), tone: 'ink' }]}
-        />
-      {/if}
-      {#if qualidade.length}
-        <LineChart
-          label="Evolução da qualidade"
-          unit="%"
-          categories={qualidade.map((linha) => dataCurta(linha.semana))}
-          series={[{ id: 'qualidade', label: 'Qualidade', values: qualidade.map((linha) => linha.qualidadePct ?? 0), tone: 'accent' }]}
-        />
-      {/if}
-    </div>
-    {#if !temGraficos}
-      <p class="nota">Sem leitura suficiente para desenhar os gráficos desta semana.</p>
-    {/if}
-    <DataTable
-      columns={[
-        { id: 'semana', label: 'Semana', kind: 'date' },
-        { id: 'entradas', label: 'Entradas', kind: 'metric' },
-        { id: 'saidas', label: 'Saídas', kind: 'metric' },
-        { id: 'saldo', label: 'Saldo', kind: 'metric' },
-        { id: 'backlog', label: 'Backlog', kind: 'metric' },
-      ]}
-      rows={tabelaFila}
-      caption="Histórico do backlog a partir dos snapshots"
-    />
-  </ExpandableRow>
-
-  {#if aba === 'planejar'}
+      <DataTable
+        columns={[
+          { id: 'semana', label: 'Semana', kind: 'date' },
+          { id: 'entradas', label: 'Entradas', kind: 'metric' },
+          { id: 'saidas', label: 'Saídas', kind: 'metric' },
+          { id: 'saldo', label: 'Saldo', kind: 'metric' },
+          { id: 'backlog', label: 'Backlog', kind: 'metric' },
+        ]}
+        rows={tabelaFila}
+        caption="Histórico do backlog a partir dos snapshots"
+      />
+    </section>
+  {:else if aba === 'planejar'}
     <Planejar {dados} {semana} {projeto} {foto} {cards} {sle} {config} {hoje} {avisoLeitura} {garantirGov} {publicarGov} {gravarAgora} />
   {:else if aba === 'radar'}
     <Radar {dados} {semana} {cards} {hoje} {avisoLeitura} {garantirGov} {publicarGov} {gravarAgora} />
@@ -868,19 +867,26 @@
     accent-color: var(--color-accent);
     cursor: pointer;
   }
+  .visao-exec
+  {
+    display: grid;
+    gap: var(--space-16);
+  }
   .painel-pdi
   {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: var(--space-12);
-    padding: var(--space-12) 0;
   }
   .grade
   {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-16);
-    padding-top: var(--space-12);
+  }
+  @media (width <= 900px)
+  {
+    .grade { grid-template-columns: 1fr; }
   }
   h1
   {

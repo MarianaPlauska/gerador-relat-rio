@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import StatusLozenge from './StatusLozenge.svelte';
 
   export type Coluna = {
     id: string;
@@ -12,6 +13,12 @@
     cells: Record<string, string>;
     deviation?: boolean;
     selected?: boolean;
+    tone?: 'warn';
+    badge?: {
+      column: string;
+      label: string;
+      tone?: 'neutral' | 'brand' | 'warn' | 'danger' | 'info';
+    };
   };
 
   let {
@@ -52,6 +59,7 @@
       {#each rows as linha (linha.id)}
         <tr
           data-deviation={linha.deviation ? 'true' : undefined}
+          data-tone={linha.tone}
           data-selected={linha.selected ? 'true' : undefined}
           data-clickable={onrowclick ? 'true' : undefined}
           tabindex="0"
@@ -59,7 +67,16 @@
           onkeydown={(evento) => teclado(evento, linha.id)}
         >
           {#each columns as coluna (coluna.id)}
-            <td data-kind={coluna.kind ?? 'text'}>{linha.cells[coluna.id] ?? ''}</td>
+            <td data-kind={coluna.kind ?? 'text'}>
+              {#if linha.badge && linha.badge.column === coluna.id}
+                <span class="celula-selo">
+                  <StatusLozenge tone={linha.badge.tone ?? 'warn'}>{linha.badge.label}</StatusLozenge>
+                  {#if linha.cells[coluna.id]}<span>{linha.cells[coluna.id]}</span>{/if}
+                </span>
+              {:else}
+                {linha.cells[coluna.id] ?? ''}
+              {/if}
+            </td>
           {/each}
         </tr>
       {:else}
@@ -116,10 +133,23 @@
       white-space: nowrap;
     }
     td[data-kind='text'] { white-space: normal; overflow-wrap: anywhere; }
+    .celula-selo
+    {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-8);
+    }
     tr[data-deviation='true'] { box-shadow: var(--shadow-deviation); }
+    tr[data-tone='warn']
+    {
+      background: var(--alerta-fundo);
+      box-shadow: var(--shadow-warn-row);
+    }
     tr[data-selected='true'] { background: var(--color-hover); }
     tr[data-clickable='true'] { cursor: pointer; }
     tr[data-clickable='true']:hover { background: var(--color-hover); }
+    tr[data-tone='warn'][data-clickable='true']:hover { background: var(--alerta-fundo); }
     tr:focus-visible
     {
       outline: 2px solid var(--color-accent);

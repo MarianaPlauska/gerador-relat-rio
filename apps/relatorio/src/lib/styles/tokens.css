@@ -70,6 +70,7 @@
     --brand-accent: var(--color-accent);
     --shadow-drawer: 0 18px 48px oklch(0.170 0.012 220 / 34%);
     --shadow-deviation: inset var(--size-filete) 0 0 var(--brand-accent);
+    --shadow-warn-row: inset 3px 0 0 var(--color-warn);
     --size-filete: 2px;
     --size-load: 8px;
     --size-control: 36px;
