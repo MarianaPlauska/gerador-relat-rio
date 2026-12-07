@@ -1,438 +1,518 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
-  import { page } from '$app/state';
-  import
-  {
-    agoraLocal, alternarItem, camposParaRelatorio, camposVivo, diasSemRegistro, definicoesPadrao, entradasDoCampo, idCurto, itemFeito, nomesCampoVivo, novoVivo,
-    progressoVivo, registrar, registrouHoje, segundaDaSemana, somarDias, type CampoVivo, type RelatorioVivo,
-  } from '@supervisao/core';
-  import { carregar, salvar, type Dados } from '#lib/armazenamento.ts';
-  import { acharModelo, chaveDoRelatorio, todosModelos } from '#lib/modelos.ts';
-  import { demandasDoPainel } from '#lib/minhasDemandas.ts';
+  import { agoraLocal, segundaDaSemana, somarDias } from '@supervisao/core';
+  import { carregar, salvar, salvarAgora, type ConfigLinkVivo, type Dados } from '#lib/armazenamento.ts';
+  import { linkDe, nuvemLigada } from '#lib/links.ts';
+  import { acharModelo } from '#lib/modelos.ts';
+  import { nuvem } from '#lib/nuvem.svelte.ts';
+  import { dataCurta, semanasDisponiveis } from '#lib/semana.ts';
+  import { chaveLinkVivo, desativarLinkVivo, publicarOuAtualizarLinkVivo } from '#lib/semana/linkVivo.ts';
   import { lerSessao } from '#lib/sessao.ts';
-  import { dataCurta, hoje, periodoDaSemana } from '#lib/semana.ts';
+  import { lerContextoBarra, listarProjetos } from '#lib/shell/contexto.ts';
+  import { Button, EmptyState, Icon, Input, Select, SideDrawer, StatusLozenge } from '#lib/ui/index.ts';
 
   let dados = $state<Dados>(carregar());
   $effect(() => salvar($state.snapshot(dados)));
 
-  const dia = hoje();
-  const abertoId = $derived(page.url.searchParams.get('id'));
-  const aberto = $derived(dados.vivos.find((v) => v.id === abertoId));
-  const modelos = $derived(todosModelos(dados));
+  const hoje = agoraLocal().slice(0, 10);
+  const guardado = lerContextoBarra();
+  const projetos = $derived(listarProjetos(dados, guardado.projeto ?? dados.prefixo ?? 'DEV'));
+  const semanas = $derived(semanasDisponiveis(dados));
 
-  const mesAtual = dia.slice(0, 7);
-  const fimDoMes = (ym: string) => `${ym}-${String(new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate()).padStart(2, '0')}`;
+  const links = $derived(
+    Object.entries(dados.linksVivosSemana ?? {})
+      .map(([chave, cfg]) => ({ chave, cfg }))
+      .sort((a, b) => b.cfg.atualizadoEm.localeCompare(a.cfg.atualizadoEm)),
+  );
 
-  let nome = $state('');
-  let modeloNovo = $state(dados.ultimoModelo);
-  let semanaNova = $state(segundaDaSemana(dia));
-  let de = $state(`${mesAtual}-01`);
-  let ate = $state(fimDoMes(mesAtual));
-  const modeloEscolhido = $derived(acharModelo(dados, modeloNovo));
-  let campo = $state<CampoVivo>('destaques');
-  let texto = $state('');
-  let novoItem = $state('');
-  let novoItemDiario = $state(false);
+  const PARTES = [
+    { id: 'fila', label: 'Resumo da fila e prazos' },
+    { id: 'demandas', label: 'Tabela de demandas e riscos' },
+    { id: 'capacidade', label: 'Capacidade e carga da equipe' },
+    { id: 'graficos', label: 'Gráficos de barras e linhas (telemetria)' },
+    { id: 'categorias', label: 'Separação Suporte × Ajustes × Sistema' },
+    { id: 'movimentacoes', label: 'Movimentações da semana (inclusões e exclusões)' },
+  ] as const;
+  type ParteId = (typeof PARTES)[number]['id'];
 
-  const painel = $derived(demandasDoPainel(dados, lerSessao()?.nome));
-  const abertos = $derived(dados.vivos.filter((v) => !v.encerradoEm));
-  const encerrados = $derived(dados.vivos.filter((v) => v.encerradoEm));
+  const OPCOES_SITUACAO = [
+    { id: 'no_prazo', label: 'No prazo' },
+    { id: 'atencao', label: 'Atenção' },
+    { id: 'em_risco', label: 'Em risco' },
+    { id: 'personalizado', label: 'Personalizado' },
+  ];
+  type SituacaoId = ConfigLinkVivo['situacao'];
 
-  const rotuloPeriodo = (v: RelatorioVivo) => (v.livre ? `${dataCurta(v.inicio)} a ${dataCurta(v.fim)}` : `semana de ${dataCurta(v.inicio)} a ${dataCurta(v.fim)}`);
+  let gaveta = $state(false);
+  let editandoCodigo = $state<string | undefined>();
+  let projetoForm = $state(guardado.projeto ?? dados.prefixo ?? 'DEV');
+  let semanaForm = $state(guardado.semana ?? segundaDaSemana(hoje));
+  let tituloForm = $state('');
+  let elaboradoForm = $state('');
+  let destinatarioForm = $state('');
+  let situacaoForm = $state<SituacaoId>('no_prazo');
+  let situacaoTextoForm = $state('');
+  let periodoForm = $state('');
+  let notaForm = $state('');
+  let destaquesForm = $state('');
+  let partesForm = $state<Record<ParteId, boolean>>({
+    fila: true,
+    demandas: true,
+    capacidade: true,
+    graficos: true,
+    categorias: true,
+    movimentacoes: true,
+  });
 
-  function usarPainel()
+  let salvando = $state(false);
+  let alterandoCodigo = $state('');
+  let aviso = $state('');
+  let erro = $state('');
+
+  const hora = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 16)}` : '—');
+  const textoSemana = (segunda: string) => `${dataCurta(segunda)} a ${dataCurta(somarDias(segunda, 4))}`;
+
+  function sugerirElaboradoPor(): string
   {
-    if (!painel.minhas.length) return;
-    const inicio = segundaDaSemana(dia);
-    const v = novoVivo(`Minhas demandas ${painel.projeto}`, dados.ultimoModelo, inicio, somarDias(inicio, 4), false, agoraLocal());
-    v.itens = painel.minhas.map((c) => ({ id: idCurto(), texto: `${c.codigo} ${c.assunto || c.titulo || 'Sem título'}`, diario: false }));
-    dados.vivos.push(v);
-    goto(`/vivos?id=${v.id}`);
+    const candidatos = [
+      nuvem.nome?.trim(),
+      lerSessao()?.nome?.trim(),
+      dados.identificacao.elaboradoPor?.trim(),
+    ].filter((v): v is string => !!v);
+    return candidatos.find((nome) => /\s+/.test(nome)) ?? candidatos[0] ?? '';
   }
 
-  function criar()
+  function textoSituacao(): string
   {
-    const livre = modeloEscolhido.periodo === 'livre';
-    const inicio = livre ? de : semanaNova;
-    const fim = livre ? ate : somarDias(semanaNova, 4);
-    const padrao = `${modeloEscolhido.nome}, ${livre ? `${dataCurta(inicio)} a ${dataCurta(fim)}` : `semana de ${dataCurta(inicio)}`}`;
-    const v = novoVivo(nome || padrao, modeloEscolhido.id, inicio, fim, livre, agoraLocal());
-    dados.vivos.push(v);
-    nome = '';
-    goto(`/vivos?id=${v.id}`);
+    if (situacaoForm === 'no_prazo') return 'No prazo';
+    if (situacaoForm === 'atencao') return 'Atenção';
+    if (situacaoForm === 'em_risco') return 'Em risco';
+    return situacaoTextoForm.trim() || 'Personalizado';
   }
 
-  function registrarHoje()
+  function abrirCriar()
   {
-    if (!aberto) return;
-    registrar(aberto, campo, texto, agoraLocal());
-    texto = '';
+    const proj = guardado.projeto ?? projetos[0] ?? dados.prefixo ?? 'DEV';
+    const sem = guardado.semana ?? semanas[0] ?? segundaDaSemana(hoje);
+    const existente = dados.linksVivosSemana?.[chaveLinkVivo(proj, sem)];
+    if (existente)
+    {
+      abrirEditar(existente);
+      return;
+    }
+    editandoCodigo = undefined;
+    projetoForm = proj;
+    semanaForm = sem;
+    tituloForm = acharModelo(dados, 'diretoria').titulo;
+    elaboradoForm = sugerirElaboradoPor();
+    destinatarioForm = dados.identificacao.destinatario || 'Diretoria / Gestão';
+    situacaoForm = 'no_prazo';
+    situacaoTextoForm = '';
+    periodoForm = `Semana de ${textoSemana(sem)}`;
+    notaForm = '';
+    destaquesForm = '';
+    partesForm = { fila: true, demandas: true, capacidade: true, graficos: true, categorias: true, movimentacoes: true };
+    erro = '';
+    gaveta = true;
   }
 
-  function adicionarItem()
+  function abrirEditar(cfg: ConfigLinkVivo)
   {
-    const t = novoItem.trim();
-    if (!aberto || !t) return;
-    aberto.itens.push({ id: idCurto(), texto: t, diario: novoItemDiario });
-    novoItem = '';
+    editandoCodigo = cfg.codigo;
+    projetoForm = cfg.projeto;
+    semanaForm = cfg.semana;
+    tituloForm = cfg.titulo;
+    elaboradoForm = cfg.elaboradoPor || sugerirElaboradoPor();
+    destinatarioForm = cfg.destinatario;
+    situacaoForm = cfg.situacao;
+    situacaoTextoForm = cfg.situacaoTexto;
+    periodoForm = cfg.periodo;
+    notaForm = cfg.nota;
+    destaquesForm = cfg.destaques;
+    partesForm = { ...cfg.partes };
+    erro = '';
+    gaveta = true;
   }
 
-  function excluirEntrada(v: RelatorioVivo, id: string)
+  async function copiar(url: string)
   {
-    v.entradas = v.entradas.filter((e) => e.id !== id);
+    try
+    {
+      await navigator.clipboard.writeText(url);
+      aviso = 'Link copiado para a área de transferência.';
+    }
+    catch
+    {
+      aviso = url;
+    }
   }
 
-  function excluirVivo(v: RelatorioVivo)
+  async function salvarLink()
   {
-    if (!confirm(`Excluir "${v.nome}" e todos os registros dele?`)) return;
-    dados.vivos = dados.vivos.filter((x) => x.id !== v.id);
-    goto('/vivos');
+    if (!nuvemLigada())
+    {
+      erro = 'Entre na sua conta para publicar links ao vivo.';
+      return;
+    }
+    salvando = true;
+    erro = '';
+    aviso = '';
+    try
+    {
+      const instantaneo = $state.snapshot(dados) as Dados;
+      const chave = chaveLinkVivo(projetoForm, semanaForm);
+      const codigoAlvo = editandoCodigo ?? dados.linksVivosSemana?.[chave]?.codigo;
+      const salvo = await publicarOuAtualizarLinkVivo(
+        instantaneo,
+        {
+          projeto: projetoForm,
+          semana: semanaForm,
+          titulo: tituloForm.trim() || acharModelo(dados, 'diretoria').titulo,
+          elaboradoPor: elaboradoForm.trim() || sugerirElaboradoPor(),
+          destinatario: destinatarioForm.trim() || 'Diretoria / Gestão',
+          situacao: situacaoForm,
+          situacaoTexto: textoSituacao(),
+          periodo: periodoForm.trim() || `Semana de ${textoSemana(semanaForm)}`,
+          nota: notaForm.trim(),
+          destaques: destaquesForm.trim(),
+          partes: { ...partesForm },
+        },
+        codigoAlvo,
+      );
+      dados.linksVivosSemana = { ...dados.linksVivosSemana, [chave]: salvo };
+      salvarAgora($state.snapshot(dados) as Dados);
+      await copiar(linkDe(salvo.codigo));
+      gaveta = false;
+    }
+    catch (falha)
+    {
+      erro = `Não consegui salvar o link ao vivo: ${String(falha)}`;
+    }
+    finally
+    {
+      salvando = false;
+    }
   }
 
-  // põe o que foi registrado nos campos do relatório do mesmo período e abre a tela do relatório
-  function abrirNoRelatorio(v: RelatorioVivo)
+  async function alternarAtivo(chave: string, cfg: ConfigLinkVivo)
   {
-    const periodo = v.livre ? { inicio: v.inicio, fim: v.fim, livre: true } : periodoDaSemana(v.inicio);
-    const chave = chaveDoRelatorio(periodo);
-    dados.relatorios[chave] = { ...dados.relatorios[chave], ...camposParaRelatorio(v) };
-    dados.ultimoModelo = v.modeloId;
-    salvar($state.snapshot(dados));
-    goto(v.livre ? `/relatorio?de=${v.inicio}&ate=${v.fim}` : `/relatorio?semana=${v.inicio}`);
+    alterandoCodigo = cfg.codigo;
+    erro = '';
+    aviso = '';
+    try
+    {
+      if (cfg.ativo)
+      {
+        await desativarLinkVivo(cfg.codigo);
+        dados.linksVivosSemana = { ...dados.linksVivosSemana, [chave]: { ...cfg, ativo: false } };
+        aviso = 'Link desativado.';
+      }
+      else
+      {
+        const salvo = await publicarOuAtualizarLinkVivo($state.snapshot(dados) as Dados, {
+          projeto: cfg.projeto,
+          semana: cfg.semana,
+          titulo: cfg.titulo,
+          elaboradoPor: cfg.elaboradoPor,
+          destinatario: cfg.destinatario,
+          situacao: cfg.situacao,
+          situacaoTexto: cfg.situacaoTexto,
+          periodo: cfg.periodo,
+          nota: cfg.nota,
+          destaques: cfg.destaques,
+          partes: { ...cfg.partes },
+        }, cfg.codigo);
+        dados.linksVivosSemana = { ...dados.linksVivosSemana, [chave]: salvo };
+        aviso = 'Link reativado e atualizado.';
+      }
+      salvarAgora($state.snapshot(dados) as Dados);
+    }
+    catch (falha)
+    {
+      erro = `Não consegui alterar o status do link: ${String(falha)}`;
+    }
+    finally
+    {
+      alterandoCodigo = '';
+    }
   }
 
-  const hora = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)} ${iso.slice(11, 16)}`;
+  function abrirPrevia(codigo: string)
+  {
+    window.open(linkDe(codigo), '_blank', 'noopener,noreferrer');
+  }
 </script>
 
-<main>
-  {#if aberto}
-    {@const v = aberto}
-    {@const pr = progressoVivo(v, dia)}
-    {@const atraso = diasSemRegistro(v, dia, definicoesPadrao.feriados)}
-    <header>
-      <div>
-        <p class="apoio"><a href="/vivos">Checklist diário</a> · {acharModelo(dados, v.modeloId).nome}</p>
-        <h1>{v.nome}</h1>
-      </div>
-      <button class="principal" onclick={() => abrirNoRelatorio(v)}>Abrir no Relatório</button>
-    </header>
+<svelte:head><title>Links ao vivo · OrbisOS</title></svelte:head>
 
-    <p class="dica periodo">{rotuloPeriodo(v)} · {pr.feitos} de {pr.total} itens de hoje · {v.entradas.length} {v.entradas.length === 1 ? 'registro' : 'registros'}</p>
-    <span class="barra"><span style:width="{pr.pct}%"></span></span>
-
-    {#if !v.encerradoEm && atraso > 0}
-      <p class="aviso">Faz {atraso} {atraso === 1 ? 'dia útil' : 'dias úteis'} sem registro neste relatório.</p>
-    {/if}
-
-    <div class="grade">
-      <div class="coluna">
-        <section class="cartao">
-          <h2>Registrar hoje</h2>
-          <div class="registro">
-            <select bind:value={campo} aria-label="Campo do relatório">
-              {#each camposVivo as c (c)}<option value={c}>{nomesCampoVivo[c]}</option>{/each}
-            </select>
-            <textarea
-              rows="3"
-              bind:value={texto}
-              placeholder="O que andou, o que travou, o que a gestão precisa saber. Ctrl+Enter registra."
-              onkeydown={(e) => e.ctrlKey && e.key === 'Enter' && registrarHoje()}
-            ></textarea>
-            <div class="linha">
-              <button class="principal" disabled={!texto.trim()} onclick={registrarHoje}>Registrar</button>
-              <span class="dica">{registrouHoje(v, dia) ? 'Hoje já tem registro.' : 'Nada registrado hoje.'}</span>
-            </div>
-          </div>
-        </section>
-
-        {#each camposVivo as c (c)}
-          {@const lista = entradasDoCampo(v, c)}
-          <section class="cartao">
-            <h2>{nomesCampoVivo[c]} ({lista.length})</h2>
-            {#each lista as e (e.id)}
-              <div class="entrada">
-                <span class="quando maquina">{hora(e.quando)}</span>
-                <span class="texto">{e.texto}</span>
-                <button class="x" title="Excluir registro" aria-label="Excluir registro" onclick={() => excluirEntrada(v, e.id)}>x</button>
-              </div>
-            {:else}
-              <p class="dica">Sem registros. O texto deste campo no relatório sai daqui, na ordem das datas.</p>
-            {/each}
-          </section>
-        {/each}
-      </div>
-
-      <aside class="coluna">
-        <section class="cartao">
-          <h2>Checklist</h2>
-          {#each v.itens as item (item.id)}
-            <div class="item">
-              <label>
-                <input type="checkbox" checked={itemFeito(item, dia)} onchange={() => alternarItem(item, dia)} />
-                <span class:feito={itemFeito(item, dia)}>{item.texto}</span>
-              </label>
-              {#if item.diario}<span class="etiqueta">todo dia</span>{/if}
-              <button class="x" title="Tirar do checklist" aria-label="Tirar do checklist" onclick={() => (v.itens = v.itens.filter((i) => i.id !== item.id))}>x</button>
-            </div>
-          {/each}
-          <div class="novo-item">
-            <input bind:value={novoItem} placeholder="Novo item" onkeydown={(e) => e.key === 'Enter' && adicionarItem()} />
-            <label class="diario"><input type="checkbox" bind:checked={novoItemDiario} /> todo dia</label>
-            <button disabled={!novoItem.trim()} onclick={adicionarItem}>Adicionar</button>
-          </div>
-        </section>
-
-        <section class="cartao">
-          <h2>Fechar e enviar</h2>
-          <ol class="passos">
-            {#if v.livre}
-              <li>Conferir o mês na <a href="/mes">Visão do mês</a>.</li>
-            {:else}
-              <li>Conferir o plano e fechar a semana em <a href="/semana">Semana</a>.</li>
-            {/if}
-            <li><button class="link" onclick={() => abrirNoRelatorio(v)}>Abrir no Relatório</button>: os registros viram os campos do período.</li>
-            <li>No Relatório, baixar o PDF ou publicar o link.</li>
-            <li>Acompanhar as marcas e os comentários em <a href="/retornos">Retornos</a>.</li>
-          </ol>
-          <div class="linha">
-            {#if v.encerradoEm}
-              <button onclick={() => (v.encerradoEm = undefined)}>Reabrir</button>
-            {:else}
-              <button onclick={() => (v.encerradoEm = agoraLocal())}>Encerrar</button>
-            {/if}
-            <button class="perigo" onclick={() => excluirVivo(v)}>Excluir</button>
-          </div>
-        </section>
-      </aside>
+<main class="vivos">
+  <header class="topo">
+    <div>
+      <h1>Links ao vivo</h1>
+      <p class="nota">Links públicos que atualizam sozinhos sempre que você edita o Diário ou a Semana — a gestão acompanha sem precisar de login.</p>
     </div>
+    <Button variant="primary" onclick={abrirCriar}>
+      <Icon name="copy" />
+      Criar link ao vivo
+    </Button>
+  </header>
+
+  {#if aviso}<p class="aviso">{aviso}</p>{/if}
+  {#if erro}<p class="erro">{erro}</p>{/if}
+
+  {#if !links.length}
+    <EmptyState
+      title="Nenhum link ao vivo criado ainda"
+      text="Clique em Criar link ao vivo para gerar uma página pública somente-leitura para a gestão acompanhar esta semana em tempo real."
+    />
   {:else}
-    <h1>Checklist diário</h1>
-    <p class="dica">Um relatório que fica aberto: você registra um pouco por dia, marca o checklist e, no fim, gera o PDF.</p>
-    <section class="cartao">
-      <h2>Semana no {painel.projeto}</h2>
-      <p class="dica">{painel.minhas.length} demandas abertas no seu nome · {painel.outras.length} com outras pessoas.</p>
-      <button class="principal" disabled={!painel.minhas.length} onclick={usarPainel}>Usar as minhas como checklist</button>
-    </section>
-
-    <section class="cartao">
-      <h2>Novo checklist diário</h2>
-      <div class="form">
-        <label>Nome <input bind:value={nome} placeholder="deixe vazio para usar o nome do modelo" /></label>
-        <label>Modelo
-          <select bind:value={modeloNovo}>
-            {#each modelos as m (m.id)}<option value={m.id}>{m.nome}</option>{/each}
-          </select>
-        </label>
-        {#if modeloEscolhido.periodo === 'livre'}
-          <label>De <input type="date" bind:value={de} /></label>
-          <label>Até <input type="date" bind:value={ate} /></label>
-        {:else}
-          <label>Semana de <input type="date" bind:value={semanaNova} onchange={() => (semanaNova = segundaDaSemana(semanaNova))} /></label>
-        {/if}
-        <button class="principal" onclick={criar}>Criar</button>
-      </div>
-    </section>
-
-    {#each [{ titulo: 'Em andamento', lista: abertos }, { titulo: 'Encerrados', lista: encerrados }] as grupo (grupo.titulo)}
-      {#if grupo.lista.length}
-        <h3>{grupo.titulo} ({grupo.lista.length})</h3>
-        <div class="cartoes">
-          {#each grupo.lista as v (v.id)}
-            {@const pr = progressoVivo(v, dia)}
-            <a class="vivo cartao" href="/vivos?id={v.id}">
-              <b>{v.nome}</b>
-              <span class="dica">{acharModelo(dados, v.modeloId).nome} · {rotuloPeriodo(v)}</span>
-              <span class="barra"><span style:width="{pr.pct}%"></span></span>
-              <span class="dica maquina">{pr.feitos}/{pr.total} hoje · {v.entradas.length} registros · {registrouHoje(v, dia) ? 'registrou hoje' : 'sem registro hoje'}</span>
-            </a>
-          {/each}
-        </div>
-      {/if}
-    {/each}
+    <ul class="lista">
+      {#each links as { chave, cfg } (chave)}
+        <li class="linha">
+          <div class="info">
+            <div class="titulo-linha">
+              <strong>{cfg.titulo}</strong>
+              <StatusLozenge tone={cfg.ativo ? 'brand' : 'neutral'}>{cfg.ativo ? 'Ativo' : 'Desativado'}</StatusLozenge>
+              <StatusLozenge tone="neutral">{cfg.projeto} · {textoSemana(cfg.semana)}</StatusLozenge>
+            </div>
+            <p class="nota">
+              Para {cfg.destinatario} · Última atualização: {hora(cfg.atualizadoEm)}
+            </p>
+          </div>
+          <div class="acoes">
+            <Button variant="secondary" size="compact" disabled={!cfg.ativo} onclick={() => abrirPrevia(cfg.codigo)}>
+              Abrir prévia
+            </Button>
+            <Button variant="ghost" size="compact" disabled={!cfg.ativo} onclick={() => copiar(linkDe(cfg.codigo))}>
+              <Icon name="copy" />
+              Copiar link
+            </Button>
+            <Button variant="ghost" size="compact" onclick={() => abrirEditar(cfg)}>
+              Editar
+            </Button>
+            <Button
+              variant={cfg.ativo ? 'danger' : 'ghost'}
+              size="compact"
+              loading={alterandoCodigo === cfg.codigo}
+              onclick={() => alternarAtivo(chave, cfg)}
+            >
+              {cfg.ativo ? 'Desativar' : 'Reativar'}
+            </Button>
+          </div>
+        </li>
+      {/each}
+    </ul>
   {/if}
+
+  <SideDrawer bind:open={gaveta} title={editandoCodigo ? 'Editar link ao vivo' : 'Criar link ao vivo'}>
+    <div class="form">
+      <Select
+        label="Projeto"
+        value={projetoForm}
+        options={projetos.map((p) => ({ id: p, label: p }))}
+        aomudar={(valor) => (projetoForm = valor)}
+      />
+      <Select
+        label="Semana"
+        value={semanaForm}
+        options={semanas.map((s) => ({ id: s, label: textoSemana(s) }))}
+        aomudar={(valor) =>
+        {
+          semanaForm = valor;
+          periodoForm = `Semana de ${textoSemana(valor)}`;
+        }}
+      />
+      <Input label="Título do documento" bind:value={tituloForm} />
+      <Input label="Elaborado por" bind:value={elaboradoForm} placeholder="Ex.: Mariana Coutinho" />
+      <Input label="Destinatário" bind:value={destinatarioForm} />
+      <Select
+        label="Situação geral"
+        value={situacaoForm}
+        options={OPCOES_SITUACAO}
+        aomudar={(valor) => (situacaoForm = valor as SituacaoId)}
+      />
+      {#if situacaoForm === 'personalizado'}
+        <Input label="Texto da situação geral" bind:value={situacaoTextoForm} placeholder="Ex.: Em transição de sprint" />
+      {/if}
+      <Input label="Período exibido" bind:value={periodoForm} />
+      <label class="texto">
+        <span>Nota executiva (opcional)</span>
+        <textarea rows="4" bind:value={notaForm} placeholder="Aparece na abertura da página pública."></textarea>
+      </label>
+      <label class="texto">
+        <span>Destaques / Próximos passos (opcional)</span>
+        <textarea rows="4" bind:value={destaquesForm} placeholder="Um item por linha ou texto curto."></textarea>
+      </label>
+      <fieldset class="partes">
+        <legend>O que mostrar no link ao vivo</legend>
+        {#each PARTES as parte (parte.id)}
+          <label class="marcar">
+            <input type="checkbox" bind:checked={partesForm[parte.id]} />
+            {parte.label}
+          </label>
+        {/each}
+      </fieldset>
+      {#if erro}<p class="erro">{erro}</p>{/if}
+      <Button variant="primary" loading={salvando} onclick={salvarLink}>
+        <Icon name="copy" />
+        {editandoCodigo ? 'Salvar e copiar link' : 'Publicar e copiar link'}
+      </Button>
+    </div>
+  </SideDrawer>
 </main>
 
 <style>
-  .periodo
-  {
-    margin: 0 0 var(--size-2);
-  }
-  .barra
-  {
-    display: block;
-    height: 6px;
-    border-radius: 3px;
-    background: var(--borda);
-    overflow: hidden;
-  }
-  .barra span
-  {
-    display: block;
-    height: 100%;
-    background: var(--marca);
-  }
-  .grade
+  .vivos
   {
     display: grid;
-    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-    gap: var(--size-4);
-    align-items: start;
-    margin-top: var(--size-4);
+    gap: var(--space-24);
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: var(--space-24) var(--space-16) var(--space-48);
   }
-  .coluna
+  .topo,
+  .titulo-linha,
+  .acoes
   {
     display: flex;
-    flex-direction: column;
-    gap: var(--size-4);
-    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
   }
-  .coluna .cartao
+  .topo
   {
-    margin-top: 0;
-  }
-  .coluna .cartao > h2::before
-  {
-    content: '// ';
-    color: var(--marca);
-  }
-  .registro, .form
-  {
-    display: grid;
-    gap: var(--size-3);
-  }
-  .form
-  {
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     align-items: end;
+    justify-content: space-between;
+    gap: var(--space-16);
   }
-  .form label
+  h1
+  {
+    margin: 0;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: var(--font-size-md);
+    font-weight: 600;
+  }
+  .nota
+  {
+    margin: 0;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .aviso
+  {
+    margin: 0;
+    padding: var(--space-8) var(--space-12);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    color: var(--color-accent);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .erro
+  {
+    margin: 0;
+    color: var(--color-danger);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .lista
   {
     display: grid;
-    gap: var(--size-1);
-  }
-  textarea
-  {
-    resize: vertical;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--color-line);
   }
   .linha
   {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--size-3);
+    justify-content: space-between;
+    gap: var(--space-12);
+    padding: var(--space-12) var(--space-8);
+    border-bottom: 1px solid var(--color-line);
   }
-  .entrada
+  .info
   {
     display: grid;
-    grid-template-columns: 96px 1fr auto;
-    gap: var(--size-3);
-    padding: var(--size-2) 0;
-    border-bottom: 1px dashed var(--borda);
-    align-items: start;
+    gap: var(--space-4);
+    flex: 1 1 20rem;
+    min-width: 0;
   }
-  .entrada:last-child
+  .titulo-linha strong
   {
-    border-bottom: none;
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+    font-weight: 600;
   }
-  .quando
+  .form,
+  .partes,
+  .texto
   {
-    color: var(--marca);
-    font-size: 0.8rem;
+    display: grid;
+    gap: var(--space-12);
   }
   .texto
   {
-    white-space: pre-wrap;
-    font-size: 0.92rem;
+    gap: var(--space-4);
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-label);
+    font-weight: 600;
   }
-  .x
+  textarea
   {
-    padding: 0 var(--size-2);
-    border: none;
-    background: none;
-    color: var(--suave);
-    font-size: 1rem;
+    width: 100%;
+    padding: var(--space-12);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+    font-weight: 400;
+    line-height: 1.45;
+    resize: vertical;
   }
-  .x:hover:not(:disabled)
+  textarea:focus-visible
   {
-    color: var(--vermelho);
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
   }
-  .item
+  .partes
   {
-    display: flex;
-    align-items: center;
-    gap: var(--size-2);
-    padding: var(--size-1) 0;
-  }
-  .item label
-  {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    gap: var(--size-2);
-    color: var(--texto);
-    font-size: 0.92rem;
-  }
-  .feito
-  {
-    color: var(--suave);
-    text-decoration: line-through;
-  }
-  .novo-item
-  {
-    display: grid;
-    gap: var(--size-2);
-    margin-top: var(--size-3);
-  }
-  .diario
-  {
-    display: flex;
-    align-items: center;
-    gap: var(--size-2);
-  }
-  .passos
-  {
-    margin: 0 0 var(--size-3);
-    padding-left: var(--size-5);
-    font-size: 0.9rem;
-    display: grid;
-    gap: var(--size-2);
-  }
-  .link
-  {
-    border: none;
-    background: none;
-    color: var(--marca);
-    text-decoration: underline;
+    gap: var(--space-8);
+    margin: 0;
     padding: 0;
-    font-size: inherit;
+    border: 0;
   }
-  .perigo
+  legend
   {
-    color: var(--vermelho);
+    margin-bottom: var(--space-8);
+    padding: 0;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: var(--font-size-ui);
+    font-weight: 600;
   }
-  .cartoes
+  .marcar
   {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: var(--size-4);
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+    cursor: pointer;
   }
-  .vivo
+  .marcar input
   {
-    display: grid;
-    gap: var(--size-2);
-    margin-top: 0;
-    text-decoration: none;
-    color: var(--texto);
-    transition: border-color 0.2s;
-  }
-  .vivo:hover
-  {
-    border-color: var(--marca);
-  }
-  @media (max-width: 900px)
-  {
-    .grade
-    {
-      grid-template-columns: 1fr;
-    }
+    margin: 0;
+    accent-color: var(--color-accent);
+    cursor: pointer;
   }
 </style>

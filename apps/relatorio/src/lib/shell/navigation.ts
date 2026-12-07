@@ -39,7 +39,6 @@ export const gruposMenu: GrupoMenu[] = [
       { href: '/semana', nome: 'Semana', dica: 'Planejar, acompanhar o Radar 48h e fechar a semana' },
       { href: '/calendario', nome: 'Calendário', dica: 'Cronograma geral do mês' },
       { href: '/mes', nome: 'Mês', dica: 'Visão consolidada do período e evolução' },
-      { href: '/vivos', nome: 'Checklist diário', dica: 'Tarefas do período e registro do dia' },
       { href: '/atas', nome: 'Atas e combinados', dica: 'Resumos executivos e radar de prazos' },
     ],
   },
@@ -59,7 +58,8 @@ export const gruposMenu: GrupoMenu[] = [
     nome: 'Relatórios',
     icone: 'pdf',
     itens: [
-      { href: '/relatorio', nome: 'Gerar relatório', dica: 'PDF, link interativo, Teams e pacote IA' },
+      { href: '/relatorio', nome: 'Gerar relatório', dica: 'PDF, Excel e link ao vivo' },
+      { href: '/vivos', nome: 'Links ao vivo', dica: 'Links públicos que atualizam sozinhos para a gestão' },
       { href: '/consultor', nome: 'Consultor de Métricas', dica: 'Auditoria cruzada do mês, AVANT e Git' },
       { href: '/modelos', nome: 'Modelos', dica: 'Estrutura dos relatórios' },
       { href: '/retornos', nome: 'Retornos', dica: 'Respostas dos links enviados' },

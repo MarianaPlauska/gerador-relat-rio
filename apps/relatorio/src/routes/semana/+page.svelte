@@ -198,8 +198,9 @@
     return nomeCompleto ?? candidatos[0] ?? '';
   }
 
-  // o formatador vale só para este download: não muda o relatório salvo nem a identificação
-  function abrirFormatador()
+  let gavetaLinkVivo = $state(false);
+
+  function carregarFormularioSaida()
   {
     const notas = dados.relatorios[chaveDoRelatorio(periodoDaSemana(semana))] ?? {};
     const salvoVivo = dados.linksVivosSemana?.[chaveLinkVivo(projeto, semana)];
@@ -226,7 +227,25 @@
     };
     erroPdf = '';
     avisoLink = '';
+  }
+
+  // o formatador vale só para este download: não muda o relatório salvo nem a identificação
+  function abrirFormatador()
+  {
+    carregarFormularioSaida();
     gavetaPdf = true;
+  }
+
+  function abrirLinkVivo()
+  {
+    carregarFormularioSaida();
+    gavetaLinkVivo = true;
+  }
+
+  function abrirLinkNovaAba()
+  {
+    if (!linkVivoAtual?.codigo) return;
+    window.open(linkDe(linkVivoAtual.codigo), '_blank', 'noopener,noreferrer');
   }
 
   async function exportarGestao()
@@ -417,9 +436,6 @@
       <p class="nota">{dataCurta(semana)} a {dataCurta(sexta)} · {projeto}</p>
     </div>
     <div class="acoes">
-      {#if linkVivoAtivo}
-        <StatusLozenge tone="brand">Link vivo ativo</StatusLozenge>
-      {/if}
       {#if ciclo === 1 || ciclo === 2}
         <div class="rito">
           <p>Revisão prévia com gestão na sexta anterior</p>
@@ -434,6 +450,11 @@
       {:else if ciclo !== undefined && ciclo >= 3}
         <StatusLozenge tone="neutral">Modo autônomo</StatusLozenge>
       {/if}
+      <Button variant="secondary" onclick={abrirLinkVivo}>
+        {#if linkVivoAtivo}<span class="ponto-ativo" aria-hidden="true"></span>{/if}
+        <Icon name="copy" />
+        Link ao vivo
+      </Button>
       <Button variant="secondary" onclick={abrirFormatador}>
         <Icon name="pdf" />
         Exportar PDF (Gestão)
@@ -465,7 +486,7 @@
         <textarea rows="4" bind:value={pdfDestaques} placeholder="Um item por linha ou texto curto."></textarea>
       </label>
       <fieldset class="partes">
-        <legend>O que incluir no PDF e no link vivo</legend>
+        <legend>O que incluir no PDF</legend>
         {#each PARTES_PDF as parte (parte.id)}
           <label class="marcar">
             <input type="checkbox" bind:checked={pdfPartes[parte.id]} />
@@ -474,7 +495,6 @@
         {/each}
       </fieldset>
       {#if erroPdf}<p class="erro">{erroPdf}</p>{/if}
-      {#if avisoLink}<p class="aviso-link">{avisoLink}</p>{/if}
       <div class="acoes-gaveta">
         <Button variant="primary" loading={emitindoGestao} onclick={exportarGestao}>
           <Icon name="pdf" />
@@ -484,28 +504,71 @@
           <Icon name="sheet" />
           Exportar Excel (.xlsx)
         </Button>
-        <Button variant="secondary" loading={publicandoLink} onclick={publicarLinkVivo}>
-          <Icon name="copy" />
-          {linkVivoAtivo ? 'Atualizar e copiar link vivo' : 'Publicar / Copiar link vivo'}
-        </Button>
       </div>
-      {#if linkVivoAtivo}
+    </div>
+  </SideDrawer>
+
+  <SideDrawer bind:open={gavetaLinkVivo} title="Link ao vivo">
+    <div class="formatar">
+      <div class="cabeca-vivo">
+        <StatusLozenge tone={linkVivoAtivo ? 'brand' : 'neutral'}>
+          {linkVivoAtivo ? 'Link vivo ativo' : 'Ainda não publicado'}
+        </StatusLozenge>
+        <p class="nota">Link público somente-leitura que atualiza automaticamente ao editar o Diário ou a Semana — sem login para quem lê.</p>
+      </div>
+      {#if linkVivoAtivo && linkVivoAtual}
         <div class="bloco-vivo">
-          <div class="cabeca-vivo">
-            <StatusLozenge tone="brand">Link vivo ativo</StatusLozenge>
-            <span class="nota">Atualiza automaticamente ao editar no Diário ou em /semana.</span>
-          </div>
+          <p class="url-caixa">{linkDe(linkVivoAtual.codigo)}</p>
           <div class="acoes-vivo">
-            <Button variant="ghost" size="compact" onclick={copiarLinkVivo}>
+            <Button variant="secondary" size="compact" onclick={copiarLinkVivo}>
               <Icon name="copy" />
               Copiar link
             </Button>
-            <Button variant="ghost" size="compact" loading={desativandoLink} onclick={desativarLinkAtual}>
+            <Button variant="secondary" size="compact" onclick={abrirLinkNovaAba}>
+              Abrir em nova aba
+            </Button>
+            <Button variant="danger" size="compact" loading={desativandoLink} onclick={desativarLinkAtual}>
               Desativar link
             </Button>
           </div>
         </div>
       {/if}
+      <Input label="Título do documento" bind:value={pdfTitulo} />
+      <Input label="Elaborado por" bind:value={pdfElaboradoPor} placeholder="Ex.: Mariana Coutinho" />
+      <Input label="Destinatário" bind:value={pdfDestinatario} />
+      <Select
+        label="Situação geral"
+        value={pdfSituacao}
+        options={OPCOES_SITUACAO}
+        aomudar={(valor) => (pdfSituacao = valor as SituacaoFormatador)}
+      />
+      {#if pdfSituacao === 'personalizado'}
+        <Input label="Texto da situação geral" bind:value={pdfSituacaoTexto} placeholder="Ex.: Em transição de sprint" />
+      {/if}
+      <Input label="Período exibido" bind:value={pdfPeriodo} />
+      <label class="texto">
+        <span>Nota executiva (opcional)</span>
+        <textarea rows="4" bind:value={pdfNota} placeholder="Aparece na abertura da página pública."></textarea>
+      </label>
+      <label class="texto">
+        <span>Destaques / Próximos passos (opcional)</span>
+        <textarea rows="4" bind:value={pdfDestaques} placeholder="Um item por linha ou texto curto."></textarea>
+      </label>
+      <fieldset class="partes">
+        <legend>O que mostrar no link ao vivo</legend>
+        {#each PARTES_PDF as parte (parte.id)}
+          <label class="marcar">
+            <input type="checkbox" bind:checked={pdfPartes[parte.id]} />
+            {parte.label}
+          </label>
+        {/each}
+      </fieldset>
+      {#if erroPdf}<p class="erro">{erroPdf}</p>{/if}
+      {#if avisoLink}<p class="aviso-link">{avisoLink}</p>{/if}
+      <Button variant="primary" loading={publicandoLink} onclick={publicarLinkVivo}>
+        <Icon name="copy" />
+        {linkVivoAtivo ? 'Atualizar e copiar link' : 'Publicar e copiar link'}
+      </Button>
     </div>
   </SideDrawer>
 
@@ -644,6 +707,26 @@
     color: var(--color-accent);
     font-family: var(--font-ui);
     font-size: var(--font-size-sm);
+  }
+  .ponto-ativo
+  {
+    width: var(--space-8);
+    height: var(--space-8);
+    border-radius: var(--radius-control);
+    background: var(--color-accent);
+  }
+  .url-caixa
+  {
+    margin: 0;
+    padding: var(--space-8) var(--space-12);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    overflow-wrap: anywhere;
+    user-select: all;
   }
   .bloco-vivo
   {
