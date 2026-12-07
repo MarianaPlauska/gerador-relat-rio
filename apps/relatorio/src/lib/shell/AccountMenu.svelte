@@ -1,169 +1,120 @@
 <script lang="ts">
   import { DropdownMenu } from 'bits-ui';
   import { goto } from '$app/navigation';
-  import { nuvem } from '#lib/nuvem.svelte.ts';
 
   let {
     nome,
-    escuro,
-    trocarTema,
-    baixarBackup,
     sair,
   }: {
     nome: string;
-    escuro: boolean;
-    trocarTema: () => void;
-    baixarBackup: () => void;
     sair: () => void | Promise<void>;
   } = $props();
 </script>
 
-<div class="acoes">
-  <button class="tema" onclick={trocarTema} title="Trocar tema" aria-label="Trocar para o tema {escuro ? 'claro' : 'escuro'}">
-    {#if escuro}
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" /><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5" /></svg>
-    {:else}
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" /></svg>
-    {/if}
-  </button>
-
-  <DropdownMenu.Root>
-    <DropdownMenu.Trigger class="usuario" aria-label="Menu da conta">
-      <span class="inicial">{(nome || '?').charAt(0).toUpperCase()}</span>
-      <span class="nome">{nome.split(' ')[0]}</span>
-    </DropdownMenu.Trigger>
-    <DropdownMenu.Portal>
+<DropdownMenu.Root>
+  <DropdownMenu.Trigger class="usuario" aria-label="Menu da conta">
+    <span class="inicial">{(nome || '?').charAt(0).toUpperCase()}</span>
+    <span class="nome">{nome.split(' ')[0]}</span>
+  </DropdownMenu.Trigger>
+  <DropdownMenu.Portal>
       <DropdownMenu.Content class="menu-conta" sideOffset={8} align="end">
-        <div class="menu-titulo">
-          {nome || 'sem nome'}
-          <span>{nuvem.email ?? (nuvem.verificando ? 'verificando conta...' : 'modo local')}</span>
-        </div>
-        <DropdownMenu.Item class="menu-item" onSelect={() => goto('/sobre')}>Sobre</DropdownMenu.Item>
-        <DropdownMenu.Item class="menu-item" onSelect={() => goto('/perfil')}>Meu perfil e pedidos</DropdownMenu.Item>
-        <DropdownMenu.Item class="menu-item" onSelect={() => goto('/perfil#seguranca')}>Trocar / recuperar senha</DropdownMenu.Item>
-        <DropdownMenu.Item class="menu-item" onSelect={() => goto('/comecar')}>Pasta e equipe (início)</DropdownMenu.Item>
-        <DropdownMenu.Item class="menu-item" onSelect={() => goto('/retornos')}>Retornos dos links</DropdownMenu.Item>
-        <DropdownMenu.Item class="menu-item" onSelect={baixarBackup}>Baixar backup</DropdownMenu.Item>
+        <DropdownMenu.Item class="menu-item" onSelect={() => goto('/perfil')}>Meu perfil (equipe e backup)</DropdownMenu.Item>
         <DropdownMenu.Separator class="menu-separador" />
         <DropdownMenu.Item class="menu-item perigo" onSelect={sair}>Sair</DropdownMenu.Item>
       </DropdownMenu.Content>
-    </DropdownMenu.Portal>
-  </DropdownMenu.Root>
-</div>
+  </DropdownMenu.Portal>
+</DropdownMenu.Root>
 
 <style>
-  .acoes
+  :global(button.usuario)
   {
-    display: flex;
+    display: inline-flex;
+    flex-flow: row nowrap;
     align-items: center;
-    gap: 6px;
-  }
-  .tema
-  {
-    width: 34px;
-    height: 34px;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    overflow: hidden;
-    border: none;
+    gap: var(--space-8);
+    height: var(--space-32);
+    min-height: var(--space-32);
+    max-height: var(--space-32);
+    padding: 0 var(--space-8) 0 var(--space-4);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
     background: transparent;
-    color: var(--t-2);
-  }
-  .tema:hover:not(:disabled)
-  {
-    border: none;
-    background: var(--s-hover);
-    color: var(--t-1);
-  }
-  .tema svg
-  {
-    width: 18px;
-    height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.7;
-    stroke-linecap: round;
-  }
-  :global(.usuario)
-  {
-    min-height: 34px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 2px 10px 2px 2px;
-    border: 1px solid var(--l-controle);
-    border-radius: var(--raio-controle);
-    background: transparent;
-    color: var(--t-1);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+    white-space: nowrap;
   }
   :global(.usuario:hover)
   {
-    border-color: var(--l-forte) !important;
-    background: var(--s-hover) !important;
+    border-color: var(--color-ink);
+    background: var(--color-hover);
+  }
+  :global(.usuario:focus-visible)
+  {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
   }
   .inicial
   {
-    width: 28px;
-    height: 28px;
-    display: grid;
+    width: 22px;
+    height: 22px;
+    display: inline-grid;
+    flex: none;
     place-items: center;
-    border-radius: 50%;
-    background: var(--s-hover);
+    border-radius: var(--radius-pill);
+    background: var(--color-hover);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-2xs);
     font-weight: 600;
+    line-height: 1;
   }
   .nome
   {
-    font-size: 0.8rem;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+    line-height: 1;
+    white-space: nowrap;
   }
   :global(.menu-conta)
   {
-    z-index: 80;
+    z-index: var(--z-drawer);
     min-width: 224px;
-    padding: 6px;
-    border: 1px solid var(--l-controle);
-    border-radius: var(--raio);
-    background: var(--s-elevada);
-    box-shadow: var(--sombra-flutuante);
-  }
-  .menu-titulo
-  {
-    display: grid;
-    gap: 2px;
-    padding: 5px 8px 9px;
-    color: var(--t-2);
-    font-size: 0.75rem;
-  }
-  .menu-titulo span
-  {
-    color: var(--t-3);
-    font-size: 0.68rem;
+    padding: var(--space-8);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-drawer);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
   }
   :global(.menu-item)
   {
-    padding: 8px;
-    border-radius: var(--raio-pequeno);
-    color: var(--t-1);
-    font-size: 0.82rem;
+    padding: var(--space-8);
+    border-radius: var(--radius-control);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
     outline: none;
+    cursor: pointer;
   }
   :global(.menu-item[data-highlighted])
   {
-    background: var(--s-hover);
+    background: var(--color-hover);
   }
   :global(.menu-item.perigo)
   {
-    color: var(--erro);
+    color: var(--color-danger);
   }
   :global(.menu-separador)
   {
     height: 1px;
-    margin: 4px 0;
-    background: var(--l-divisor);
+    margin: var(--space-4) 0;
+    background: var(--color-line);
   }
-  @media (max-width: 700px)
+  @media (width < 768px)
   {
     .nome { display: none; }
-    :global(.usuario) { padding-right: 2px; }
+    :global(button.usuario) { padding-right: var(--space-4); }
   }
 </style>

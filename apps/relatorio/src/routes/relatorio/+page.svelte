@@ -8,6 +8,7 @@
   import { atualizarConteudo, linkDe, publicar } from '#lib/links.ts';
   import { nuvem, textoDoErro } from '#lib/nuvem.svelte.ts';
   import { acharModelo, blocosDoRelatorio, chaveDoRelatorio, ehPronto, novoId, todosModelos } from '#lib/modelos.ts';
+  import { historicoDasSemanas, metaDoMes } from '#lib/governanca.ts';
   import { baixarPdf, gerarPdf, numeroDoRelatorio } from '#lib/pdf.ts';
   import { baixarTexto, copiar, textoPacote, textoTeams } from '#lib/saidas.ts';
   import { contextoDoRelatorio, dataCurta, dataMedia, hoje, periodoDaSemana, semaforoDoRelatorio, semanasDisponiveis, type Periodo } from '#lib/semana.ts';
@@ -17,6 +18,11 @@
   import { MODELOS_EXECUTIVOS, painelExecutivo } from '#lib/textosExecutivo.ts';
   import TextoComCitacoes from '#lib/TextoComCitacoes.svelte';
   import { citadosNoTexto, fraseDoImpacto, impactoDaConclusao } from '#lib/impacto.ts';
+  import BarChart from '#lib/ui/BarChart.svelte';
+  import Button from '#lib/ui/Button.svelte';
+  import Input from '#lib/ui/Input.svelte';
+  import LineChart from '#lib/ui/LineChart.svelte';
+  import Select from '#lib/ui/Select.svelte';
   import { dataDaDemanda, nomeDoDono } from '#lib/visao.ts';
 
   let dados = $state<Dados>(carregar());
@@ -73,6 +79,16 @@
   const pastas = $derived([...new Set([dados.prefixo, ...dados.registros.map((r) => r.pasta)])]);
   const registrosLista = $derived([...dados.registros].sort((a, b) => b.data.localeCompare(a.data)).map((r) => ({ id: r.id, data: r.data, pasta: r.pasta, motivo: r.motivo })));
   const registrosDoPeriodo = $derived(filtrarRegistros(dados.registros, { de: periodo.inicio, ate: periodo.fim }));
+  const filaRelatorio = $derived(historicoDasSemanas(dados, periodo.fim));
+  const fluxoRelatorio = $derived(filaRelatorio.filter((linha) => linha.entradas !== undefined || linha.saidas !== undefined));
+  const prazoRelatorio = $derived(filaRelatorio.filter((linha) => linha.prazoPct !== undefined));
+  const backlogRelatorio = $derived(filaRelatorio.filter((linha) => linha.backlog !== undefined));
+  const cargaRelatorio = $derived((painel?.grupos ?? []).map((grupo) =>
+  {
+    const estimada = grupo.linhas.reduce((soma, linha) => soma + (Number.parseFloat(linha.horas) || 0), 0);
+    const pessoa = dados.pessoas.find((item) => item.nome === grupo.nome);
+    return { nome: grupo.nome, planejado: estimada, capacidade: pessoa?.capacidadeHorasSemana ?? 0 };
+  }));
 
   function puxarDoDiario()
   {
@@ -334,28 +350,30 @@
     <h1>Gerador de PDF</h1>
 
     <div class="grupo">
-      <label>Modelo
-        <select value={modelo.id} onchange={(e) => trocarModelo(e.currentTarget.value)}>
-          {#each todosModelos(dados) as m (m.id)}<option value={m.id}>{m.nome}{ehPronto(m.id) ? '' : ' (meu)'}</option>{/each}
-        </select>
-      </label>
+      <Select
+        label="Modelo"
+        value={modelo.id}
+        options={todosModelos(dados).map((m) => ({ id: m.id, label: `${m.nome}${ehPronto(m.id) ? '' : ' (meu)'}` }))}
+        aomudar={trocarModelo}
+      />
       <p class="dica">{modelo.descricao} <a href="/modelos">gerenciar modelos</a></p>
       {#if modelo.periodo === 'livre'}
         <div class="datas">
-          <label>De <input type="date" bind:value={de} max={ate} /></label>
-          <label>Até <input type="date" bind:value={ate} min={de} /></label>
+          <Input label="De" type="date" bind:value={de} max={ate} />
+          <Input label="Até" type="date" bind:value={ate} min={de} />
         </div>
       {:else}
-        <label>Semana
-          <select value={semana} onchange={(e) => trocarSemana(e.currentTarget.value)}>
-            {#each semanas as s (s)}<option value={s}>{dataCurta(s)} a {dataCurta(somarDias(s, 4))}</option>{/each}
-          </select>
-        </label>
-        <label>Comparar com
-          <select bind:value={semanaAnterior}>
-            {#each opcoesAnteriores as s (s)}<option value={s}>{dataCurta(s)} a {dataCurta(somarDias(s, 4))}</option>{/each}
-          </select>
-        </label>
+        <Select
+          label="Semana"
+          value={semana}
+          options={semanas.map((s) => ({ id: s, label: `${dataCurta(s)} a ${dataCurta(somarDias(s, 4))}` }))}
+          aomudar={trocarSemana}
+        />
+        <Select
+          label="Comparar com"
+          bind:value={semanaAnterior}
+          options={opcoesAnteriores.map((s) => ({ id: s, label: `${dataCurta(s)} a ${dataCurta(somarDias(s, 4))}` }))}
+        />
       {/if}
     </div>
     {#if !ctx.atual.foto}<p class="aviso">{ctx.livre ? "Este período" : "Esta semana"} ainda não tem foto do painel. <a href="/painel">Abrir o diário do painel</a></p>{/if}
@@ -446,12 +464,12 @@
               {@const card = demandasPdf.find((c) => c.codigo === codigo)}
               {@const causa = (notas.causas ?? []).includes(codigo)}
               {@const linha = impacto.afetadas.find((item) => item.codigo === codigo)}
-              <li>
+              <li class:causa>
                 <b class="maquina">{codigo}</b>
                 <span>{card?.titulo || card?.assunto || 'Sem título'}</span>
                 <span>{card ? (nomeDoDono(card, dados.pessoas) || 'sem responsável') : ''}</span>
                 <span>{dataCurta(card ? dataDaDemanda(card) : undefined)}</span>
-                <button type="button" class:causa onclick={() => marcarCausa(codigo, !causa)}>{causa ? 'Causa' : 'Afetada'}</button>
+                <Button variant={causa ? 'secondary' : 'ghost'} size="compact" onclick={() => marcarCausa(codigo, !causa)}>{causa ? 'Causa' : 'Afetada'}</Button>
                 {#if linha}
                   <span>+{linha.dias} {linha.dias === 1 ? 'dia útil' : 'dias úteis'}, novo prazo {dataCurta(linha.novoPrazo)}</span>
                   <label class="marcavel">
@@ -469,7 +487,7 @@
       <div class="bloco">
         <h2>Redação dos blocos</h2>
         <p class="dica">A IA só redige números que a auditoria já contou. Sem chave, o PDF sai com as tabelas, os gráficos e o que você escreveu.</p>
-        <button type="button" onclick={pedirRedacao} disabled={redigindo || !auditoriaDiretoria}>{redigindo ? 'Redigindo…' : 'Pedir a redação'}</button>
+        <Button variant="secondary" onclick={pedirRedacao} disabled={redigindo || !auditoriaDiretoria} loading={redigindo}>{redigindo ? 'Redigindo…' : 'Pedir a redação'}</Button>
         {#if erroRedacao}<p class="dica">{erroRedacao}</p>{/if}
         {#if notas.redacao}
           {#each camposRedacao as campo (campo.chave)}
@@ -477,7 +495,7 @@
               <textarea rows="3" value={notas.redacao?.[campo.chave] ?? ''} oninput={(e) => editarRedacao(campo.chave, e.currentTarget.value)}></textarea>
             </label>
           {/each}
-          <button type="button" class="link" onclick={() => anotar('redacao', undefined)}>Tirar a redação</button>
+          <Button variant="ghost" size="compact" onclick={() => anotar('redacao', undefined)}>Tirar a redação</Button>
         {/if}
       </div>
     {/if}
@@ -485,7 +503,7 @@
     <div class="bloco">
       <div class="titulo-bloco">
         <h2>Resumo executivo</h2>
-        <button class="link" onclick={() => anotar('resumo', resumoPronto)} disabled={!resumoPronto}>usar texto sugerido</button>
+        <Button variant="ghost" size="compact" onclick={() => anotar('resumo', resumoPronto)} disabled={!resumoPronto}>usar texto sugerido</Button>
       </div>
       <textarea
         rows="5"
@@ -512,7 +530,7 @@
     <div class="bloco">
       <div class="titulo-bloco">
         <h2>Por que está {leitura.nome || 'assim'}</h2>
-        <button class="link" onclick={() => anotar('porqueSituacao', undefined)} disabled={notas.porqueSituacao === undefined}>usar a leitura</button>
+        <Button variant="ghost" size="compact" onclick={() => anotar('porqueSituacao', undefined)} disabled={notas.porqueSituacao === undefined}>usar a leitura</Button>
       </div>
       <p class="dica">Três linhas, logo depois do resumo. O detalhe de cada demanda fica na tabela. A IA só reescreve estes números.</p>
       <textarea
@@ -567,18 +585,18 @@
     <div class="bloco">
       <div class="titulo-bloco">
         <h2>Blocos deste relatório</h2>
-        {#if mexido}<button class="link" onclick={voltarAoModelo}>voltar ao modelo</button>{/if}
+        {#if mexido}<Button variant="ghost" size="compact" onclick={voltarAoModelo}>voltar ao modelo</Button>{/if}
       </div>
       <p class="dica">O PDF segue esta ordem. Adicione texto, gráfico ou tabela em qualquer ponto e suba ou desça. Mexer aqui não muda o modelo.</p>
       <ListaDeBlocos listas={dados.listas} fluxos={dados.fluxos} pessoas={dados.pessoas} {pastas} {registrosLista} {blocos} onmudar={mudarBlocos} />
-      <button class="link salvar-modelo" onclick={salvarComoModelo}>salvar estes blocos como modelo novo</button>
+      <Button variant="ghost" size="compact" onclick={salvarComoModelo}>salvar estes blocos como modelo novo</Button>
     </div>
 
     {#if registrosDoPeriodo.length}
       <div class="bloco destaque-material">
         <div class="titulo-bloco">
           <h2>Diário do painel neste período ({registrosDoPeriodo.length})</h2>
-          <button class="link" onclick={puxarDoDiario} disabled={blocos.some((b) => b.tipo === 'anotacao')}>incluir no relatório</button>
+          <Button variant="ghost" size="compact" onclick={puxarDoDiario} disabled={blocos.some((b) => b.tipo === 'anotacao')}>incluir no relatório</Button>
         </div>
         {#each registrosDoPeriodo.slice(0, 6) as r (r.id)}
           <p class="dica"><b>{dataCurta(r.data)} · {r.pasta}</b> {r.motivo || r.resumo}</p>
@@ -620,12 +638,12 @@
         {/each}
         <div class="nova-tarefa">
           <input bind:value={itemNovo} placeholder="Nova tarefa para marcar" onkeydown={(e) => { if (e.key === 'Enter') { adicionarTarefa(itemNovo); itemNovo = ''; } }} />
-          <button disabled={!itemNovo.trim()} onclick={() => { adicionarTarefa(itemNovo); itemNovo = ''; }}>Adicionar</button>
-          <button disabled={!notas.proximosPassos?.trim()} onclick={enviarProximosPassos} title="Cada linha dos próximos passos vira uma tarefa do checklist">Mandar os próximos passos para o checklist</button>
+          <Button variant="secondary" size="compact" disabled={!itemNovo.trim()} onclick={() => { adicionarTarefa(itemNovo); itemNovo = ''; }}>Adicionar</Button>
+          <Button variant="ghost" size="compact" disabled={!notas.proximosPassos?.trim()} onclick={enviarProximosPassos} title="Cada linha dos próximos passos vira uma tarefa do checklist">Mandar os próximos passos para o checklist</Button>
         </div>
       {:else}
         <p class="dica">Crie o checklist diário deste período para ter um checklist de tarefas, marcar o que foi feito e registrar o dia.</p>
-        <button onclick={criarVivo}>Criar checklist diário deste período</button>
+        <Button variant="secondary" onclick={criarVivo}>Criar checklist diário deste período</Button>
       {/if}
     </div>
 
@@ -638,9 +656,9 @@
         <p class="aviso">Entre na sua conta para publicar. <a href="/entrar">Entrar</a></p>
       {:else}
         <div class="saidas">
-          <button class="principal" disabled={publicando} onclick={publicarLink}>{publicando ? 'Publicando...' : codigoLink ? 'Atualizar o link' : 'Publicar link'}</button>
+          <Button variant="secondary" disabled={publicando} loading={publicando} onclick={publicarLink}>{publicando ? 'Publicando...' : codigoLink ? 'Atualizar o link' : 'Publicar link'}</Button>
           {#if codigoLink}
-            <button onclick={() => copiarSaida('link', linkDe(codigoLink))}>{copiado === 'link' ? 'Link copiado!' : 'Copiar link'}</button>
+            <Button variant="ghost" onclick={() => copiarSaida('link', linkDe(codigoLink))}>{copiado === 'link' ? 'Link copiado!' : 'Copiar link'}</Button>
             <a class="botao" href="/retornos?c={codigoLink}">Ver retornos</a>
           {/if}
         </div>
@@ -650,15 +668,53 @@
       {/if}
     </div>
 
-    <button class="principal grande" onclick={async () => { try { erro = ''; await baixarPdf(entrada()); } catch (x) { erro = `Não consegui baixar o PDF: ${String(x)}`; } }}>Baixar PDF</button>
+    <Button variant="primary" onclick={async () => { try { erro = ''; await baixarPdf(entrada()); } catch (x) { erro = `Não consegui baixar o PDF: ${String(x)}`; } }}>Baixar PDF</Button>
     <div class="saidas">
-      <button onclick={() => copiarSaida('teams', textoTeams(dados, ctx, notas))}>{copiado === 'teams' ? 'Copiado!' : 'Copiar mensagem do Teams'}</button>
-      <button onclick={() => copiarSaida('pacote', textoPacote(dados, ctx, notas))}>{copiado === 'pacote' ? 'Copiado!' : 'Copiar pacote para IA'}</button>
-      <button onclick={() => baixarTexto(textoPacote(dados, ctx, notas), `pacote-ia-${dados.prefixo}-${chave}.md`)}>Baixar pacote (.md)</button>
+      <Button variant="ghost" size="compact" onclick={() => copiarSaida('teams', textoTeams(dados, ctx, notas))}>{copiado === 'teams' ? 'Copiado!' : 'Copiar mensagem do Teams'}</Button>
+      <Button variant="ghost" size="compact" onclick={() => copiarSaida('pacote', textoPacote(dados, ctx, notas))}>{copiado === 'pacote' ? 'Copiado!' : 'Copiar pacote para IA'}</Button>
+      <Button variant="ghost" size="compact" onclick={() => baixarTexto(textoPacote(dados, ctx, notas), `pacote-ia-${dados.prefixo}-${chave}.md`)}>Baixar pacote (.md)</Button>
     </div>
   </aside>
 
   <section class="previa">
+    <h2>Telemetria</h2>
+    {#if cargaRelatorio.length}
+      <BarChart
+        label="Carga por pessoa"
+        unit="h"
+        categories={cargaRelatorio.map((pessoa) => pessoa.nome)}
+        series={[
+          { id: 'planejado', label: 'Horas planejadas', values: cargaRelatorio.map((pessoa) => pessoa.planejado), tone: 'accent' },
+          { id: 'capacidade', label: 'Capacidade semanal', values: cargaRelatorio.map((pessoa) => pessoa.capacidade), tone: 'muted' },
+        ]}
+      />
+    {/if}
+    {#if fluxoRelatorio.length}
+      <BarChart
+        label="Entradas × saídas por semana"
+        categories={fluxoRelatorio.map((linha) => dataCurta(linha.semana))}
+        series={[
+          { id: 'entradas', label: 'Entradas', values: fluxoRelatorio.map((linha) => linha.entradas ?? 0), tone: 'accent' },
+          { id: 'saidas', label: 'Saídas', values: fluxoRelatorio.map((linha) => linha.saidas ?? 0), tone: 'ink' },
+        ]}
+      />
+    {/if}
+    {#if prazoRelatorio.length}
+      <LineChart
+        label="Evolução semanal do percentual no prazo"
+        unit="%"
+        categories={prazoRelatorio.map((linha) => dataCurta(linha.semana))}
+        series={[{ id: 'prazo', label: 'No prazo', values: prazoRelatorio.map((linha) => linha.prazoPct ?? 0), tone: 'accent' }]}
+        reference={{ label: 'Meta do mês', values: prazoRelatorio.map((linha) => metaDoMes(linha.semana)) }}
+      />
+    {/if}
+    {#if backlogRelatorio.length}
+      <LineChart
+        label="Evolução do backlog"
+        categories={backlogRelatorio.map((linha) => dataCurta(linha.semana))}
+        series={[{ id: 'backlog', label: 'Backlog', values: backlogRelatorio.map((linha) => linha.backlog ?? 0), tone: 'ink' }]}
+      />
+    {/if}
     <span class="etiqueta">prévia{gerando ? ' · atualizando...' : ''}</span>
     {#if erro}<p class="aviso">{erro}</p>{/if}
     {#if previa}
@@ -673,200 +729,152 @@
   main
   {
     display: grid;
-    grid-template-columns: 440px 1fr;
-    gap: var(--size-5);
-    height: calc(100vh - 68px);
+    grid-template-columns: minmax(20rem, 28rem) minmax(0, 1fr);
+    gap: var(--space-24);
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: var(--space-24) var(--space-16) var(--space-48);
   }
   aside
   {
-    overflow-y: auto;
-    padding-right: 6px;
+    display: grid;
+    align-content: start;
+    gap: var(--space-12);
+    min-width: 0;
   }
-  h1
+  h1, h2
   {
-    margin: 4px 0 14px;
+    margin: 0;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: var(--font-size-md);
+    font-weight: 600;
   }
-  .grupo
+  .grupo, .bloco, .previa, .saidas
   {
     display: grid;
-    gap: 10px;
-  }
-  .grupo label, .bloco label:not(.marcavel)
-  {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+    gap: var(--space-8);
   }
   .bloco
   {
-    background: var(--superficie);
-    border: 1px solid var(--borda);
-    border-radius: var(--raio);
-    padding: 16px;
-    margin-top: 14px;
+    padding-top: var(--space-16);
+    border-top: 1px solid var(--color-line);
+    border-radius: var(--radius-none);
   }
-  .bloco h2
+  .rotulo, .dica, .aviso, .etiqueta, .total
   {
-    font-size: 1rem;
-    margin-bottom: 8px;
+    margin: 0;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
   }
-  .rotulo
-  {
-    margin: 12px 0 4px;
-    font-size: 0.86rem;
-  }
-  .outro
-  {
-    display: block;
-    max-width: 180px;
-    margin-top: 12px;
-  }
+  .aviso { color: var(--color-danger); }
+  .outro { max-width: 12rem; }
   .impacto
   {
-    list-style: none;
-    margin: 12px 0 0;
+    display: grid;
+    gap: var(--space-8);
+    margin: 0;
     padding: 0;
+    list-style: none;
   }
   .impacto li
   {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px 12px;
     align-items: center;
-    padding: 8px 0;
-    border-top: 1px solid var(--borda);
+    gap: var(--space-8) var(--space-12);
+    padding: var(--space-8) 0 var(--space-8) var(--space-12);
+    border-top: 1px solid var(--color-line);
+    border-radius: var(--radius-none);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
   }
-  .impacto button.causa
-  {
-    border-color: var(--marca);
-    background: var(--marca-suave);
-  }
-  .total
-  {
-    margin: 8px 0 0;
-    font-size: 0.9rem;
-  }
+  .impacto li.causa { box-shadow: var(--shadow-deviation); }
   .titulo-bloco
   {
     display: flex;
-    justify-content: space-between;
+    flex-wrap: wrap;
     align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-8);
   }
-  textarea
+  textarea, .nova-tarefa input
   {
     width: 100%;
+    box-sizing: border-box;
+    padding: var(--space-8);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
     resize: vertical;
   }
-  .bloco label + label
+  .bloco label:not(.marcavel)
   {
-    margin-top: 10px;
+    display: grid;
+    gap: var(--space-4);
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-label);
+    font-weight: 600;
   }
   .marcavel
   {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
     align-items: flex-start;
-    padding: 6px 8px;
-    border-radius: 8px;
-    background: none;
-    color: var(--texto);
-    font-size: 0.86rem;
-    cursor: var(--cursor-clique);
+    margin: 0;
+    padding: var(--space-4) 0;
+    border-radius: var(--radius-none);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+    font-weight: 400;
   }
-  .marcavel:hover
-  {
-    background: var(--superficie-2);
-  }
-  .marcavel.atencao
-  {
-    border-left: 3px solid var(--amarelo);
-  }
-  .marcavel.positivo
-  {
-    border-left: 3px solid var(--verde);
-  }
-  .marcavel.neutro
-  {
-    border-left: 3px solid var(--borda);
-  }
-  .marcavel input
-  {
-    margin-top: 3px;
-    accent-color: var(--marca);
-  }
+  .marcavel.atencao { box-shadow: var(--shadow-deviation); }
+  .marcavel input { accent-color: var(--color-accent); }
   .datas
   {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    gap: var(--space-12);
   }
-  .salvar-modelo
+  .maquina
   {
-    margin-top: 10px;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
   }
-  .grande
-  {
-    width: 100%;
-    margin: 16px 0 8px;
-    padding: 12px;
-    font-size: 1rem;
-  }
-  .saidas
-  {
-    display: grid;
-    gap: 8px;
-    margin-bottom: 16px;
-  }
-  .link
-  {
-    border: none;
-    background: none;
-    color: var(--marca);
-    text-decoration: underline;
-    padding: 0;
-    font-size: 0.82rem;
-  }
-  .previa
-  {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-height: 0;
-  }
+  .previa { align-content: start; }
   iframe
   {
-    flex: 1;
     width: 100%;
-    border: 1px solid var(--borda);
-    border-radius: var(--raio);
-    background: #fff;
-    box-shadow: var(--sombra);
+    min-height: 70vh;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface);
   }
-  .aviso a
+  .aviso a, .dica a
   {
-    color: var(--marca);
-  }
-  @media (max-width: 1000px)
-  {
-    main
-    {
-      grid-template-columns: 1fr;
-      height: auto;
-    }
-    iframe
-    {
-      height: 80vh;
-    }
+    color: var(--color-accent);
   }
   .nova-tarefa
   {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 12px;
+    gap: var(--space-8);
   }
   .nova-tarefa input
   {
-    flex: 1 1 220px;
+    flex: 1 1 14rem;
+    resize: none;
+  }
+  @media (width <= 1000px)
+  {
+    main { grid-template-columns: 1fr; }
   }
 </style>

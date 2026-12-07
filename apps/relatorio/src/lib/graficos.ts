@@ -1,14 +1,16 @@
 // gráficos em svg puro: o mesmo desenho vai para a tela e para o pdf
 export const cores = {
-  tinta: '#121614',
-  suave: '#6b6f76',
-  grade: '#e7e4de',
-  marca: '#236A43',
-  marcaClara: '#b5e6c8',
-  verde: '#2e9e5b',
-  amarelo: '#d99a00',
-  vermelho: '#d64545',
-  cinza: '#b8b4ad',
+  tinta: '#1C2420',
+  suave: '#5E6862',
+  grade: '#D5DAD6',
+  marca: '#1E6A44',
+  marcaClara: '#D5E6DB',
+  verde: '#1E6A44',
+  amarelo: '#8A6A12',
+  vermelho: '#8E3A32',
+  cinza: '#8A908C',
+  papel: '#F4F6F4',
+  zebra: '#E7EEE9',
 };
 
 export interface OpcoesGrafico
@@ -62,7 +64,7 @@ export function svgLinha(
   }
   pontos.forEach((p, i) =>
   {
-    partes.push(`<circle cx="${x(i)}" cy="${y(p.valor)}" r="3.5" fill="#fff" stroke="${cor}" stroke-width="2"/>`);
+    partes.push(`<circle cx="${x(i)}" cy="${y(p.valor)}" r="3.5" fill="${cores.papel}" stroke="${cor}" stroke-width="2"/>`);
     partes.push(texto(x(i), y(p.valor) - 9, `${fmt(p.valor)}${sufixo}`, fonte, `font-size="10" font-weight="bold" fill="${cores.tinta}" text-anchor="middle"`));
     partes.push(texto(x(i), altura - 8, p.rotulo, fonte, `font-size="9" fill="${cores.suave}" text-anchor="middle"`));
   });
@@ -142,6 +144,62 @@ export function svgBarrasComparadas(
     }
     partes.push(`<rect x="${rotulo}" y="${yl + 16}" width="${Math.max(w(l.agora), 1)}" height="13" rx="2" fill="${cores.marca}"/>`);
     partes.push(texto(rotulo + w(l.agora) + 4, yl + 26, `${fmt(l.agora)}${sufixo}`, fonte, `font-size="9" font-weight="bold" fill="${cores.tinta}"`));
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${largura}" height="${altura}" viewBox="0 0 ${largura} ${altura}">${partes.join('')}</svg>`;
+}
+
+export interface SerieLinha
+{
+  nome: string;
+  valores: number[];
+  cor?: string;
+  tracejado?: boolean;
+}
+
+export function svgLinhas(
+  rotulos: string[],
+  series: SerieLinha[],
+  { largura = 520, fonte = 'Source Sans 3', sufixo = '', altura = 200, max }: OpcoesGrafico & { sufixo?: string; altura?: number; max?: number } = {},
+): string
+{
+  const esq = 36;
+  const dir = 16;
+  const topo = 36;
+  const base = altura - 28;
+  const brutos = series.flatMap((serie) => serie.valores);
+  const teto = max ?? (Math.max(1, ...brutos) * 1.12 || 1);
+  const y = (v: number) => base - (v / teto) * (base - topo);
+  const x = (i: number) => (rotulos.length > 1 ? esq + (i * (largura - esq - dir)) / (rotulos.length - 1) : largura / 2);
+  const partes: string[] = [];
+  for (let i = 0; i <= 3; i++)
+  {
+    const v = (teto * i) / 3;
+    partes.push(`<line x1="${esq}" x2="${largura - dir}" y1="${y(v)}" y2="${y(v)}" stroke="${cores.grade}" stroke-width="1"/>`);
+    partes.push(texto(esq - 6, y(v) + 3, fmt(Math.round(v)), fonte, `font-size="9" fill="${cores.suave}" text-anchor="end"`));
+  }
+  series.forEach((serie, ordem) =>
+  {
+    const cor = serie.cor ?? (ordem === 0 ? cores.marca : cores.tinta);
+    const pontos = rotulos.map((_, i) => serie.valores[i] ?? 0);
+    if (pontos.length > 1)
+    {
+      const caminho = pontos.map((valor, i) => `${i ? 'L' : 'M'}${x(i)},${y(valor)}`).join(' ');
+      partes.push(`<path d="${caminho}" fill="none" stroke="${cor}" stroke-width="2" ${serie.tracejado ? 'stroke-dasharray="5 4"' : ''}/>`);
+    }
+    pontos.forEach((valor, i) =>
+    {
+      partes.push(`<circle cx="${x(i)}" cy="${y(valor)}" r="${serie.tracejado ? 2.6 : 3.2}" fill="${serie.tracejado ? 'none' : cores.papel}" stroke="${cor}" stroke-width="1.6"/>`);
+      if (rotulos.length <= 8) partes.push(texto(x(i), y(valor) - 8, `${fmt(valor)}${sufixo}`, fonte, `font-size="9" font-weight="bold" fill="${cores.tinta}" text-anchor="middle"`));
+    });
+    partes.push(`<rect x="${16 + ordem * 140}" y="8" width="10" height="10" fill="${cor}"/>`);
+    partes.push(texto(30 + ordem * 140, 17, serie.nome, fonte, `font-size="9" fill="${cores.suave}"`));
+  });
+  rotulos.forEach((rotulo, i) =>
+  {
+    if (rotulos.length <= 8 || i % 2 === 0 || i === rotulos.length - 1)
+    {
+      partes.push(texto(x(i), altura - 8, rotulo, fonte, `font-size="9" fill="${cores.suave}" text-anchor="middle"`));
+    }
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${largura}" height="${altura}" viewBox="0 0 ${largura} ${altura}">${partes.join('')}</svg>`;
 }

@@ -2,27 +2,27 @@
   "$description": "OrbisOS T3 Cartografia de Radar. DTCG com $value, $type e $description. Primitive é valor bruto. Semantic é papel por modo. Component é uso. Fora deste arquivo, componente consome só o nome semântico.",
   "primitive": {
     "color": {
-      "mist": { "$type": "color", "$value": "oklch(0.960 0.006 210)", "$description": "Névoa fria, fundo claro. Dentro do sRGB." },
-      "paper": { "$type": "color", "$value": "oklch(0.995 0.002 210)", "$description": "Carta clara, superfície elevada." },
+      "mist": { "$type": "color", "$value": "oklch(0.932 0.006 210)", "$description": "Papel técnico do fundo claro. Sem branco puro." },
+      "paper": { "$type": "color", "$value": "oklch(0.965 0.004 210)", "$description": "Carta do painel, da sidebar e do cabeçalho no claro." },
       "midnight": { "$type": "color", "$value": "oklch(0.170 0.012 220)", "$description": "Meia-noite, fundo escuro." },
       "night-card": { "$type": "color", "$value": "oklch(0.220 0.014 220)", "$description": "Carta sobre a meia-noite." },
       "ink": { "$type": "color", "$value": "oklch(0.200 0.018 220)", "$description": "Tinta fria no claro. 16,10:1 sobre a névoa (AAA)." },
       "foam": { "$type": "color", "$value": "oklch(0.920 0.010 180)", "$description": "Espuma no escuro. 15,13:1 sobre a meia-noite (AAA). APCA: par de corpo longo, Y 0,78 sobre Y 0,005, acima do limiar de leitura contínua." },
       "muted-light": { "$type": "color", "$value": "oklch(0.420 0.020 210)", "$description": "Texto secundário no claro." },
       "muted-dark": { "$type": "color", "$value": "oklch(0.750 0.015 180)", "$description": "Texto secundário no escuro. APCA: ainda lê como apoio, abaixo do corpo principal." },
-      "meridian": { "$type": "color", "$value": "oklch(0.460 0.095 152)", "$description": "Verde Meridiano no claro. 6,07:1 sobre a névoa (AA)." },
-      "meridian-bright": { "$type": "color", "$value": "oklch(0.760 0.125 150)", "$description": "Verde Meridiano no escuro. 9,34:1 sobre a meia-noite (AAA). APCA: acento legível em rótulo curto e em traço de desvio." },
+      "meridian": { "$type": "color", "$value": "oklch(0.460 0.125 150)", "$description": "Verde Meridiano no claro, esmeralda mais viva. 5,52:1 sobre a névoa e 6,45:1 com texto claro por cima (AA)." },
+      "meridian-bright": { "$type": "color", "$value": "oklch(0.780 0.170 152)", "$description": "Verde Meridiano no escuro, esmeralda mais viva. 10,19:1 sobre a meia-noite e 10,46:1 com texto escuro por cima (AAA)." },
       "on-meridian": { "$type": "color", "$value": "oklch(0.985 0.004 150)", "$description": "Texto sobre o meridiano no claro. 6,53:1 (AA)." },
       "on-meridian-dark": { "$type": "color", "$value": "oklch(0.150 0.025 152)", "$description": "Texto sobre o meridiano no escuro. 9,59:1 (AAA)." },
-      "hover-light": { "$type": "color", "$value": "oklch(0.930 0.008 210)", "$description": "Passo de névoa para hover." },
+      "hover-light": { "$type": "color", "$value": "oklch(0.948 0.005 210)", "$description": "Superfície elevada e rodapé no claro, entre o canvas e a carta." },
       "hover-dark": { "$type": "color", "$value": "oklch(0.270 0.014 220)", "$description": "Passo de carta para hover no escuro." },
       "field-dark": { "$type": "color", "$value": "oklch(0.140 0.012 220)", "$description": "Campo afundado no escuro." },
       "line-light": { "$type": "color", "$value": "oklch(0.860 0.010 210)", "$description": "Divisória no claro." },
       "line-strong-light": { "$type": "color", "$value": "oklch(0.760 0.014 210)", "$description": "Divisória forte no claro." },
       "line-dark": { "$type": "color", "$value": "oklch(0.320 0.012 220)", "$description": "Divisória no escuro." },
       "line-strong-dark": { "$type": "color", "$value": "oklch(0.420 0.014 220)", "$description": "Divisória forte no escuro." },
-      "meridian-hover": { "$type": "color", "$value": "oklch(0.400 0.095 152)", "$description": "Meridiano pressionado no claro." },
-      "meridian-bright-hover": { "$type": "color", "$value": "oklch(0.820 0.120 150)", "$description": "Meridiano pressionado no escuro." }
+      "meridian-hover": { "$type": "color", "$value": "oklch(0.400 0.110 152)", "$description": "Meridiano pressionado no claro." },
+      "meridian-bright-hover": { "$type": "color", "$value": "oklch(0.820 0.150 152)", "$description": "Meridiano pressionado no escuro." }
     },
     "space": {
       "4": { "$type": "dimension", "$value": "4px", "$description": "Passo mínimo." },
@@ -50,8 +50,8 @@
   },
   "semantic": {
     "light": {
-      "canvas": { "$type": "color", "$value": "{primitive.color.mist}", "$description": "Fundo claro." },
-      "surface": { "$type": "color", "$value": "{primitive.color.paper}", "$description": "Carta. Tinta 17,80:1 (AAA)." },
+      "canvas": { "$type": "color", "$value": "{primitive.color.mist}", "$description": "Fundo claro, oklch 0.932. Tinta permanece AAA." },
+      "surface": { "$type": "color", "$value": "{primitive.color.paper}", "$description": "Carta oklch 0.965. Tinta acima de 7:1 (AAA). Meridiano permanece AA." },
       "ink": { "$type": "color", "$value": "{primitive.color.ink}", "$description": "Texto principal." },
       "muted": { "$type": "color", "$value": "{primitive.color.muted-light}", "$description": "Apoio." },
       "accent": { "$type": "color", "$value": "{primitive.color.meridian}", "$description": "Verde Meridiano. AA sobre a névoa." },

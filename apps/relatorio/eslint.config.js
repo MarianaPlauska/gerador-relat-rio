@@ -1,7 +1,7 @@
 import babelParser from '@babel/eslint-parser';
 import svelte from 'eslint-plugin-svelte';
 
-const alvos = ['src/lib/ui/**/*.svelte', 'src/lib/brand-lab/**/*.svelte', 'src/routes/brand-lab/**/*.svelte', 'src/routes/ui-kit/**/*.svelte'];
+const alvos = ['src/lib/ui/**/*.svelte', 'src/lib/brand-lab/**/*.svelte', 'src/lib/shell/**/*.svelte', 'src/routes/brand-lab/**/*.svelte', 'src/routes/ui-kit/**/*.svelte', 'src/routes/entrar/**/*.svelte', 'src/routes/semana/**/*.svelte', 'src/routes/ritual/**/*.svelte', 'src/routes/consultor/**/*.svelte', 'src/routes/relatorio/**/*.svelte'];
 
 export default [
   ...svelte.configs['flat/base'],

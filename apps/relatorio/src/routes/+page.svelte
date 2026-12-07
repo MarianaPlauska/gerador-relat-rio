@@ -1,19 +1,22 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
   import {
     definicoesPadrao,
     diasUteisEntre,
     segundaDaSemana,
-    somarDias,
   } from '@supervisao/core';
   import { carregar, salvar, type Dados } from '#lib/armazenamento.ts';
-  import EstadoVazioInicio from '#lib/inicio/EstadoVazioInicio.svelte';
-  import ResumoSemana from '#lib/inicio/ResumoSemana.svelte';
-  import SaudeFluxo from '#lib/fluxo/SaudeFluxo.svelte';
   import BarraPdi from '#lib/fluxo/BarraPdi.svelte';
   import { historicoDasSemanas } from '#lib/governanca.ts';
-  import type { ItemResumo } from '#lib/inicio/tipos.ts';
-  import { dataCurta, dataMedia, hoje, semanasDisponiveis } from '#lib/semana.ts';
+  import { lerContextoBarra } from '#lib/shell/contexto.ts';
+  import { dataCurta, dataMedia, hoje } from '#lib/semana.ts';
   import { lerSessao } from '#lib/sessao.ts';
+  import Button from '#lib/ui/Button.svelte';
+  import DataTable from '#lib/ui/DataTable.svelte';
+  import EmptyState from '#lib/ui/EmptyState.svelte';
+  import Input from '#lib/ui/Input.svelte';
+  import MetricBar from '#lib/ui/MetricBar.svelte';
+  import StatusLozenge from '#lib/ui/StatusLozenge.svelte';
 
   const dados = $state<Dados>(carregar());
   $effect(() => salvar($state.snapshot(dados)));
@@ -21,23 +24,23 @@
   {
     window.dispatchEvent(new CustomEvent('orbis-contexto', { detail: { projeto: projetoAtual, semana } }));
   });
+  $effect(() =>
+  {
+    const ouvir = (evento: Event) =>
+    {
+      const detalhe = (evento as CustomEvent<{ projeto?: string; semana?: string }>).detail ?? {};
+      if (detalhe.projeto && detalhe.projeto !== projetoAtual) projetoAtual = detalhe.projeto;
+      if (detalhe.semana && detalhe.semana !== semana) semana = detalhe.semana;
+    };
+    window.addEventListener('orbis-contexto', ouvir);
+    return () => window.removeEventListener('orbis-contexto', ouvir);
+  });
 
   const dia = hoje();
-  let semana = $state(segundaDaSemana(dia));
-  let projetoAtual = $state(dados.registros.at(-1)?.pasta ?? dados.prefixo ?? 'DEV');
+  const guardado = lerContextoBarra();
+  let semana = $state(guardado.semana ?? segundaDaSemana(dia));
+  let projetoAtual = $state(guardado.projeto ?? dados.registros.at(-1)?.pasta ?? dados.prefixo ?? 'DEV');
   let novoProjeto = $state('');
-
-  const projetos = $derived(
-    [...new Set([
-      'DEV',
-      ...(dados.projetos ?? []),
-      dados.prefixo || 'DEV',
-      ...dados.registros.map((r) => r.pasta),
-      ...dados.fotos.map((f) => f.pasta).filter((p): p is string => !!p),
-      ...dados.pessoas.flatMap((p) => p.pastas ?? []),
-      projetoAtual,
-    ])].filter(Boolean),
-  );
 
   const fotosDoProjeto = $derived(
     dados.fotos.filter((f) => (f.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === projetoAtual.toUpperCase()),
@@ -96,321 +99,173 @@
     salvar($state.snapshot(dados));
   }
 
-  const equipe = $derived.by(() =>
-  {
-    const vistos = new Map<string, string>();
-    for (const card of baseCards)
-    {
-      const bruto = card.responsavelEtapaAtual || card.responsaveis?.[0];
-      if (!bruto) continue;
-      const cadastrada = dados.pessoas.find((pessoa) => pessoa.id === bruto || pessoa.nome === bruto);
-      const id = cadastrada?.id ?? bruto;
-      const nome = cadastrada?.nome ?? bruto;
-      if (!vistos.has(id)) vistos.set(id, nome);
-    }
-    return [...vistos.entries()]
-      .map(([id, nome]) => ({ id, nome }))
-      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
-  });
-
   const atrasadas = $derived(baseCards.filter((c) => c.ritmoPainel === 'atrasado' || c.situacao === 'atrasado').length);
   const emRisco = $derived(baseCards.filter((c) => c.ritmoPainel === 'em_risco').length);
 
-  const resumo = $derived<ItemResumo[]>([
+  const cargas = $derived.by(() =>
+  {
+    const mapa = new Map<string, { nome: string; horas: number; capacidade: number }>();
+    for (const card of baseCards)
     {
-      rotulo: 'Atenção imediata',
-      valor: String(atencaoCount),
-      sub: atencaoCount === 1 ? 'demanda' : 'demandas',
-      numero: true,
-      ...(atrasadas > 0 ? { tom: 'vermelho' as const } : atencaoCount > 0 ? { tom: 'amarelo' as const } : {}),
-      detalhe: atencaoCount === 0 ? 'Nenhuma demanda atrasada' : `${atrasadas} atrasadas · ${emRisco} em risco`,
+      const id = card.responsavelEtapaAtual || card.responsaveis?.[0];
+      if (!id) continue;
+      const pessoa = dados.pessoas.find((p) => p.id === id || p.nome === id);
+      const chave = pessoa?.id ?? id;
+      const atual = mapa.get(chave) ?? { nome: pessoa?.nome ?? id, horas: 0, capacidade: pessoa?.capacidadeHorasSemana || 40 };
+      atual.horas += card.horasEstimadas ?? 0;
+      mapa.set(chave, atual);
+    }
+    return [...mapa.values()].sort((a, b) => b.horas - a.horas);
+  });
+
+  const desvio = (card: (typeof baseCards)[number]) => card.ritmoPainel === 'atrasado' || card.ritmoPainel === 'em_risco' || card.situacao === 'atrasado';
+
+  const linhasDemanda = $derived(tarefasDaSemana.map((card) => ({
+    id: card.codigo,
+    deviation: desvio(card),
+    cells: {
+      codigo: card.codigo,
+      titulo: card.assunto || card.titulo || 'Sem título',
+      ritmo: card.ritmoPainel === 'atrasado' || card.situacao === 'atrasado' ? 'Atrasada' : card.ritmoPainel === 'em_risco' ? 'Em risco' : 'No ritmo',
     },
-    {
-      rotulo: `Diário (${projetoAtual})`,
-      valor: String(registrosProjeto.length),
-      sub: registrosProjeto.length === 1 ? 'registro' : 'registros',
-      numero: true,
-      detalhe: ultimoRegistro ? `Último em ${dataCurta(ultimoRegistro.data)}` : 'Nenhum registro arquivado',
-    },
-  ]);
+  })));
+
 </script>
 
-<main class="inicio">
+<main class="visao">
   <header class="topo">
-    <div class="boas-vindas">
-      <div>
-        <p class="apoio">{saudacao}, {primeiroNome} · projeto <span class="maquina">{projetoAtual}</span></p>
-        <h1>Visão executiva</h1>
-      </div>
+    <div>
+      <p class="apoio">{saudacao}, {primeiroNome}</p>
+      <h1>Visão executiva</h1>
     </div>
-
-    <div class="controles">
-      <div class="campo">
-        <label for="seletor-projeto" class="etiqueta">Projeto</label>
-        <div class="linha">
-          <select id="seletor-projeto" bind:value={projetoAtual} aria-label="Projeto">
-            {#each projetos as proj (proj)}<option value={proj}>{proj}</option>{/each}
-          </select>
-          <input bind:value={novoProjeto} placeholder="Novo..." onkeydown={(e) => e.key === 'Enter' && criarProjeto()} aria-label="Nome do novo projeto" />
-          {#if novoProjeto.trim()}<button type="button" onclick={criarProjeto}>Criar</button>{/if}
-        </div>
-      </div>
-      <div class="campo">
-        <label for="seletor-semana" class="etiqueta">Semana ativa</label>
-        <select id="seletor-semana" bind:value={semana} aria-label="Semana">
-          {#each semanasDisponiveis(dados) as s (s)}<option value={s}>{dataCurta(s)} a {dataCurta(somarDias(s, 4))}</option>{/each}
-        </select>
-      </div>
-    </div>
+    <form class="novo" onsubmit={(evento) => { evento.preventDefault(); criarProjeto(); }}>
+      <Input label="Novo projeto" bind:value={novoProjeto} placeholder="Sigla" />
+      <Button type="submit" variant="secondary" disabled={!novoProjeto.trim()}>Criar</Button>
+    </form>
   </header>
 
   {#if !ultimaFoto}
-    <EstadoVazioInicio projeto={projetoAtual} />
+    <EmptyState title="Sem leitura de {projetoAtual}" text="A posição, o período e o desvio aparecem quando o primeiro print ou CSV entra no diário.">
+      <Button type="button" variant="primary" onclick={() => goto('/painel')}>Abrir diário do painel</Button>
+    </EmptyState>
   {:else}
-    {#if diasDesdeFoto >= 2}
-      <p class="defasada">
-        Última leitura de <b>{projetoAtual}</b> em {dataCurta(ultimaFoto.data)} ({diasDesdeFoto} dias úteis).
-        <a href="/painel">Atualizar leitura</a>
-      </p>
-    {/if}
-    <ResumoSemana itens={resumo} />
-    <SaudeFluxo {dados} foto={ultimaFoto} {semana} hoje={dia} />
-    <BarraPdi historico={historicoPdi} {semana} />
-    <section class="bloco resumo-visual">
-      <header>
-        <div>
-          <span class="etiqueta">Projeto {projetoAtual}</span>
-          <h2>Como a semana está</h2>
-        </div>
-      </header>
-      <div class="resumo-corpo">
-          <div class="ritmo" aria-label="Demandas por ritmo">
-            <p><b>{noRitmo}</b> no ritmo</p>
-            <i style:width="{baseCards.length ? (noRitmo / baseCards.length) * 100 : 0}%"></i>
-            <p><b>{emRisco}</b> em risco</p>
-            <i class="alerta" style:width="{baseCards.length ? (emRisco / baseCards.length) * 100 : 0}%"></i>
-            <p><b>{atrasadas}</b> atrasadas</p>
-            <i class="erro" style:width="{baseCards.length ? (atrasadas / baseCards.length) * 100 : 0}%"></i>
-          </div>
-        <ol>
-          {#each tarefasDaSemana as card (card.codigo)}
-            <li>
-              <a href="/cards?q={encodeURIComponent(card.codigo)}"><b class="maquina">{card.codigo}</b> {card.assunto || card.titulo || 'Sem título'}</a>
-            </li>
-          {:else}
-            <li>Nenhuma demanda pede olho nesta leitura.</li>
-          {/each}
-        </ol>
+    <section class="leitura">
+      <div class="sinais">
+        <StatusLozenge tone={atrasadas > 0 ? 'danger' : atencaoCount > 0 ? 'warn' : 'neutral'}>{atencaoCount} em atenção</StatusLozenge>
+        <StatusLozenge>{noRitmo} no ritmo</StatusLozenge>
+        <StatusLozenge tone="info">{registrosProjeto.length} no diário</StatusLozenge>
       </div>
+      {#if diasDesdeFoto >= 2}
+        <p class="defasada">Última leitura de {projetoAtual} em {dataCurta(ultimaFoto.data)}, {diasDesdeFoto} dias úteis atrás.</p>
+      {/if}
+      <DataTable
+        caption="Desvios da leitura"
+        columns={[
+          { id: 'codigo', label: 'Código', kind: 'code' },
+          { id: 'titulo', label: 'Demanda' },
+          { id: 'ritmo', label: 'Ritmo' },
+        ]}
+        rows={linhasDemanda}
+      />
     </section>
-    {#if equipe.length}
-      <section class="bloco">
-        <header>
-          <div>
-            <span class="etiqueta">Última foto</span>
-            <h2>1:1 do mês</h2>
-          </div>
-        </header>
-        <ul class="equipe">
-          {#each equipe as pessoa (pessoa.id)}
-            <li>
-              <span>{pessoa.nome}</span>
-              <a href="/consultor?pessoa={encodeURIComponent(pessoa.id)}&mes={dia.slice(0, 7)}">1:1</a>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-  {/if}
-
-  {#if ultimoRegistro}
-    <section class="ultimo">
-      <p>
-        <span class="etiqueta">Último registro do diário</span>
-        <b>{dataMedia(ultimoRegistro.data)}</b> {ultimoRegistro.motivo || ultimoRegistro.resumo || 'Registro de acompanhamento salvo.'}
+    <aside class="telemetria">
+      <h2>Carga da semana</h2>
+      {#each cargas as carga (carga.nome)}
+        <MetricBar label={carga.nome} used={carga.horas} capacity={carga.capacidade} />
+      {:else}
+        <p class="vazio">Sem horas estimadas por pessoa nesta leitura.</p>
+      {/each}
+      <p class="resumo">
+        {atrasadas} atrasadas · {emRisco} em risco · {noRitmo} no ritmo.
+        {#if ultimoRegistro}Último registro em {dataMedia(ultimoRegistro.data)}.{/if}
       </p>
-      <span class="acoes">
-        <a href="/painel" class="botao">Abrir diário</a>
-        <a href="/relatorio" class="botao">Usar no relatório</a>
-      </span>
-    </section>
+      <Button type="button" variant="secondary" onclick={() => goto('/painel')}>Abrir diário</Button>
+    </aside>
+    <div class="pdi">
+      <BarraPdi historico={historicoPdi} {semana} />
+    </div>
   {/if}
 </main>
 
 <style>
-  .inicio
+  .visao
   {
     display: grid;
-    grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.85fr);
+    grid-template-columns: minmax(0, 1.6fr) minmax(260px, 0.9fr);
+    gap: var(--space-24);
     align-items: start;
-    gap: 18px 24px;
-    max-width: 1420px;
-    margin: 0 auto;
-    padding-bottom: var(--size-6);
   }
-  .inicio > header, .inicio > .defasada, .inicio > .ultimo { grid-column:1 / -1; }
-  .inicio > :global(.saude), .inicio > :global(.pdi), .inicio > section.bloco:not(.resumo-visual) { grid-column:2; }
-  .inicio > .resumo-visual { grid-column:1; grid-row:span 2; }
+  .topo,
+  .pdi
+  {
+    grid-column: 1 / -1;
+  }
   .topo
   {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: end;
     justify-content: space-between;
-    gap: 12px 24px;
-    padding-bottom: 14px;
-    border-bottom: 1px solid var(--borda);
+    gap: var(--space-16);
   }
-  .boas-vindas
-  {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-  .boas-vindas h1
-  {
-    margin: 0;
-    font-size:clamp(28px,3vw,32px);
-    letter-spacing:-.03em;
-  }
-  .controles
-  {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px 20px;
-  }
-  .campo
-  {
-    display: grid;
-    gap: 4px;
-  }
-  .linha
-  {
-    display: flex;
-    gap: 6px;
-  }
-  .linha input
-  {
-    width: 110px;
-  }
+  .apoio,
+  h1,
+  h2,
+  .resumo,
+  .vazio,
   .defasada
   {
     margin: 0;
-    padding: 8px 14px;
-    background: var(--amarelo-fundo);
-    border-left: 3px solid var(--amarelo);
-    border-radius: var(--raio-pequeno);
-    font-size: 0.88rem;
   }
-  .defasada a
+  .apoio
   {
-    margin-left: 8px;
-    color: var(--texto);
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
   }
-  .resumo-corpo
+  h1,
+  h2
+  {
+    font-family: var(--font-display);
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+  h1 { font-size: var(--font-size-lg); }
+  h2 { font-size: var(--font-size-md); }
+  .novo
+  {
+    display: flex;
+    align-items: end;
+    gap: var(--space-8);
+  }
+  .leitura,
+  .telemetria
   {
     display: grid;
-    grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.8fr);
-    gap: 18px;
-    align-items: start;
+    align-content: start;
+    gap: var(--space-16);
   }
-  .ritmo { display: grid; gap: 6px; }
-  .ritmo p { margin: 8px 0 0; font-size: 0.86rem; }
-  .ritmo i
-  {
-    display: block;
-    height: 8px;
-    border-radius: 4px;
-    background: var(--marca);
-  }
-  .ritmo i.alerta { background: var(--alerta); }
-  .ritmo i.erro { background: var(--erro); }
-  .resumo-corpo ol { margin: 0; padding-left: 18px; display: grid; gap: 8px; }
-  .resumo-corpo a { color: var(--t-1); text-decoration: none; }
-  .bloco
-  {
-    background: transparent;
-    border: 0;
-    border-top: 1px solid var(--l-divisor);
-    border-radius: 0;
-    padding: 14px 0;
-  }
-  .bloco > header
+  .sinais
   {
     display: flex;
     flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: flex-end;
-    gap: 8px 16px;
-    margin-bottom: 10px;
+    gap: var(--space-8);
   }
-  .bloco h2
+  .defasada,
+  .resumo,
+  .vazio
   {
-    margin: 0;
-    font-size: 1.05rem;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
   }
-  .equipe
+  .defasada
   {
-    display: grid;
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
+    padding-left: var(--space-12);
+    border-left: var(--size-filete) solid var(--color-warn);
   }
-  .equipe li
+  @media (width < 980px)
   {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .equipe a
-  {
-    color: var(--marca);
-    font-size: 0.86rem;
-    text-decoration: none;
-  }
-  .ultimo
-  {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px 20px;
-    padding: 12px 18px;
-    border-top: 1px solid var(--borda);
-    font-size: 0.9rem;
-  }
-  .ultimo p
-  {
-    margin: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 10px;
-  }
-  .acoes
-  {
-    display: flex;
-    gap: 8px;
-  }
-  .acoes a
-  {
-    text-decoration: none;
-    border: 1px solid var(--l-controle);
-    background: var(--s-elevada);
-    color: var(--t-1);
-  }
-  .acoes a:hover
-  {
-    border-color: var(--marca);
-    background: var(--marca-suave);
-    color: var(--marca);
-  }
-  @media (max-width: 980px)
-  {
-    .inicio { grid-template-columns:1fr; }
-    .inicio > :global(.pdi) { grid-column:1; }
-    .resumo-corpo { grid-template-columns: 1fr; }
+    .visao { grid-template-columns: 1fr; }
   }
 </style>

@@ -1,4 +1,5 @@
 export { default as Badge } from './Badge.svelte';
+export { default as BarChart } from './BarChart.svelte';
 export { default as Button } from './Button.svelte';
 export { default as DataTable } from './DataTable.svelte';
 export { default as Drawer } from './Drawer.svelte';
@@ -7,6 +8,7 @@ export { default as ExpandableRow } from './ExpandableRow.svelte';
 export { default as Field } from './Field.svelte';
 export { default as Icon } from './Icon.svelte';
 export { default as IconButton } from './IconButton.svelte';
+export { default as LineChart } from './LineChart.svelte';
 export { default as Input } from './Input.svelte';
 export { default as InputGroup } from './InputGroup.svelte';
 export { default as MetricBar } from './MetricBar.svelte';

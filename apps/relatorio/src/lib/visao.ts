@@ -1,4 +1,4 @@
-import { estaConcluido, fotoDaSemana, somarDias, type CardSnapshot, type Pessoa, type Snapshot } from '@supervisao/core';
+import { estaConcluido, fotoDaSemana, fotoVazia, somarDias, type CardSnapshot, type Pessoa, type RegistroPainel, type Snapshot } from '@supervisao/core';
 import type { Dados } from './armazenamento.ts';
 import { projetoAtivo } from './minhasDemandas.ts';
 
@@ -37,15 +37,50 @@ export function fotoAteSemana(dados: Dados, sexta: string): Snapshot | undefined
   return fotosDoProjeto(dados).filter((f) => f.data <= sexta).sort((a, b) => a.data.localeCompare(b.data)).at(-1);
 }
 
-// dentro da semana se houver leitura; senão a última do projeto com data até a sexta
+function fotosDaPasta(dados: Dados, projeto: string): Snapshot[]
+{
+  const alvo = projeto.toUpperCase();
+  return dados.fotos
+    .filter((f) => (f.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === alvo)
+    .sort((a, b) => a.data.localeCompare(b.data));
+}
+
+function registroDaPasta(dados: Dados, projeto: string, data?: string): RegistroPainel | undefined
+{
+  const alvo = projeto.toUpperCase();
+  const lista = dados.registros.filter((r) => (r.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === alvo && (r.snapshots?.length ?? 0) > 0);
+  if (data)
+  {
+    const mesmoDia = lista.filter((r) => r.data === data).sort((a, b) => a.criadoEm.localeCompare(b.criadoEm)).at(-1);
+    if (mesmoDia) return mesmoDia;
+  }
+  return lista.sort((a, b) => a.data.localeCompare(b.data) || a.criadoEm.localeCompare(b.criadoEm)).at(-1);
+}
+
+function comDemandas(foto?: Snapshot): boolean
+{
+  return (foto?.cards?.length ?? 0) > 0;
+}
+
+// Dentro da semana; senão a última com data até a sexta; senão a última do projeto, mesmo depois da sexta.
 export function leituraParaPlanejar(dados: Dados, inicio: string, fim: string, projeto: string): { foto?: Snapshot; fallback: boolean }
 {
-  const ateOFim = fotosDoProjeto(dados, projeto, true)
-    .filter((f) => f.data <= fim)
-    .sort((a, b) => a.data.localeCompare(b.data));
-  const dentro = ateOFim.filter((f) => f.data >= inicio);
-  const foto = dentro.at(-1) ?? ateOFim.at(-1);
-  return { foto, fallback: !!foto && foto.data < inicio };
+  const ordenadas = fotosDaPasta(dados, projeto);
+  const dentro = ordenadas.filter((f) => f.data >= inicio && f.data <= fim);
+  const ateOFim = ordenadas.filter((f) => f.data <= fim);
+  const depois = ordenadas.filter((f) => f.data > fim);
+  let foto = [dentro.at(-1), ateOFim.at(-1), depois.at(-1)].find(comDemandas) ?? dentro.at(-1) ?? ateOFim.at(-1) ?? depois.at(-1);
+  if (!foto)
+  {
+    const registro = registroDaPasta(dados, projeto);
+    if (registro) foto = { ...fotoVazia(registro.data), pasta: registro.pasta, cards: registro.snapshots ?? [] };
+  }
+  else if (!comDemandas(foto))
+  {
+    const registro = registroDaPasta(dados, projeto, foto.data) ?? registroDaPasta(dados, projeto);
+    if (registro?.snapshots?.length) foto = { ...foto, cards: registro.snapshots };
+  }
+  return { foto, fallback: !!foto && (foto.data < inicio || foto.data > fim) };
 }
 
 export function abertasDaFoto(foto?: Snapshot): CardSnapshot[]

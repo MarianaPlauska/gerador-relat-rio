@@ -5,10 +5,12 @@
   let {
     open = $bindable(false),
     title,
+    side = 'end',
     children,
   }: {
     open?: boolean;
     title: string;
+    side?: 'start' | 'end';
     children?: Snippet;
   } = $props();
 
@@ -17,7 +19,7 @@
 
 {#if open}
   <button class="overlay" type="button" aria-label="Fechar {title}" onclick={() => (open = false)}></button>
-  <aside aria-labelledby={uid}>
+  <aside data-side={side} aria-labelledby={uid}>
     <header>
       <h2 id={uid}>{title}</h2>
       <button type="button" aria-label="Fechar" onclick={() => (open = false)}><Icon name="close" /></button>
@@ -83,6 +85,13 @@
       background: transparent;
       color: var(--color-ink);
       cursor: pointer;
+    }
+    aside[data-side='start']
+    {
+      right: auto;
+      left: 0;
+      border-left: 0;
+      border-right: 1px solid var(--color-line);
     }
     header button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
     .corpo { overflow: auto; padding: var(--space-16); font-family: var(--font-ui); font-size: var(--font-size-ui); }

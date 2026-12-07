@@ -12,7 +12,10 @@
     | 'check'
     | 'copy'
     | 'pdf'
-    | 'team';
+    | 'team'
+    | 'home'
+    | 'rows'
+    | 'sliders';
 
   let { name, size = 16 }: { name: NomeIcone; size?: 16 | 20 } = $props();
 </script>
@@ -50,6 +53,14 @@
   {:else if name === 'pdf'}
     <path d="M4 2.5h5l3 3V13.5H4z" />
     <path d="M9 2.5v3h3M6 9h4M6 11h3" />
+  {:else if name === 'home'}
+    <path d="M2.5 7.2 8 2.8l5.5 4.4" />
+    <path d="M4 7.2V13h3.2V9.2h1.6V13H12V7.2" />
+  {:else if name === 'rows'}
+    <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
+  {:else if name === 'sliders'}
+    <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
+    <path d="M6 3.2v2.6M10.5 6.7v2.6M5.5 10.2v2.6" />
   {:else}
     <circle cx="6" cy="6" r="2" />
     <circle cx="11" cy="6.5" r="1.6" />

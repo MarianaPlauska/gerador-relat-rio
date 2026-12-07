@@ -7,6 +7,8 @@
     error = '',
     preview,
     disabled = false,
+    compact = false,
+    aomudar,
   }: {
     label: string;
     value?: string;
@@ -15,13 +17,15 @@
     error?: string;
     preview?: 'hover' | 'focus';
     disabled?: boolean;
+    compact?: boolean;
+    aomudar?: (valor: string) => void;
   } = $props();
 
   const uid = $props.id();
   const ajuda = $derived(error || hint);
 </script>
 
-<label class="campo" data-error={error ? 'true' : undefined}>
+<label class="campo" data-density={compact ? 'compact' : 'regular'} data-error={error ? 'true' : undefined}>
   <span>{label}</span>
   <select
     id={uid}
@@ -32,6 +36,7 @@
     autocomplete="off"
     aria-invalid={error ? 'true' : undefined}
     aria-describedby={ajuda ? `${uid}-ajuda` : undefined}
+    onchange={(evento) => aomudar?.((evento.currentTarget as HTMLSelectElement).value)}
   >
     {#each options as opcao (opcao.id)}
       <option value={opcao.id}>{opcao.label}</option>
@@ -70,6 +75,29 @@
       outline: 2px solid var(--color-accent);
       outline-offset: 2px;
       border-color: var(--color-accent);
+    }
+    .campo[data-density='compact']
+    {
+      position: relative;
+      gap: 0;
+    }
+    .campo[data-density='compact'] > span
+    {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+    .campo[data-density='compact'] select
+    {
+      width: 100%;
+      height: var(--space-32);
+      font-variant-numeric: tabular-nums;
     }
     select:disabled { color: var(--color-faint); }
     .campo[data-error='true'] select { border-color: var(--erro); }

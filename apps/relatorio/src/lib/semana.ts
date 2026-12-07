@@ -4,6 +4,7 @@ import
   type CardSnapshot, type CorSemaforo, type DadosSemana,
 } from '@supervisao/core';
 import type { Dados, NotasRelatorio } from './armazenamento.ts';
+import { leituraParaPlanejar } from './visao.ts';
 
 // data local: em UTC, depois das 21h o app já achava que era o dia seguinte
 export const hoje = () => agoraLocal().slice(0, 10);
@@ -25,7 +26,7 @@ export interface Periodo
 
 export const periodoDaSemana = (inicio: string, comparar = somarDias(inicio, -7)): Periodo => ({ inicio, fim: somarDias(inicio, 4), livre: false, comparar });
 
-export function contextoDoRelatorio(dados: Dados, periodo: Periodo)
+export function contextoDoRelatorio(dados: Dados, periodo: Periodo, projeto = dados.prefixo || 'DEV')
 {
   const { inicio, fim, livre } = periodo;
   let atual: DadosSemana;
@@ -46,7 +47,8 @@ export function contextoDoRelatorio(dados: Dados, periodo: Periodo)
   else
   {
     const inicioAnterior = periodo.comparar ?? somarDias(inicio, -7);
-    atual = { inicio, foto: fotoDaSemana(dados.fotos, inicio), plano: dados.planos.find((p) => p.inicio === inicio) };
+    const leitura = leituraParaPlanejar(dados, inicio, fim, projeto);
+    atual = { inicio, foto: leitura.foto ?? fotoDaSemana(dados.fotos, inicio), plano: dados.planos.find((p) => p.inicio === inicio) };
     const candidato: DadosSemana = { inicio: inicioAnterior, foto: fotoDaSemana(dados.fotos, inicioAnterior), plano: dados.planos.find((p) => p.inicio === inicioAnterior) };
     anterior = candidato.foto || candidato.plano ? candidato : undefined;
     promessasAnteriores = dados.promessas.filter((p) => p.semana === inicioAnterior);

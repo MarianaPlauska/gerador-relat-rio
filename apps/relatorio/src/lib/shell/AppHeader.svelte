@@ -1,247 +1,190 @@
 <script lang="ts">
-  import OrbitaIcone from '#lib/OrbitaIcone.svelte';
   import AccountMenu from './AccountMenu.svelte';
-  import HeaderNavGroup from './HeaderNavGroup.svelte';
-  import type { GrupoMenu } from './navigation';
+  import Icon from '#lib/ui/Icon.svelte';
+  import IconButton from '#lib/ui/IconButton.svelte';
+  import OrbisMark from '#lib/ui/OrbisMark.svelte';
+  import Select from '#lib/ui/Select.svelte';
 
   let {
-    grupos,
-    caminho,
+    movel,
+    gavetaAberta,
+    projeto,
+    semana,
+    opcoesProjeto,
+    opcoesSemana,
+    projetoTravado,
     nome,
     escuro,
     trocarTema,
-    baixarBackup,
+    alternarNav,
     sair,
+    definirProjeto,
+    definirSemana,
   }: {
-    grupos: GrupoMenu[];
-    caminho: string;
+    movel: boolean;
+    gavetaAberta: boolean;
+    projeto: string;
+    semana: string;
+    opcoesProjeto: { id: string; label: string }[];
+    opcoesSemana: { id: string; label: string }[];
+    projetoTravado: boolean;
     nome: string;
     escuro: boolean;
     trocarTema: () => void;
-    baixarBackup: () => void;
+    alternarNav: () => void;
     sair: () => void | Promise<void>;
+    definirProjeto: (valor: string) => void;
+    definirSemana: (valor: string) => void;
   } = $props();
-
-  let menuMovel = $state(false);
 </script>
 
-<header class="header">
-  <a href="/" class="marca"><OrbitaIcone /> <span>OrbisOS</span></a>
+<header class="cabecalho">
+  {#if movel}
+    <IconButton
+      label={gavetaAberta ? 'Fechar navegação' : 'Abrir navegação'}
+      variant="ghost"
+      expanded={gavetaAberta}
+      onclick={alternarNav}
+    >
+      {#snippet icon()}
+        <Icon name={gavetaAberta ? 'close' : 'sidebar'} />
+      {/snippet}
+    </IconButton>
+  {/if}
 
-  <nav class="desktop" aria-label="Navegação principal">
-    <a href="/" class:ativo={caminho === '/'}>Início</a>
-    {#each grupos as grupo (grupo.id)}
-      <HeaderNavGroup
-        {grupo}
-        {caminho}
-        aoNavegar={() => undefined}
-      />
-    {/each}
-  </nav>
+  <a class="marca" href="/">
+    <OrbisMark size={20} />
+    <span>OrbisOS</span>
+  </a>
 
-  <div class="direita">
-    <button class="menu-movel" type="button" aria-expanded={menuMovel} aria-label="Abrir navegação" onclick={() => (menuMovel = !menuMovel)}>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" /></svg>
-    </button>
-    <AccountMenu {nome} {escuro} {trocarTema} {baixarBackup} {sair} />
+  <div class="seletor" title={projetoTravado ? 'Nesta tela a pasta do diário define o projeto' : 'Projeto'}>
+    <Select
+      label="Projeto"
+      compact
+      disabled={projetoTravado}
+      options={opcoesProjeto}
+      value={projeto}
+      aomudar={definirProjeto}
+    />
   </div>
+
+  <div class="seletor semana">
+    <Select
+      label="Semana ativa"
+      compact
+      options={opcoesSemana}
+      value={semana}
+      aomudar={definirSemana}
+    />
+  </div>
+
+  <div class="espaco"></div>
+
+  <IconButton
+    label={escuro ? 'Alternar para modo claro' : 'Alternar para modo escuro'}
+    variant="ghost"
+    size="compact"
+    onclick={trocarTema}
+  >
+    {#snippet icon()}
+      <Icon name={escuro ? 'sun' : 'moon'} />
+    {/snippet}
+  </IconButton>
+
+  <AccountMenu {nome} {sair} />
 </header>
 
-{#if menuMovel}
-  <button class="overlay" type="button" aria-label="Fechar navegação" onclick={() => (menuMovel = false)}></button>
-  <nav class="movel" aria-label="Navegação principal">
-    <a href="/" class:ativo={caminho === '/'} onclick={() => (menuMovel = false)}>Início</a>
-    {#each grupos as grupo (grupo.id)}
-      <section>
-        <span>{grupo.nome}</span>
-        {#each grupo.itens as item (item.href)}
-          <a href={item.href} class:ativo={caminho === item.href} onclick={() => (menuMovel = false)}>{item.nome}</a>
-        {/each}
-      </section>
-    {/each}
-  </nav>
-{/if}
-
 <style>
-  .header
+  .cabecalho
   {
-    position: sticky;
-    z-index: 60;
+    position: fixed;
+    z-index: var(--z-header);
     top: 0;
+    right: 0;
+    left: 0;
     height: var(--header-altura);
     display: flex;
     align-items: center;
-    gap: 20px;
-    padding: 0 var(--size-6);
-    border-bottom: 1px solid var(--l-divisor);
-    background: color-mix(in srgb, var(--s-painel) 94%, transparent);
-    backdrop-filter: blur(10px);
+    gap: var(--space-12);
+    padding: 0 var(--space-16);
+    border-bottom: 2px solid var(--color-bar-line);
+    border-radius: var(--radius-none);
+    background: var(--color-bar);
+    color: var(--color-on-bar);
   }
   .marca
   {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    color: var(--t-1);
-    font-family: var(--fonte-display);
-    font-size: 0.9rem;
+    gap: var(--space-8);
+    color: var(--color-on-bar);
+    font-family: var(--font-display);
+    font-size: var(--font-size-md);
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
   }
-  .marca :global(.orbita)
+  .marca:focus-visible
   {
-    color: var(--marca);
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
   }
-  .desktop
+  .seletor
   {
+    width: 168px;
     min-width: 0;
-    height: 100%;
-    display: flex;
-    align-items: stretch;
-    gap: 2px;
+    flex: 0 1 168px;
+  }
+  .seletor :global(select)
+  {
+    height: var(--space-32);
+    min-height: var(--space-32);
+    max-height: var(--space-32);
+  }
+  .cabecalho :global(button.usuario)
+  {
+    display: inline-flex;
+    flex: none;
+    flex-flow: row nowrap;
+    align-items: center;
+    height: var(--space-32);
+    white-space: nowrap;
+  }
+  .semana
+  {
+    width: 148px;
+    flex-basis: 148px;
+  }
+  .espaco
+  {
     flex: 1;
   }
-  .desktop > a
+  .cabecalho :global(button.icone[data-variant='ghost']),
+  .cabecalho :global(button.icone[data-variant='ghost']:hover)
   {
-    position: relative;
-    display: flex;
-    align-items: center;
-    padding: 0 10px;
-    color: var(--t-2);
-    font-size: 0.82rem;
-    text-decoration: none;
-  }
-  .desktop > a:hover
-  {
-    background: var(--s-hover);
-    color: var(--t-1);
-  }
-  .desktop > a.ativo
-  {
-    color: var(--t-1);
-  }
-  .desktop > a.ativo::after
-  {
-    content: '';
-    position: absolute;
-    right: 10px;
-    bottom: 0;
-    left: 10px;
-    height: 2px;
-    background: var(--marca);
-  }
-  .direita
-  {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .busca
-  {
-    min-height: 32px;
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 4px 7px;
-    border-color: var(--l-divisor);
-    background: var(--s-campo);
-    color: var(--t-3);
-    font-size: 0.75rem;
-  }
-  .busca svg, .menu-movel svg
-  {
-    width: 16px;
-    height: 16px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
-    stroke-linecap: round;
-  }
-  kbd
-  {
-    padding: 1px 4px;
-    border: 1px solid var(--l-divisor);
-    border-radius: 3px;
-    color: var(--t-3);
-    font-family: var(--fonte-mono);
-    font-size: 0.62rem;
-  }
-  .menu-movel
-  {
-    display: none;
-    width: 34px;
-    height: 34px;
-    padding: 0;
-    place-items: center;
-    border: none;
+    border-color: transparent;
     background: transparent;
+    color: var(--color-on-bar);
   }
-  .overlay
+  .cabecalho :global(button.icone[data-variant='ghost']:hover)
   {
-    position: fixed;
-    z-index: 54;
-    inset: var(--header-altura) 0 var(--status-altura);
-    width: auto;
-    height: auto;
-    border: none;
-    border-radius: 0;
-    background: rgb(0 0 0 / 48%);
+    background: color-mix(in oklch, var(--color-on-bar) 14%, transparent);
   }
-  .movel
+  @media (width < 768px)
   {
-    position: fixed;
-    z-index: 55;
-    top: var(--header-altura);
-    right: 0;
-    bottom: var(--status-altura);
-    width: min(340px, 90vw);
-    overflow: auto;
-    padding: 12px;
-    border-left: 1px solid var(--l-controle);
-    background: var(--s-painel);
-    box-shadow: var(--sombra-flutuante);
-  }
-  .movel section
-  {
-    display: grid;
-    gap: 2px;
-    padding: 12px 0;
-    border-top: 1px solid var(--l-divisor);
-  }
-  .movel span
-  {
-    padding: 0 8px 6px;
-    color: var(--t-3);
-    font-size: 0.7rem;
-  }
-  .movel a
-  {
-    padding: 8px;
-    border-radius: var(--raio-pequeno);
-    color: var(--t-2);
-    font-size: 0.85rem;
-    text-decoration: none;
-  }
-  .movel a:hover, .movel a.ativo
-  {
-    background: var(--s-hover);
-    color: var(--t-1);
-  }
-  .movel a.ativo
-  {
-    box-shadow: inset 2px 0 var(--marca);
-  }
-  @media (max-width: 960px)
-  {
-    .desktop { display: none; }
-    .menu-movel { display: grid; }
-    .direita { margin-left: auto; }
-  }
-  @media (max-width: 560px)
-  {
-    .header { padding: 0 12px; gap: 10px; }
-    .busca span, .busca kbd { display: none; }
-    .busca { width: 34px; justify-content: center; padding: 0; }
+    .cabecalho
+    {
+      gap: var(--space-8);
+      padding: 0 var(--space-12);
+    }
+    .semana
+    {
+      display: none;
+    }
+    .seletor
+    {
+      flex: 1 1 auto;
+      width: auto;
+    }
   }
 </style>

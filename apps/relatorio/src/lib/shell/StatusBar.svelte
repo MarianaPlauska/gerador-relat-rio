@@ -1,5 +1,6 @@
 <script lang="ts">
   import EstadoNuvem from '#lib/EstadoNuvem.svelte';
+  import { dataCurta } from '#lib/semana.ts';
 
   let {
     projeto,
@@ -10,87 +11,91 @@
   } = $props();
 </script>
 
-<footer class="status-bar">
-  <div class="contexto">
-    <strong>OrbisOS</strong>
-    <span class="separador" aria-hidden="true"></span>
-    <span>Projeto {projeto}</span>
-    <span class="separador" aria-hidden="true"></span>
-    <span>{semana}</span>
-  </div>
+<footer class="status">
+  <p class="contexto">OrbisOS · {projeto} · Semana {dataCurta(semana)}</p>
   <p class="frase">o que orbita a sua gestão</p>
-  <div class="acoes">
+  <div class="direita">
     <a href="https://github.com/MarianaPlauska/gerador-relat-rio" target="_blank" rel="noreferrer">GitHub</a>
     <a href="https://www.linkedin.com/in/mariana-costa-coutinho-715331249/" target="_blank" rel="noreferrer">LinkedIn</a>
-    <span class="separador" aria-hidden="true"></span>
     <EstadoNuvem />
   </div>
 </footer>
 
 <style>
-  .status-bar
+  .status
   {
     position: fixed;
-    z-index: 50;
+    z-index: var(--z-status);
     right: 0;
     bottom: 0;
     left: 0;
     height: var(--status-altura);
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
-    gap: 16px;
-    padding: 0 20px;
-    border-top: 1px solid var(--l-controle);
-    background: var(--s-elevada);
-    color: var(--t-2);
-    font-family: var(--fonte-ui);
-    font-size: 0.75rem;
+    gap: var(--space-16);
+    padding: 0 var(--space-16);
+    border-top: 1px solid var(--border);
+    border-radius: var(--radius-none);
+    background: var(--bg-elevated);
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+  }
+  .contexto,
+  .frase,
+  .direita
+  {
+    min-width: 0;
+    margin: 0;
+  }
+  .contexto
+  {
+    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .frase
   {
-    margin: 0;
-    color: var(--t-1);
-    font-family: var(--fonte-display);
-    font-size: 0.82rem;
-    letter-spacing: -0.02em;
-    text-align: center;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: var(--font-size-sm);
     white-space: nowrap;
   }
-  .contexto, .acoes
+  .direita
   {
-    min-width: 0;
     display: flex;
     align-items: center;
-    gap: 10px;
+    justify-content: flex-end;
+    gap: var(--space-12);
+    white-space: nowrap;
   }
-  strong
-  {
-    color: var(--t-1);
-    font-weight: 600;
-    letter-spacing: -0.02em;
-  }
-  .separador
-  {
-    width: 1px;
-    height: 14px;
-    flex: none;
-    background: var(--l-controle);
-  }
-  .acoes { justify-content: flex-end; }
   a
   {
-    color: var(--t-2);
+    color: var(--color-muted);
+    font-size: var(--font-size-xs);
     text-decoration: none;
   }
   a:hover
   {
-    color: var(--t-1);
+    color: var(--color-ink);
   }
-  @media (max-width: 860px)
+  a:focus-visible
   {
-    .frase { display: none; }
-    .status-bar { grid-template-columns: 1fr auto; }
-    .status-bar { padding: 0 12px; }
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  @media (width < 768px)
+  {
+    .status
+    {
+      gap: var(--space-8);
+      padding: 0 var(--space-12);
+    }
+    .frase
+    {
+      display: none;
+    }
   }
 </style>

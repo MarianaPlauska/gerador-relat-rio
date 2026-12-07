@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { CardSnapshot, RegistroPainel } from '@supervisao/core';
+  import { nomesTotais, type CardSnapshot, type RegistroPainel, type TotaisPainel } from '@supervisao/core';
   import { dataCurta } from '#lib/semana.ts';
   import Button from '#lib/ui/Button.svelte';
   import Field from '#lib/ui/Field.svelte';
@@ -15,7 +15,8 @@
     aoEmitir,
     aoApagar,
     cardsDe,
-    aoEditarCard,
+    totaisDe,
+    aoSalvar,
   }: {
     projeto: string;
     busca: string;
@@ -26,30 +27,54 @@
     aoEmitir: (ids: string[]) => void;
     aoApagar: (id: string) => void;
     cardsDe: (registro: RegistroPainel) => CardSnapshot[];
-    aoEditarCard: (registro: RegistroPainel, card: CardSnapshot) => void;
+    totaisDe: (registro: RegistroPainel) => TotaisPainel;
+    aoSalvar: (registro: RegistroPainel, totais: TotaisPainel) => void;
   } = $props();
 
-  let aberto = $state<string | null>(null);
-  const selecionado = $derived(registros.find((r) => r.id === aberto) ?? registros[0]);
-  const cards = $derived(selecionado ? cardsDe(selecionado) : []);
+  let editando = $state<RegistroPainel | null>(null);
+  let numeros = $state<TotaisPainel>({});
+  let chaveNova = $state('');
+  const chavesConhecidas = Object.keys(nomesTotais) as (keyof TotaisPainel)[];
+  const chavesLivres = $derived(chavesConhecidas.filter((chave) => numeros[chave] === undefined));
 
-  function titulo(card: CardSnapshot)
+  function copiar<T>(valor: T): T
   {
-    return card.assunto || card.titulo || '';
+    return JSON.parse(JSON.stringify(valor)) as T;
   }
 
-  function gravarTitulo(card: CardSnapshot, valor: string)
+  function abrir(registro: RegistroPainel)
   {
-    card.titulo = valor;
-    card.assunto = valor;
-    if (selecionado) aoEditarCard(selecionado, card);
+    const copia = copiar(registro);
+    if (!copia.snapshots?.length) copia.snapshots = copiar(cardsDe(registro));
+    editando = copia;
+    numeros = copiar(totaisDe(registro));
+    chaveNova = chavesConhecidas.find((chave) => numeros[chave] === undefined) ?? '';
   }
 
-  function gravarTexto(card: CardSnapshot, valor: string)
+  function definirNumero(chave: keyof TotaisPainel, valor: string)
   {
-    card.descricaoCompleta = valor;
-    card.porque = valor;
-    if (selecionado) aoEditarCard(selecionado, card);
+    if (valor === '')
+    {
+      delete numeros[chave];
+      numeros = { ...numeros };
+      return;
+    }
+    const numero = Number(valor);
+    if (!Number.isFinite(numero)) return;
+    numeros = { ...numeros, [chave]: numero };
+  }
+
+  function incluirNumero()
+  {
+    if (!chaveNova || numeros[chaveNova as keyof TotaisPainel] !== undefined) return;
+    numeros = { ...numeros, [chaveNova]: 0 };
+  }
+
+  function salvar()
+  {
+    if (!editando) return;
+    aoSalvar(copiar(editando), copiar(numeros));
+    editando = null;
   }
 </script>
 
@@ -75,11 +100,12 @@
       {#each registros as registro (registro.id)}
         <li>
           <input type="checkbox" checked={marcados.includes(registro.id)} aria-label="Marcar {dataCurta(registro.data)}" onchange={() => aoAlternarMarca(registro.id)} />
-          <button type="button" onclick={() => (aberto = registro.id)}>
+          <button type="button" onclick={() => abrir(registro)}>
             <b class="maquina">{dataCurta(registro.data)}</b>
             <span>{registro.motivo || registro.resumo || 'Sem motivo'}</span>
             <small>{registro.cards.length} cards</small>
           </button>
+          <Button variant="secondary" onclick={() => abrir(registro)}>Editar</Button>
         </li>
       {/each}
     </ul>
@@ -87,40 +113,90 @@
     <EstadoVazioDiario {projeto} comBusca={!!busca} />
   {/if}
 
-  {#if aberto && selecionado}
-    <div class="fundo" role="presentation" onclick={() => (aberto = null)}></div>
-    <article class="folha" aria-label="Registro de {dataCurta(selecionado.data)}">
+  {#if editando}
+    <div class="fundo" role="presentation" onclick={() => (editando = null)}></div>
+    <article class="folha" aria-label="Editar registro de {dataCurta(editando.data)}">
       <div class="topo">
         <div>
-          <b class="maquina">{dataCurta(selecionado.data)}</b>
-          <h3>{selecionado.motivo || selecionado.resumo || 'Sem motivo'}</h3>
+          <b class="maquina">{dataCurta(editando.data)}</b>
+          <h3>Editar registro</h3>
         </div>
-        <button type="button" class="fechar" onclick={() => (aberto = null)}>Fechar</button>
+        <button type="button" class="fechar" onclick={() => (editando = null)}>Fechar</button>
       </div>
-      <span class="contagem">{selecionado.capturas.length} prints · {cards.length} cards. O que você corrigir aqui entra no relatório.</span>
-      <div class="acoes">
-        <Button variant="ghost" onclick={() => aoEmitir([selecionado.id])}>Emitir PDF</Button>
-        <Button variant="danger" onclick={() => aoApagar(selecionado.id)}>Apagar</Button>
-      </div>
+      <Field label="Motivo">
+        <input class="ui-control" bind:value={editando.motivo} />
+      </Field>
+      <Field label="Resumo do dia">
+        <input class="ui-control" bind:value={editando.resumo} />
+      </Field>
+      <Field label="Anotações">
+        <textarea class="ui-control" rows="5" bind:value={editando.texto}></textarea>
+      </Field>
+      {#if editando.capturas.length}
+        <h4>Anotações dos prints</h4>
+        <ul class="cards">
+          {#each editando.capturas as captura (captura.id)}
+            <li>
+              <b>{captura.nome}</b>
+              <label>Comentário
+                <textarea class="ui-control" rows="2" bind:value={captura.comentario}></textarea>
+              </label>
+              <label>O que vai fazer
+                <input class="ui-control" bind:value={captura.oQueVaiFazer} />
+              </label>
+              <label>Por quê
+                <input class="ui-control" bind:value={captura.porque} />
+              </label>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      <h4>Números do painel</h4>
       <ul class="cards">
-        {#each cards as card (card.codigo)}
+        {#each Object.keys(numeros) as chave (chave)}
+          <li>
+            <label>{nomesTotais[chave as keyof TotaisPainel] ?? chave}
+              <input class="ui-control" type="number" value={numeros[chave as keyof TotaisPainel] ?? ''} oninput={(e) => definirNumero(chave as keyof TotaisPainel, e.currentTarget.value)} />
+            </label>
+          </li>
+        {:else}
+          <li class="vazio">Nenhum número gravado neste dia. Inclua um abaixo.</li>
+        {/each}
+      </ul>
+      {#if chavesLivres.length}
+        <div class="acoes">
+          <select class="ui-control" bind:value={chaveNova} aria-label="Número do painel para incluir">
+            {#each chavesLivres as chave (chave)}
+              <option value={chave}>{nomesTotais[chave]}</option>
+            {/each}
+          </select>
+          <Button variant="ghost" onclick={incluirNumero}>Incluir número</Button>
+        </div>
+      {/if}
+      <h4>Demandas</h4>
+      <ul class="cards">
+        {#each editando.snapshots ?? [] as card (card.codigo)}
           <li>
             <b class="maquina">{card.codigo}</b>
             <label>Título
-              <input class="ui-control" value={titulo(card)} oninput={(e) => gravarTitulo(card, e.currentTarget.value)} />
+              <input class="ui-control" bind:value={card.titulo} oninput={() => (card.assunto = card.titulo)} />
             </label>
-            <label>Texto colado
-              <textarea class="ui-control" rows="3" value={card.descricaoCompleta || card.porque || ''} oninput={(e) => gravarTexto(card, e.currentTarget.value)}></textarea>
+            <label>Por quê
+              <textarea class="ui-control" rows="2" bind:value={card.porque}></textarea>
+            </label>
+            <label>Texto
+              <textarea class="ui-control" rows="3" bind:value={card.descricaoCompleta}></textarea>
             </label>
           </li>
         {:else}
           <li class="vazio">Este registro guardou a contagem, mas não a cópia das demandas.</li>
         {/each}
       </ul>
-      <Field label="Motivo">
-        <input class="ui-control" bind:value={selecionado.motivo} />
-      </Field>
-      <textarea class="ui-control" rows="5" bind:value={selecionado.texto}></textarea>
+      <div class="acoes">
+        <Button variant="primary" onclick={salvar}>Salvar alterações</Button>
+        <Button variant="ghost" onclick={() => editando && aoEmitir([editando.id])}>Emitir PDF</Button>
+        <Button variant="danger" onclick={() => { if (!editando) return; aoApagar(editando.id); editando = null; }}>Apagar</Button>
+      </div>
     </article>
   {/if}
 </div>
@@ -138,10 +214,11 @@
   .semanas li
   {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 8px;
     align-items: start;
   }
+  h4 { margin: 4px 0 0; font-family: var(--fonte-display); font-size: 0.95rem; }
   .semanas button
   {
     display: grid;
@@ -162,7 +239,7 @@
     border-color: var(--marca);
     background: var(--marca-suave);
   }
-  .semanas small, .contagem { color: var(--t-3); font-family: var(--fonte-mono); font-size: 0.68rem; }
+  .semanas small { color: var(--t-3); font-family: var(--fonte-mono); font-size: 0.68rem; }
   .fundo { position: fixed; inset: 0; z-index: 70; background: rgb(18 23 29 / 46%); }
   .folha
   {
@@ -193,8 +270,7 @@
     border-bottom: 1px solid var(--l-divisor);
     font-size: 0.82rem;
   }
-  .cards small, .vazio { color: var(--t-2); overflow-wrap: break-word; }
-  .cards span { overflow-wrap: break-word; }
+  .vazio { color: var(--t-2); overflow-wrap: break-word; }
   .fechar { border: 0; background: transparent; color: var(--t-2); font: inherit; }
   textarea { resize: none; }
 </style>

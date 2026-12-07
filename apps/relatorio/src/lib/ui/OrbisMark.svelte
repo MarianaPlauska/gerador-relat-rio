@@ -4,7 +4,7 @@
     tone = 'brand',
     title = 'OrbisOS',
   }: {
-    size?: 16 | 20 | 24 | 48;
+    size?: 16 | 20 | 24 | 40 | 48;
     tone?: 'brand' | 'mono';
     title?: string;
   } = $props();

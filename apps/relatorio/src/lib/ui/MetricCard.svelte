@@ -31,8 +31,11 @@
     min-width: 0;
     display: grid;
     align-content: start;
-    gap: 8px;
-    padding: 16px;
+    gap: var(--space-8);
+    padding: var(--space-16);
+    border-color: var(--color-line-strong);
+    border-left: var(--size-filete) solid var(--color-accent);
+    background: var(--color-kpi);
   }
   .rotulo
   {

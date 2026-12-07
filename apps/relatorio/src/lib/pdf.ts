@@ -2,19 +2,21 @@ import pdfMake from 'pdfmake/build/pdfmake';
 import type { Content, CustomTableLayout, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
 import
 {
-  aplicarControle, diarioDoPeriodo, estatisticasDoPlano, filtrarRegistros, itensDaFase, kpisDosItens, ordenarCardsResumidos, pendenciasPorEtapa, progressoDosItens, situacaoDaFase, lerDicionario, mapaDeDores, mapaDeFrentes, nomesSecoes, nomesTotais, posicaoNaFaixa,
+  aplicarControle, diarioDoPeriodo, estaConcluido, estatisticasDoPlano, filtrarRegistros, itensDaFase, kpisDosItens, ordenarCardsResumidos, pendenciasPorEtapa, progressoDosItens, situacaoDaFase, lerDicionario, mapaDeDores, mapaDeFrentes, nomesSecoes, nomesTotais, posicaoNaFaixa,
   resumirSerie, resumoDoFluxo, ritmoPorPessoa, segundaDaSemana, semanaDoAno, serieSemanal, somarDias, textoProjecao,
   type Bloco, type CardSnapshot, type CorSemaforo, type CriterioOrdenacaoCards, type ItemPlano, type Modelo, type ResumoSerie, type Ritmo, type SecaoPadrao, type Tendencia, type TotaisPainel,
 } from '@supervisao/core';
-import maquina400 from '@fontsource/courier-prime/files/courier-prime-latin-400-normal.woff?url';
-import maquina700 from '@fontsource/courier-prime/files/courier-prime-latin-700-normal.woff?url';
-import texto400 from '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff?url';
-import texto400i from '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-italic.woff?url';
-import texto600 from '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff?url';
+import mono400 from '@fontsource/martian-mono/files/martian-mono-latin-400-normal.woff?url';
+import mono700 from '@fontsource/martian-mono/files/martian-mono-latin-700-normal.woff?url';
+import display600 from '@fontsource/schibsted-grotesk/files/schibsted-grotesk-latin-600-normal.woff?url';
+import display700 from '@fontsource/schibsted-grotesk/files/schibsted-grotesk-latin-700-normal.woff?url';
+import texto400 from '@fontsource/source-sans-3/files/source-sans-3-latin-400-normal.woff?url';
+import texto400i from '@fontsource/source-sans-3/files/source-sans-3-latin-400-italic.woff?url';
+import texto600 from '@fontsource/source-sans-3/files/source-sans-3-latin-600-normal.woff?url';
 import type { Dados, NotasRelatorio } from './armazenamento.ts';
 import { svgDoFluxo } from './fluxograma.ts';
 import { ROTULO_CAUSA, auditarFila, frasesDaAuditoria, leituraDaEquipe, leituraDaEvolucao, semanasComLeitura, temaCitaNumero, textoDoPlano } from './auditoriaFila.ts';
-import { cores, svgBarrasComparadas, svgBarrasEmpilhadas, svgLinha } from './graficos.ts';
+import { cores, svgBarrasComparadas, svgBarrasEmpilhadas, svgLinha, svgLinhas } from './graficos.ts';
 import { etapasDoItem, historicoDasSemanas, metaDoMes } from './governanca.ts';
 import { dataCurta, dataMedia, hoje, semaforoDoRelatorio, type Contexto } from './semana.ts';
 import { fraseDoImpacto, impactoDaConclusao } from './impacto.ts';
@@ -48,7 +50,7 @@ const nomesOrdemTarefas: Record<CriterioOrdenacaoCards, string> = {
   datas_distantes: 'prazo mais longo primeiro',
 };
 const nomesRitmo: Record<Ritmo, string> = { no_ritmo: 'No ritmo', em_risco: 'Em risco', atrasado: 'Atrasado' };
-const RETICULO = '<svg viewBox="0 0 64 64" width="18" height="18"><path d="M32 8a24 24 0 0 1 21 12M56 32a24 24 0 0 1-12 21M32 56A24 24 0 0 1 11 44M8 32A24 24 0 0 1 20 11" fill="none" stroke="#236A43" stroke-width="2" stroke-linecap="round"/><path d="M32 18v8M32 38v8M18 32h8M38 32h8" fill="none" stroke="#236A43" stroke-width="2" stroke-linecap="round" opacity="0.45"/><rect x="28.5" y="28.5" width="7" height="7" rx="1.5" fill="#236A43"/><circle cx="52.5" cy="19.5" r="2.5" fill="none" stroke="#236A43" stroke-width="2"/></svg>';
+const ORBIS = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18"><path d="M19 12A7 7 0 1 1 12 5" fill="none" stroke="${cores.tinta}" stroke-width="2.4"/><path d="M16 2a7 7 0 0 1 6 8" fill="none" stroke="${cores.marca}" stroke-width="2.4"/></svg>`;
 const corRitmo: Record<Ritmo, string> = { no_ritmo: cores.verde, em_risco: cores.amarelo, atrasado: cores.vermelho };
 const nomesStatus: Record<ItemPlano['status'], string> = { a_fazer: 'a fazer', fazendo: 'fazendo', feito: 'feito', bloqueado: 'bloqueado', adiado: 'adiado' };
 const corStatus = (s: ItemPlano['status']) => (s === 'feito' ? cores.verde : s === 'bloqueado' || s === 'adiado' ? cores.vermelho : cores.suave);
@@ -85,10 +87,13 @@ function prepararFontes(): Promise<void>
 {
   fontesProntas ??= (async () =>
   {
-    const [m4, m7, t4, t4i, t6] = await Promise.all([maquina400, maquina700, texto400, texto400i, texto600].map(base64));
-    pdfMake.addVirtualFileSystem({ 'm4.woff': m4!, 'm7.woff': m7!, 't4.woff': t4!, 't4i.woff': t4i!, 't6.woff': t6! });
+    const [m4, m7, d6, d7, t4, t4i, t6] = await Promise.all([mono400, mono700, display600, display700, texto400, texto400i, texto600].map(base64));
+    pdfMake.addVirtualFileSystem({
+      'm4.woff': m4!, 'm7.woff': m7!, 'd6.woff': d6!, 'd7.woff': d7!, 't4.woff': t4!, 't4i.woff': t4i!, 't6.woff': t6!,
+    });
     pdfMake.addFonts({
       Maquina: { normal: 'm4.woff', bold: 'm7.woff', italics: 'm4.woff', bolditalics: 'm7.woff' },
+      Display: { normal: 'd6.woff', bold: 'd7.woff', italics: 'd6.woff', bolditalics: 'd7.woff' },
       Texto: { normal: 't4.woff', bold: 't6.woff', italics: 't4i.woff', bolditalics: 't6.woff' },
     });
   })().catch((e) =>
@@ -105,7 +110,7 @@ const layoutOficial: CustomTableLayout = {
   hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0.8 : 0.4),
   vLineWidth: () => 0,
   hLineColor: (i, node) => (i === 0 || i === node.table.body.length ? cores.tinta : cores.grade),
-  fillColor: (i) => (i === 0 ? '#F3F4F6' : i % 2 === 0 ? '#F7F8FA' : null),
+  fillColor: (i) => (i === 0 ? cores.zebra : i % 2 === 0 ? cores.papel : null),
   paddingLeft: () => 4,
   paddingRight: () => 4,
   paddingTop: () => 4,
@@ -117,7 +122,7 @@ const layoutFicha: CustomTableLayout = {
   vLineWidth: () => 0.4,
   hLineColor: () => cores.grade,
   vLineColor: () => cores.grade,
-  fillColor: (_i, _n, coluna) => (coluna === 0 ? '#f4f6f5' : null),
+  fillColor: (_i, _n, coluna) => (coluna === 0 ? cores.papel : null),
   paddingLeft: () => 7,
   paddingRight: () => 7,
   paddingTop: () => 5,
@@ -308,8 +313,15 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   if (modelo.id === 'diretoria')
   {
     conteudo.push(
-      { text: linhaProjeto, fontSize: 9, color: cores.suave, margin: [0, 36, 0, 8] },
-      { text: tituloDoc, fontSize: 26, bold: true, color: cores.tinta, margin: [0, 0, 0, 6] },
+      {
+        columns: [
+          { svg: ORBIS, width: 22, height: 22 },
+          { text: 'OrbisOS', font: 'Display', fontSize: 11, bold: true, color: cores.marca, margin: [8, 4, 0, 0] },
+        ],
+        margin: [0, 28, 0, 16],
+      },
+      { text: linhaProjeto, fontSize: 9, color: cores.suave, margin: [0, 0, 0, 8] },
+      { text: tituloDoc, font: 'Display', fontSize: 26, bold: true, color: cores.tinta, margin: [0, 0, 0, 6] },
       { text: linhaPeriodo, fontSize: 12, color: cores.tinta, margin: [0, 0, 0, 28] },
       ficha(130, [
         ['Elaborado por', [ident.elaboradoPor, ident.cargo].filter(Boolean).join(' - ') || 'Supervisão'],
@@ -324,9 +336,9 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   else if (modelo.capa === 'completa')
   {
     conteudo.push(
-      { svg: RETICULO, width: 22, height: 22, absolutePosition: { x: 50, y: 48 } },
-      { text: 'OrbisOS', fontSize: 9, bold: true, color: cores.marca, absolutePosition: { x: 80, y: 52 } },
-      { text: tituloDoc, fontSize: 28, bold: true, color: cores.tinta, absolutePosition: { x: 50, y: 88 } },
+      { svg: ORBIS, width: 22, height: 22, absolutePosition: { x: 50, y: 48 } },
+      { text: 'OrbisOS', font: 'Display', fontSize: 9, bold: true, color: cores.marca, absolutePosition: { x: 80, y: 52 } },
+      { text: tituloDoc, font: 'Display', fontSize: 28, bold: true, color: cores.tinta, absolutePosition: { x: 50, y: 88 } },
       { text: `${ident.area} (${dados.prefixo})`, fontSize: 12, color: cores.suave, absolutePosition: { x: 50, y: 128 } },
       { text: `${livre ? 'Período' : 'Semana'} de ${periodo}`, fontSize: 11, color: cores.tinta, absolutePosition: { x: 50, y: 168 } },
       { text: numero, font: 'Maquina', fontSize: 10, color: cores.suave, absolutePosition: { x: 50, y: 188 } },
@@ -358,13 +370,13 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     conteudo.push(
       {
         columns: [
-          { svg: RETICULO, width: 18, height: 18 },
+          { svg: ORBIS, width: 18, height: 18 },
           {
             width: '*',
             margin: [8, 0, 8, 0],
             stack: [
-              { text: 'OrbisOS', fontSize: 8, bold: true, color: cores.marca },
-              { text: tituloDoc, fontSize: 16, bold: true, color: cores.tinta, margin: [0, 1, 0, 0] },
+              { text: 'OrbisOS', font: 'Display', fontSize: 8, bold: true, color: cores.marca },
+              { text: tituloDoc, font: 'Display', fontSize: 16, bold: true, color: cores.tinta, margin: [0, 1, 0, 0] },
             ],
           },
           {
@@ -379,7 +391,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
         ],
         margin: [0, 0, 0, 6],
       },
-      { canvas: [{ type: 'line', x1: 0, y1: 2, x2: LARGURA, y2: 2, lineWidth: 0.6, lineColor: '#E4E7EC' }], margin: [0, 0, 0, 8] },
+      { canvas: [{ type: 'line', x1: 0, y1: 2, x2: LARGURA, y2: 2, lineWidth: 0.6, lineColor: cores.grade }], margin: [0, 0, 0, 8] },
       {
         margin: [0, 8, 0, 6],
         columns: [
@@ -463,9 +475,9 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     layout: {
       hLineWidth: () => 0.4,
       vLineWidth: () => 0.4,
-      hLineColor: () => '#E4E7EC',
-      vLineColor: () => '#E4E7EC',
-      fillColor: () => '#F7F8FA',
+      hLineColor: () => cores.grade,
+      vLineColor: () => cores.grade,
+      fillColor: () => cores.papel,
     },
     margin: [0, 2, 0, 10],
   });
@@ -817,7 +829,26 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
         conteudo.push(p(decisoes));
       }
     }
-    if ((notas.incluir?.telemetria ?? true) && semanasComLeitura(dados.fotos, ctx.fim) >= 2)
+    const filaDesenho = fila.map((linha) => ({ ...linha }));
+    if (atual.foto)
+    {
+      const semanaFoto = segundaDaSemana(atual.foto.data);
+      const alvo = semanaFoto <= ctx.fim ? semanaFoto : atual.inicio;
+      let linha = filaDesenho.find((item) => item.semana === alvo);
+      if (!linha)
+      {
+        linha = { semana: alvo, cresceu2Seguidas: false };
+        filaDesenho.push(linha);
+        filaDesenho.sort((a, b) => a.semana.localeCompare(b.semana));
+      }
+      const abertasNaFoto = (atual.foto.cards ?? []).filter((card) => !estaConcluido(card)).length;
+      if (linha.entradas === undefined) linha.entradas = 0;
+      if (linha.saidas === undefined) linha.saidas = atual.foto.totais.concluidasNoPeriodo ?? 0;
+      if (linha.backlog === undefined) linha.backlog = atual.foto.totais.emAbertoAgora ?? atual.foto.totais.demandasEmAndamento ?? abertasNaFoto;
+      if (linha.prazoPct === undefined) linha.prazoPct = atual.foto.totais.dentroDoPrazoPct ?? 0;
+    }
+    const temLeitura = !!atual.foto || filaDesenho.length > 0 || semanasComLeitura(dados.fotos, ctx.fim) >= 1;
+    if ((notas.incluir?.telemetria ?? true) && temLeitura)
     {
       conteudo.push(h1('Telemetria da equipe'));
       const horas = painel.horas;
@@ -828,19 +859,29 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
         { rotulo: 'Prazo no mês', valor: painel.prazo !== undefined ? `${painel.prazo}%` : 'Sem base', detalhe: painel.vencidas ? `${painel.vencidas} com data anterior à emissão` : `Meta ${painel.meta}%` },
         { rotulo: 'Qualidade', valor: painel.qualidade !== undefined ? `${painel.qualidade}%` : 'Sem base', detalhe: painel.qualidade !== undefined ? 'Sem retrabalho, ou o valor do painel' : 'Nenhuma entrega concluída para medir' },
       ]));
-      if (painel.grupos.length)
-      {
-        conteudo.push(figura('Carga por pessoa, na capacidade configurada', svgBarrasComparadas(painel.grupos.map((g) =>
+      const carga = painel.grupos.length
+        ? painel.grupos.map((g) =>
         {
           const estimada = g.linhas.reduce((s, l) => s + Number.parseFloat(l.horas) || 0, 0);
           const pessoa = dados.pessoas.find((p) => p.nome === g.nome);
           return { rotulo: g.nome.split(' ')[0] ?? g.nome, agora: estimada, antes: pessoa?.capacidadeHorasSemana ?? 40 };
-        }), { largura: 450, fonte: 'Texto', max: Math.max(40, ...painel.grupos.map((g) => g.linhas.reduce((s, l) => s + Number.parseFloat(l.horas) || 0, 0)), ...dados.pessoas.map((p) => p.capacidadeHorasSemana || 40)), sufixo: 'h', legendaAntes: 'capacidade', legendaAgora: 'estimado' }), 450, 'capacidade cadastrada e horas da semana'));
-      }
-      if (fila.some((h) => h.entradas !== undefined || h.saidas !== undefined))
-      {
-        conteudo.push(figura('Entradas e saídas do backlog', svgBarrasComparadas(fila.filter((h) => h.entradas !== undefined || h.saidas !== undefined).map((h) => ({ rotulo: dataCurta(h.semana), antes: h.entradas ?? 0, agora: h.saidas ?? 0 })), { largura: 450, fonte: 'Texto', max: Math.max(1, ...fila.map((h) => Math.max(h.entradas ?? 0, h.saidas ?? 0))), sufixo: '', legendaAntes: 'entradas', legendaAgora: 'saídas' }), 450, 'governança semanal'));
-      }
+        })
+        : [{ rotulo: 'Equipe', agora: horas, antes: painel.capacidade || 40 }];
+      conteudo.push(figura('Carga por pessoa, na capacidade configurada', svgBarrasComparadas(carga, { largura: 450, fonte: 'Texto', max: Math.max(40, ...carga.map((item) => Math.max(item.agora, item.antes ?? 0))), sufixo: 'h', legendaAntes: 'capacidade', legendaAgora: 'estimado' }), 450, 'capacidade cadastrada e horas da semana'));
+      const fluxo = filaDesenho.filter((h) => h.entradas !== undefined || h.saidas !== undefined);
+      const barrasFluxo = (fluxo.length ? fluxo : [{ semana: atual.inicio, entradas: 0, saidas: 0 }]).map((h) => ({ rotulo: dataCurta(h.semana), antes: h.entradas ?? 0, agora: h.saidas ?? 0 }));
+      conteudo.push(figura('Entradas e saídas do backlog', svgBarrasComparadas(barrasFluxo, { largura: 450, fonte: 'Texto', max: Math.max(1, ...barrasFluxo.map((h) => Math.max(h.antes, h.agora))), sufixo: '', legendaAntes: 'entradas', legendaAgora: 'saídas' }), 450, 'governança semanal'));
+      const comPrazo = filaDesenho.filter((h) => h.prazoPct !== undefined);
+      const prazoDesenho = comPrazo.length ? comPrazo : [{ semana: atual.inicio, prazoPct: atual.foto?.totais.dentroDoPrazoPct ?? 0 }];
+      conteudo.push(figura('Evolução do percentual no prazo contra a meta do mês', svgLinhas(prazoDesenho.map((h) => dataCurta(h.semana)), [
+        { nome: 'No prazo', valores: prazoDesenho.map((h) => h.prazoPct ?? 0), cor: cores.marca },
+        { nome: 'Meta', valores: prazoDesenho.map((h) => metaDoMes(h.semana)), cor: cores.tinta, tracejado: true },
+      ], { largura: 450, fonte: 'Texto', sufixo: '%', max: 100 }), 450, 'fotos do painel'));
+      const comBacklog = filaDesenho.filter((h) => h.backlog !== undefined);
+      const backlogDesenho = comBacklog.length ? comBacklog : [{ semana: atual.inicio, backlog: (atual.foto?.cards ?? []).filter((card) => !estaConcluido(card)).length }];
+      conteudo.push(figura('Evolução do backlog', svgLinhas(backlogDesenho.map((h) => dataCurta(h.semana)), [
+        { nome: 'Backlog', valores: backlogDesenho.map((h) => h.backlog ?? 0), cor: cores.tinta },
+      ], { largura: 450, fonte: 'Texto' }), 450, 'fotos do painel'));
     }
     const govSemana = dados.governancaSemanal?.[atual.inicio] ?? {};
     if ((notas.incluir?.fluxo ?? true) && govSemana.extrato)
@@ -908,7 +949,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       table: {
         widths: ['auto', '*'],
         body: [[
-          { text: nomesSemaforo[semaforo], bold: true, color: '#fff', fillColor: corSemaforo[semaforo], margin: [6, 3, 6, 3] },
+          { text: nomesSemaforo[semaforo], bold: true, color: corSemaforo[semaforo], margin: [0, 4, 8, 0] },
           { text: `Situação geral ${livre ? 'do período' : 'da semana'}${ctx.meta !== undefined && t.dentroDoPrazoPct !== undefined ? `: ${t.dentroDoPrazoPct}% dentro do prazo para uma meta de ${ctx.meta}%` : ''}.`, margin: [6, 4, 0, 0] },
         ]],
       },
@@ -1725,9 +1766,9 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     info: { title: `Relatório ${numero}`, author: ident.elaboradoPor || ident.cargo, subject: `${tituloDoc} ${periodo}` },
     defaultStyle: { font: 'Texto', fontSize: abnt ? 12 : 9, color: cores.tinta, lineHeight: abnt ? 1.5 : 1.2 },
     styles: {
-      th: { font: 'Texto', bold: true, fontSize: abnt ? 11 : 7.5, color: '#1B1F27' },
-      h1: { font: 'Texto', bold: true, fontSize: abnt ? 14 : 16, color: cores.tinta },
-      h2: { font: 'Texto', bold: true, fontSize: 12, color: cores.tinta, margin: [0, abnt ? 12 : 10, 0, abnt ? 6 : 5] },
+      th: { font: 'Texto', bold: true, fontSize: abnt ? 11 : 7.5, color: cores.tinta },
+      h1: { font: 'Display', bold: true, fontSize: abnt ? 14 : 16, color: cores.tinta },
+      h2: { font: 'Display', bold: true, fontSize: 12, color: cores.tinta, margin: [0, abnt ? 12 : 10, 0, abnt ? 6 : 5] },
       h3: { bold: true, fontSize: abnt ? 12 : 9.5, margin: [0, 6, 0, 3] },
       p: { fontSize: abnt ? 12 : 9.5, lineHeight: abnt ? 1.5 : 1.35, alignment: abnt ? 'justify' : 'left', margin: [0, 0, 0, abnt ? 8 : 6] },
       legenda: { font: 'Texto', italics: true, fontSize: abnt ? 10 : 8, color: cores.tinta, margin: [0, 4, 0, 3] },

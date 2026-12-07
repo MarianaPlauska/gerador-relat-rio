@@ -3,16 +3,20 @@
     label,
     value = $bindable(''),
     options,
+    emphasis = '',
+    onchange,
   }: {
     label: string;
     value?: string;
     options: { id: string; label: string }[];
+    emphasis?: string;
+    onchange?: (valor: string) => void;
   } = $props();
 </script>
 
-<div role="group" aria-label={label}>
+<div role="group" aria-label={label} data-emphasis={emphasis || undefined}>
   {#each options as opcao (opcao.id)}
-    <button type="button" aria-pressed={value === opcao.id} onclick={() => (value = opcao.id)}>{opcao.label}</button>
+    <button type="button" data-primitive data-emphasis={emphasis && opcao.id === emphasis ? 'true' : undefined} aria-pressed={value === opcao.id} onclick={() => { value = opcao.id; onchange?.(opcao.id); }}>{opcao.label}</button>
   {/each}
 </div>
 
@@ -21,13 +25,17 @@
     div
     {
       display: inline-flex;
+      align-items: stretch;
+      box-sizing: border-box;
+      height: var(--space-32);
       border: 1px solid var(--color-line-strong);
       border-radius: var(--radius-control);
       overflow: hidden;
     }
     button
     {
-      height: var(--space-32);
+      height: 100%;
+      min-height: 0;
       padding: 0 var(--space-12);
       border: 0;
       border-radius: var(--radius-none);
@@ -39,6 +47,16 @@
     }
     button + button { border-left: 1px solid var(--color-line); }
     button[aria-pressed='true']
+    {
+      background: var(--color-accent);
+      color: var(--color-on-accent);
+    }
+    div[data-emphasis] button[aria-pressed='true']
+    {
+      background: var(--color-hover);
+      color: var(--color-ink);
+    }
+    div[data-emphasis] button[aria-pressed='true'][data-emphasis='true']
     {
       background: var(--color-accent);
       color: var(--color-on-accent);

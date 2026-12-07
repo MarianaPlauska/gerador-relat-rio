@@ -1,19 +1,15 @@
 <script lang="ts">
   import { nuvem, tentarDeNovo } from '#lib/nuvem.svelte.ts';
-
-  const hora = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
 </script>
 
 <span class="estado-nuvem" class:erro={nuvem.estado === 'erro'} class:aviso={!!nuvem.aviso && nuvem.estado !== 'erro'} data-estado={nuvem.estado} title={nuvem.erro || nuvem.aviso || ''}>
   <i class="ponto" aria-hidden="true"></i>
   {#if nuvem.estado === 'ok'}
-    Salvo{nuvem.ultimoEnvio ? ` ${hora(nuvem.ultimoEnvio)}` : ''}
-  {:else if nuvem.estado === 'sincronizando'}
-    Salvando…
-  {:else if nuvem.verificando}
-    Verificando…
+    Salvo
+  {:else if nuvem.estado === 'sincronizando' || nuvem.verificando}
+    Sincronizando
   {:else if nuvem.estado === 'erro'}
-    Erro ao sincronizar — operando local
+    Erro ao sincronizar
     <button type="button" class="link" onclick={() => tentarDeNovo()}>Tentar de novo</button>
   {:else if nuvem.estado === 'sem_login'}
     <a href="/entrar?modo=conta">Só neste navegador</a>
@@ -27,37 +23,35 @@
   {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    color: var(--t-2);
+    gap: var(--space-8);
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   .estado-nuvem.erro
   {
-    color: var(--erro);
+    color: var(--color-danger);
   }
   .estado-nuvem.aviso
   {
-    color: var(--alerta);
+    color: var(--color-warn);
   }
   .ponto
   {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--t-3);
+    width: var(--space-4);
+    height: var(--space-4);
+    border-radius: var(--radius-dot);
+    background: var(--color-faint);
   }
-  .estado-nuvem[data-estado='ok'] .ponto
-  {
-    background: var(--ok);
-  }
-  .estado-nuvem[data-estado='sincronizando'] .ponto,
   .estado-nuvem.aviso .ponto
   {
-    background: var(--alerta);
+    background: var(--color-warn);
   }
   .estado-nuvem.erro .ponto
   {
-    background: var(--erro);
+    background: var(--color-danger);
   }
   .link, a
   {

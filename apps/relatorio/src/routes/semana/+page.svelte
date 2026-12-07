@@ -1,47 +1,114 @@
 <script lang="ts">
-  import { agoraLocal, segundaDaSemana, somarDias } from '@supervisao/core';
+  import { agoraLocal, estaConcluido, segundaDaSemana, somarDias } from '@supervisao/core';
   import { carregar, salvar, salvarAgora, type Dados, type GovernancaSemana } from '#lib/armazenamento.ts';
-  import { historicoDasSemanas } from '#lib/governanca.ts';
-  import { configDe, slePorTipo } from '#lib/fluxo/motorFluxo.ts';
-  import AbaFechar from '#lib/fluxo/AbaFechar.svelte';
-  import AbaPlanejar from '#lib/fluxo/AbaPlanejar.svelte';
-  import AbaRadar from '#lib/fluxo/AbaRadar.svelte';
-  import BarraPdi from '#lib/fluxo/BarraPdi.svelte';
-  import { dataCurta, semanasDisponiveis } from '#lib/semana.ts';
+  import { capacidadeComBuffer, configDe, slePorTipo } from '#lib/fluxo/motorFluxo.ts';
+  import { metaDoMes } from '#lib/governanca.ts';
+  import { acharModelo, blocosDoRelatorio, chaveDoRelatorio } from '#lib/modelos.ts';
+  import { baixarPdf } from '#lib/pdf.ts';
+  import { lerContextoBarra } from '#lib/shell/contexto.ts';
+  import { contextoDoRelatorio, dataCurta, periodoDaSemana } from '#lib/semana.ts';
+  import { painelExecutivo } from '#lib/textosExecutivo.ts';
+  import BarChart from '#lib/ui/BarChart.svelte';
+  import Button from '#lib/ui/Button.svelte';
+  import DataTable from '#lib/ui/DataTable.svelte';
+  import Icon from '#lib/ui/Icon.svelte';
+  import LineChart from '#lib/ui/LineChart.svelte';
+  import ExpandableRow from '#lib/ui/ExpandableRow.svelte';
+  import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
+  import StatusLozenge from '#lib/ui/StatusLozenge.svelte';
   import Tabs from '#lib/ui/Tabs.svelte';
   import { fotosDoProjeto, leituraParaPlanejar } from '#lib/visao.ts';
+  import Fechar from './Fechar.svelte';
+  import { aplicarEtapas } from './etapas.ts';
+  import { historicoDoBacklog, semanaNoCiclo } from './fila.ts';
+  import Planejar from './Planejar.svelte';
+  import Radar from './Radar.svelte';
 
   let dados = $state<Dados>(carregar());
-  $effect(() => salvar($state.snapshot(dados)));
+  $effect(() =>
+  {
+    salvar($state.snapshot(dados));
+  });
 
   const hoje = agoraLocal().slice(0, 10);
-  let semana = $state(segundaDaSemana(hoje));
-  let projeto = $state(dados.registros.at(-1)?.pasta ?? dados.prefixo ?? 'DEV');
-  const projetos = $derived([...new Set([
-    'DEV',
-    ...(dados.projetos ?? []),
-    dados.prefixo || 'DEV',
-    ...dados.registros.map((r) => r.pasta),
-    ...dados.fotos.map((f) => f.pasta).filter((p): p is string => !!p),
-    ...dados.pessoas.flatMap((p) => p.pastas ?? []),
-    projeto,
-  ])].filter(Boolean));
+  const guardado = lerContextoBarra();
+  let semana = $state(guardado.semana ?? segundaDaSemana(hoje));
+  let projeto = $state(guardado.projeto ?? dados.registros.at(-1)?.pasta ?? dados.prefixo ?? 'DEV');
   $effect(() =>
   {
     window.dispatchEvent(new CustomEvent('orbis-contexto', { detail: { semana, projeto } }));
   });
-  // abre na aba do dia: quarta é radar, sexta é fechamento
+  $effect(() =>
+  {
+    const ouvir = (evento: Event) =>
+    {
+      const detalhe = (evento as CustomEvent<{ projeto?: string; semana?: string }>).detail ?? {};
+      if (detalhe.projeto && detalhe.projeto !== projeto) projeto = detalhe.projeto;
+      if (detalhe.semana && detalhe.semana !== semana) semana = detalhe.semana;
+    };
+    window.addEventListener('orbis-contexto', ouvir);
+    return () => window.removeEventListener('orbis-contexto', ouvir);
+  });
+
   const diaDaSemana = new Date(`${hoje}T12:00:00`).getDay();
   let aba = $state(diaDaSemana === 3 ? 'radar' : diaDaSemana === 5 ? 'fechar' : 'planejar');
 
-  const semanas = $derived([...new Set([somarDias(segundaDaSemana(hoje), 7), ...semanasDisponiveis(dados)])].sort().reverse());
   const sexta = $derived(somarDias(semana, 4));
   const leitura = $derived(leituraParaPlanejar(dados, semana, sexta, projeto));
   const foto = $derived(leitura.foto);
   const cards = $derived(foto?.cards ?? []);
+  const fotoSexta = $derived(fotosDoProjeto(dados, projeto, true)
+    .filter((item) => item.data >= semana && item.data <= sexta)
+    .sort((a, b) => a.data.localeCompare(b.data))
+    .at(-1) ?? leitura.foto);
   const config = $derived(configDe(dados.fluxo));
   const sle = $derived(slePorTipo(fotosDoProjeto(dados, projeto, true), config));
-  const historico = $derived(historicoDasSemanas(dados, semana, 12));
+  const historico = $derived(historicoDoBacklog(dados, semana, projeto));
+  const fluxo = $derived(historico.filter((linha) => linha.entradas !== undefined || linha.saidas !== undefined));
+  const prazo = $derived(historico.filter((linha) => linha.prazoPct !== undefined));
+  const backlog = $derived(historico.filter((linha) => linha.backlog !== undefined));
+  const qualidade = $derived(historico.filter((linha) => linha.qualidadePct !== undefined));
+  const linhaAtual = $derived(historico.find((linha) => linha.semana === semana) ?? historico.at(-1));
+  const medidasFila = $derived(historico.filter((linha) => linha.saidasOk !== undefined));
+  const saidasNaMaioria = $derived(medidasFila.length > 0 && medidasFila.filter((linha) => linha.saidasOk).length * 2 > medidasFila.length);
+  const cresceu = $derived(!!linhaAtual?.cresceu2Seguidas);
+  const ciclo = $derived(semanaNoCiclo(semana));
+  const gov = $derived<GovernancaSemana>(dados.governancaSemanal?.[semana] ?? {});
+  const pessoas = $derived(dados.pessoas.filter((pessoa) => !pessoa.removidaDaOrganizacao));
+  const abertas = $derived(aplicarEtapas(cards.filter((card) => !estaConcluido(card)), gov));
+  const capacidades = $derived(pessoas.map((pessoa) => capacidadeComBuffer(pessoa, abertas, config)));
+  const temGraficos = $derived(
+    (capacidades.length ? 1 : 0)
+    + (fluxo.length ? 1 : 0)
+    + (prazo.length ? 1 : 0)
+    + (backlog.length ? 1 : 0)
+    + (qualidade.length ? 1 : 0),
+  );
+  let emitindoGestao = $state(false);
+  let erroPdf = $state('');
+  const avisoLeitura = $derived(!foto
+    ? 'Sem leitura do painel até esta sexta. Importe o CSV no Diário do painel.'
+    : leitura.fallback
+      ? `Usando leitura salva em ${dataCurta(foto.data)}`
+      : `Leitura do painel de ${dataCurta(foto.data)}`);
+  const numero = (valor: number | undefined, sinal = false) =>
+  {
+    if (valor === undefined) return '—';
+    if (!sinal) return String(valor);
+    return `${valor > 0 ? '+' : ''}${valor}`;
+  };
+  const tabelaFila = $derived(historico.map((linha) => ({
+    id: linha.semana,
+    deviation: linha.saidasOk === false || linha.cresceu2Seguidas,
+    selected: linha.semana === semana,
+    cells: {
+      semana: dataCurta(linha.semana),
+      entradas: numero(linha.entradas),
+      saidas: numero(linha.saidas),
+      saldo: numero(linha.saldo, true),
+      backlog: numero(linha.backlog),
+    },
+  })));
 
   function garantirGov(): GovernancaSemana
   {
@@ -50,51 +117,271 @@
     return dados.governancaSemanal[semana]!;
   }
 
+  function publicarGov()
+  {
+    dados.governancaSemanal = { ...dados.governancaSemanal };
+  }
+
   const gravarAgora = () => salvarAgora($state.snapshot(dados));
+
+  function marcarRevisao(sim: boolean)
+  {
+    const g = garantirGov();
+    g.revisaoSextaFeita = sim;
+    publicarGov();
+    gravarAgora();
+  }
+
+  async function exportarGestao()
+  {
+    emitindoGestao = true;
+    erroPdf = '';
+    try
+    {
+      const instantaneo = $state.snapshot(dados) as Dados;
+      const periodo = periodoDaSemana(semana);
+      const ctx = contextoDoRelatorio(instantaneo, periodo, projeto);
+      const modelo = acharModelo(instantaneo, 'diretoria');
+      const notas = instantaneo.relatorios[chaveDoRelatorio(periodo)] ?? {};
+      const resumo = notas.resumo ?? painelExecutivo(instantaneo, ctx, notas.qualidadePct, notas.revisoes).resumoExtrato;
+      await baixarPdf({ dados: instantaneo, ctx, notas, resumo, modelo, blocos: blocosDoRelatorio(modelo, notas) });
+    }
+    catch (falha)
+    {
+      erroPdf = `Não consegui emitir o PDF: ${String(falha)}`;
+    }
+    finally
+    {
+      emitindoGestao = false;
+    }
+  }
 </script>
+
+<svelte:head><title>Semana · OrbisOS</title></svelte:head>
 
 <main class="semana">
   <header class="topo">
     <div>
       <h1>Semana</h1>
+      <p class="nota">{dataCurta(semana)} a {dataCurta(sexta)} · {projeto}</p>
     </div>
-    <label>Projeto
-      <select class="ui-control" bind:value={projeto}>
-        {#each projetos as p (p)}<option value={p}>{p}</option>{/each}
-      </select>
-    </label>
-    <label>Semana de
-      <select class="ui-control" bind:value={semana}>
-        {#each semanas as s (s)}<option value={s}>{dataCurta(s)} a {dataCurta(somarDias(s, 4))}</option>{/each}
-      </select>
-    </label>
-    <span class="apoio">{leitura.fallback && foto ? `Usando leitura salva em ${dataCurta(foto.data)}` : foto ? `Leitura do painel de ${dataCurta(foto.data)}` : 'Sem leitura do painel até esta sexta. Importe o CSV no Diário do painel.'}</span>
+    <div class="acoes">
+      {#if ciclo === 1 || ciclo === 2}
+        <div class="rito">
+          <p>Revisão prévia com gestão na sexta anterior</p>
+          <SegmentedControl
+            label="Revisão prévia com gestão na sexta anterior"
+            value={gov.revisaoSextaFeita ? 'sim' : 'nao'}
+            emphasis="sim"
+            options={[{ id: 'nao', label: 'Ainda não' }, { id: 'sim', label: 'Confirmada' }]}
+            onchange={(valor) => marcarRevisao(valor === 'sim')}
+          />
+        </div>
+      {:else if ciclo !== undefined && ciclo >= 3}
+        <StatusLozenge tone="neutral">Modo autônomo</StatusLozenge>
+      {/if}
+      <Button variant="secondary" loading={emitindoGestao} onclick={exportarGestao}>
+        <Icon name="pdf" />
+        Exportar PDF (Gestão)
+      </Button>
+    </div>
   </header>
+  {#if erroPdf}<p class="erro">{erroPdf}</p>{/if}
 
-  <section class="painel-pdi"><BarraPdi {historico} {semana} /></section>
+  <section class="saude" aria-label="Saúde do backlog">
+    <div class="faixa">
+      <p><span>Entradas</span><strong>{numero(linhaAtual?.entradas)}</strong></p>
+      <p><span>Saídas</span><strong>{numero(linhaAtual?.saidas)}</strong></p>
+      <p><span>Saldo</span><strong>{numero(linhaAtual?.saldo, true)}</strong></p>
+      <div class="selos">
+        <StatusLozenge tone={medidasFila.length === 0 ? 'neutral' : saidasNaMaioria ? 'brand' : 'warn'}>
+          Saídas ≥ Entradas na maioria das semanas{medidasFila.length ? ` (${medidasFila.filter((linha) => linha.saidasOk).length} de ${medidasFila.length})` : ''}
+        </StatusLozenge>
+        {#if cresceu}
+          <StatusLozenge tone="danger">Backlog cresceu por 2 semanas seguidas</StatusLozenge>
+        {:else}
+          <StatusLozenge tone="neutral">Backlog sem 2 semanas seguidas de crescimento</StatusLozenge>
+        {/if}
+      </div>
+    </div>
+  </section>
 
-  <Tabs label="Etapas do ritual" bind:value={aba} items={[
-    { id: 'planejar', label: 'Planejar semana (sex/seg)' },
-    { id: 'radar', label: 'Radar das 48h (qua)' },
-    { id: 'fechar', label: 'Fechar semana (sex)' },
-  ]} />
+  <Tabs
+    label="Etapas da semana"
+    bind:value={aba}
+    items={[
+      { id: 'planejar', label: 'Planejar (Sex/Seg)' },
+      { id: 'radar', label: 'Radar das 48h (Qua)' },
+      { id: 'fechar', label: 'Fechar Semana (Sex)' },
+    ]}
+  />
+
+  <ExpandableRow title="Gráficos e telemetria" meta={temGraficos ? `${temGraficos} gráficos` : 'Sem leitura'}>
+    <div class="grade">
+      {#if capacidades.length}
+        <BarChart
+          label="Carga por pessoa"
+          unit="h"
+          categories={capacidades.map((pessoa) => pessoa.nome)}
+          series={[
+            { id: 'planejado', label: 'Horas planejadas', values: capacidades.map((pessoa) => pessoa.planejado), tone: 'accent' },
+            { id: 'capacidade', label: 'Capacidade semanal', values: capacidades.map((pessoa) => pessoa.capacidade), tone: 'muted' },
+          ]}
+        />
+      {/if}
+      {#if fluxo.length}
+        <BarChart
+          label="Entradas × saídas por semana"
+          categories={fluxo.map((linha) => dataCurta(linha.semana))}
+          series={[
+            { id: 'entradas', label: 'Entradas', values: fluxo.map((linha) => linha.entradas ?? 0), tone: 'accent' },
+            { id: 'saidas', label: 'Saídas', values: fluxo.map((linha) => linha.saidas ?? 0), tone: 'ink' },
+          ]}
+        />
+      {/if}
+      {#if prazo.length}
+        <LineChart
+          label="Evolução semanal do percentual no prazo"
+          unit="%"
+          categories={prazo.map((linha) => dataCurta(linha.semana))}
+          series={[{ id: 'prazo', label: 'No prazo', values: prazo.map((linha) => linha.prazoPct ?? 0), tone: 'accent' }]}
+          reference={{ label: 'Meta do mês', values: prazo.map((linha) => metaDoMes(linha.semana)) }}
+        />
+      {/if}
+      {#if backlog.length}
+        <LineChart
+          label="Evolução do backlog"
+          categories={backlog.map((linha) => dataCurta(linha.semana))}
+          series={[{ id: 'backlog', label: 'Backlog', values: backlog.map((linha) => linha.backlog ?? 0), tone: 'ink' }]}
+        />
+      {/if}
+      {#if qualidade.length}
+        <LineChart
+          label="Evolução da qualidade"
+          unit="%"
+          categories={qualidade.map((linha) => dataCurta(linha.semana))}
+          series={[{ id: 'qualidade', label: 'Qualidade', values: qualidade.map((linha) => linha.qualidadePct ?? 0), tone: 'accent' }]}
+        />
+      {/if}
+    </div>
+    {#if !temGraficos}
+      <p class="nota">Sem leitura suficiente para desenhar os gráficos desta semana.</p>
+    {/if}
+    <DataTable
+      columns={[
+        { id: 'semana', label: 'Semana', kind: 'date' },
+        { id: 'entradas', label: 'Entradas', kind: 'metric' },
+        { id: 'saidas', label: 'Saídas', kind: 'metric' },
+        { id: 'saldo', label: 'Saldo', kind: 'metric' },
+        { id: 'backlog', label: 'Backlog', kind: 'metric' },
+      ]}
+      rows={tabelaFila}
+      caption="Histórico do backlog a partir dos snapshots"
+    />
+  </ExpandableRow>
 
   {#if aba === 'planejar'}
-    <AbaPlanejar {dados} {semana} {cards} {sle} {config} {hoje} {garantirGov} {gravarAgora} />
+    <Planejar {dados} {semana} {projeto} {cards} {sle} {config} {hoje} {avisoLeitura} {garantirGov} {publicarGov} {gravarAgora} />
   {:else if aba === 'radar'}
-    <AbaRadar {dados} {semana} {cards} {hoje} {garantirGov} {gravarAgora} />
+    <Radar {dados} {semana} {cards} {hoje} {avisoLeitura} {garantirGov} {publicarGov} {gravarAgora} />
   {:else}
-    <AbaFechar {dados} {semana} {cards} {foto} {config} {garantirGov} {gravarAgora} />
+    <Fechar {dados} {semana} {projeto} cards={fotoSexta?.cards ?? []} foto={fotoSexta} {config} {garantirGov} {publicarGov} {gravarAgora} />
   {/if}
 </main>
 
 <style>
-  main { display: grid; gap: 14px; }
-  .semana { max-width:1320px; margin:0 auto; }
-  .painel-pdi { padding:12px 0 16px; border-bottom:1px solid var(--l-divisor); }
-  .topo { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; }
-  .topo > div { flex: 1; min-width: 200px; }
-  h1 { margin: 0; }
-  .apoio { margin: 0; color: var(--t-3); font-size: 0.78rem; }
-  label { display: grid; gap: 4px; color: var(--t-2); font-size: 0.78rem; }
+  .semana
+  {
+    display: grid;
+    gap: var(--space-16);
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: var(--space-24) var(--space-16) var(--space-48);
+  }
+  .topo,
+  .acoes,
+  .rito,
+  .selos
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-12);
+  }
+  .topo { align-items: end; justify-content: space-between; }
+  .acoes { justify-content: flex-end; }
+  .erro
+  {
+    margin: 0;
+    color: var(--color-danger);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .grade
+  {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: var(--space-16);
+    padding-top: var(--space-12);
+  }
+  h1
+  {
+    margin: 0;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: var(--font-size-md);
+    font-weight: 600;
+  }
+  .nota,
+  p
+  {
+    margin: 0;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .saude
+  {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .faixa
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: var(--space-40);
+  }
+  .faixa p
+  {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-8);
+    margin: 0;
+    padding: var(--space-4) var(--space-16);
+    border-left: 1px solid var(--color-line);
+    border-radius: var(--radius-none);
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .faixa p:first-child
+  {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .faixa strong
+  {
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-md);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .faixa .selos
+  {
+    padding-left: var(--space-16);
+    border-left: 1px solid var(--color-line);
+    border-radius: var(--radius-none);
+  }
 </style>

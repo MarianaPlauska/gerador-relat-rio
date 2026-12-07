@@ -10,8 +10,14 @@
   import type { AuditoriaSalva, DiagnosticoConsultor, EntregaveisConsultor } from '#lib/consultor/tipos.ts';
   import { nuvem, somenteLeitura } from '#lib/nuvem.svelte.ts';
   import { hoje } from '#lib/semana.ts';
+  import BarChart from '#lib/ui/BarChart.svelte';
   import Button from '#lib/ui/Button.svelte';
-  import MetricCard from '#lib/ui/MetricCard.svelte';
+  import DataTable from '#lib/ui/DataTable.svelte';
+  import Field from '#lib/ui/Field.svelte';
+  import Input from '#lib/ui/Input.svelte';
+  import LineChart from '#lib/ui/LineChart.svelte';
+  import Select from '#lib/ui/Select.svelte';
+  import StatusLozenge from '#lib/ui/StatusLozenge.svelte';
   import Tabs from '#lib/ui/Tabs.svelte';
 
   const dados = $state<Dados>(carregar());
@@ -120,6 +126,44 @@
     const nomes = { escopo: 'Escopo', retrabalho: 'Retrabalho', sobrecarga: 'Sobrecarga' } as const;
     return (Object.entries(base) as [keyof typeof nomes, number | undefined][])
       .flatMap(([chave, peso]) => (peso ? [{ chave, nome: nomes[chave], peso }] : []));
+  });
+
+  const barrasPessoa = $derived.by(() =>
+  {
+    if (!pessoa || !diagnostico) return [];
+    const doMes = new Map(historico.filter((item) => item.mes === mes).map((item) => [item.pessoaId, item]));
+    const nomes = new Map<string, { nome: string; aparente?: number; retrabalho?: number }>();
+    for (const item of doMes.values())
+    {
+      nomes.set(item.pessoaId, {
+        nome: item.pessoaNome,
+        ...(item.diagnostico.qualidadeAparente !== undefined ? { aparente: item.diagnostico.qualidadeAparente } : {}),
+        ...(item.diagnostico.taxaRetrabalhoGit !== undefined ? { retrabalho: item.diagnostico.taxaRetrabalhoGit * 100 } : {}),
+      });
+    }
+    nomes.set(pessoa.id, {
+      nome: pessoa.nome,
+      ...(diagnostico.qualidadeAparente !== undefined ? { aparente: diagnostico.qualidadeAparente } : {}),
+      ...(diagnostico.taxaRetrabalhoGit !== undefined ? { retrabalho: diagnostico.taxaRetrabalhoGit * 100 } : {}),
+    });
+    return [...nomes.values()];
+  });
+
+  const pontosTendencia = $derived.by(() =>
+  {
+    if (!pessoa || !diagnostico) return [];
+    const anteriores = historico
+      .filter((item) => item.pessoaId === pessoa.id && item.mes !== mes)
+      .map((item) => ({
+        mes: item.mes,
+        entregas: item.entregasNoPrazo,
+        desvios: Math.max(0, item.entregasComData - item.entregasNoPrazo),
+      }));
+    return [...anteriores, {
+      mes,
+      entregas: diagnostico.entregasNoPrazo,
+      desvios: Math.max(0, diagnostico.entregasComData - diagnostico.entregasNoPrazo),
+    }].sort((a, b) => a.mes.localeCompare(b.mes));
   });
 
   const linhas = $derived.by(() =>
@@ -254,159 +298,188 @@
   {
     const auditoria = montarAuditoria();
     if (!auditoria) return;
-    await baixarPdfConsultor(auditoria);
+    await baixarPdfConsultor(auditoria, historico);
   }
 
   const contaLocal = $derived(nuvem.estado === 'desligada' || nuvem.estado === 'sem_login' || somenteLeitura());
+  const etapas = ['Entrada', 'Calibragem', 'Diagnóstico', 'Textos'];
+  const tabelaCruzamento = $derived(linhas.map((linha) => ({
+    id: linha.nome,
+    deviation: linha.nome === 'Qualidade' && diagnostico?.qualidadeReal !== undefined && (diagnostico.qualidadeAparente ?? 0) > diagnostico.qualidadeReal,
+    cells: { nome: linha.nome, evidencia: linha.evidencia, cruzada: linha.cruzada },
+  })));
+  const abertosTabela = $derived((diagnostico?.avant.abertos ?? []).map((card) => ({
+    id: card.codigo,
+    deviation: card.faixa === 'mais15',
+    cells: {
+      codigo: card.codigo,
+      titulo: card.titulo || 'sem título',
+      idade: `${card.idadeDias} dias`,
+      nota: decisoes.includes(card.codigo.toUpperCase()) ? 'Decisão da liderança' : '',
+    },
+  })));
 </script>
 
+<svelte:head><title>Consultor · OrbisOS</title></svelte:head>
+
 <main class="consultor">
-  <header>
-    <p class="etiqueta">Relatórios</p>
-    <h1>Consultor de Métricas</h1>
-    <p>O cálculo é do mês, do CSV e do Git. O que não tem base fica ausente.</p>
+  <header class="topo">
+    <div>
+      <h1>Consultor</h1>
+      <p class="nota">O cálculo é do mês, do CSV e do Git. O que não tem base fica ausente.</p>
+    </div>
+    <p class="nota">Etapa {passo} de {etapas.length}</p>
   </header>
 
-  <ol class="passos">
-    {#each ['Entrada', 'Calibragem', 'Diagnóstico', 'Textos'] as rotulo, indice (rotulo)}
-      <li>
-        <button type="button" aria-current={passo === indice + 1 ? 'step' : undefined} onclick={() => ir(indice + 1)}>
-          {indice + 1}. {rotulo}
-        </button>
-      </li>
+  <nav class="passos" aria-label="Etapas da auditoria">
+    {#each etapas as rotulo, indice (rotulo)}
+      <Button variant={passo === indice + 1 ? 'secondary' : 'ghost'} size="compact" onclick={() => ir(indice + 1)}>
+        {indice + 1}. {rotulo}
+      </Button>
     {/each}
-  </ol>
+  </nav>
 
   {#if passo === 1}
-    <section class="painel">
-      <label>
-        Pessoa
-        {#if opcoes.length}
-          <select bind:value={pessoaId}>
-            <option value="">Selecione</option>
-            {#each opcoes as item (item.id)}<option value={item.id}>{item.nome}</option>{/each}
-          </select>
-        {:else}
-          <input bind:value={pessoaId} placeholder="Nome de quem será auditado" />
-        {/if}
-      </label>
-      <label>
-        Mês
+    <section class="bloco" aria-label="Entrada da auditoria">
+      {#if opcoes.length}
+        <Select
+          label="Pessoa"
+          bind:value={pessoaId}
+          options={[{ id: '', label: 'Selecione' }, ...opcoes.map((item) => ({ id: item.id, label: item.nome }))]}
+        />
+      {:else}
+        <Input label="Pessoa" bind:value={pessoaId} placeholder="Nome de quem será auditado" />
+      {/if}
+      <Field label="Mês">
         <input type="month" bind:value={mes} />
-      </label>
-      <label>
-        Arquivo CSV do AVANT
+      </Field>
+      <Field label="Arquivo CSV do AVANT">
         <input type="file" accept=".csv,text/csv" onchange={(evento) => lerArquivo(evento, 'csv')} />
-      </label>
-      <label>
-        CSV colado
+      </Field>
+      <Field label="CSV colado">
         <textarea bind:value={csv} rows="6"></textarea>
-      </label>
-      <label>
-        Arquivo Markdown do Git
+      </Field>
+      <Field label="Arquivo Markdown do Git">
         <input type="file" accept=".md,text/markdown,text/plain" onchange={(evento) => lerArquivo(evento, 'markdown')} />
-      </label>
-      <label>
-        Markdown colado
+      </Field>
+      <Field label="Markdown colado">
         <textarea bind:value={markdown} rows="6"></textarea>
-      </label>
+      </Field>
       <div class="grade">
-        <label>% no prazo<input inputmode="decimal" bind:value={prazo} placeholder="opcional" /></label>
-        <label>% sem reabrir<input inputmode="decimal" bind:value={semReabrir} placeholder="opcional" /></label>
-        <label>% ocioso<input inputmode="decimal" bind:value={ocioso} placeholder="opcional" /></label>
+        <Input label="% no prazo" bind:value={prazo} placeholder="opcional" />
+        <Input label="% sem reabrir" bind:value={semReabrir} placeholder="opcional" />
+        <Input label="% ocioso" bind:value={ocioso} placeholder="opcional" />
       </div>
       <Button variant="primary" disabled={!pessoa} onclick={() => ir(2)}>Continuar</Button>
     </section>
   {:else if passo === 2}
-    <section class="painel">
-      <label>
-        Contexto
+    <section class="bloco" aria-label="Calibragem">
+      <Field label="Contexto">
         <textarea bind:value={contexto} rows="3"></textarea>
-      </label>
+      </Field>
       <fieldset>
         <legend>Cards parados por decisão da liderança</legend>
         {#each diagnostico?.avant.abertos ?? [] as card (card.codigo)}
-          <label>
+          <label class="marcavel">
             <input type="checkbox" checked={decisoes.includes(card.codigo.toUpperCase())} onchange={() => alternarDecisao(card.codigo)} />
-            {card.codigo} · {card.titulo || 'sem título'} · {card.idadeDias} dias
+            <span class="codigo">{card.codigo}</span>
+            <span>{card.titulo || 'sem título'}</span>
+            <span>{card.idadeDias} dias</span>
           </label>
         {:else}
-          <p>Nenhum card aberto desta pessoa no mês.</p>
+          <p class="nota">Nenhum card aberto desta pessoa no mês.</p>
         {/each}
       </fieldset>
-      <label>
-        Tempo de casa
-        <input bind:value={tempoDeCasa} />
-      </label>
-      <label>
-        Pontos fortes
+      <Input label="Tempo de casa" bind:value={tempoDeCasa} />
+      <Field label="Pontos fortes">
         <textarea bind:value={pontosFortes} rows="3"></textarea>
-      </label>
+      </Field>
       <div class="acoes">
-        <Button onclick={() => ir(1)}>Voltar</Button>
+        <Button variant="ghost" onclick={() => ir(1)}>Voltar</Button>
         <Button variant="primary" onclick={verDiagnostico}>Ver diagnóstico</Button>
       </div>
     </section>
   {:else if passo === 3 && diagnostico}
-    <section class="painel">
-      <div class="metricas">
-        <MetricCard label="Qualidade aparente" value={pct(diagnostico.qualidadeAparente)} detail={diagnostico.qualidadeReal === undefined ? 'Real sem base' : `Real ${pct(diagnostico.qualidadeReal)}`} />
-        <MetricCard label="Probabilidade da meta" value={diagnostico.probabilidadeMeta === undefined ? 'sem base' : pct(diagnostico.probabilidadeMeta * 100)} detail="Meta de 85% no prazo" progress={diagnostico.probabilidadeMeta === undefined ? undefined : diagnostico.probabilidadeMeta * 100} />
-        <MetricCard label="Mediana" value={horas(diagnostico.avant.horas.mediana)} detail={diagnostico.avant.horas.p85 === undefined ? 'P85 sem base' : `P85 ${horas(diagnostico.avant.horas.p85)}`} />
+    <section class="bloco" aria-label="Diagnóstico">
+      <div class="faixa">
+        <p><span>Qualidade aparente</span><strong>{pct(diagnostico.qualidadeAparente)}</strong></p>
+        <p><span>Qualidade real</span><strong>{diagnostico.qualidadeReal === undefined ? 'sem base' : pct(diagnostico.qualidadeReal)}</strong></p>
+        <p><span>Probabilidade da meta</span><strong>{diagnostico.probabilidadeMeta === undefined ? 'sem base' : pct(diagnostico.probabilidadeMeta * 100)}</strong></p>
+        <p><span>Mediana</span><strong>{horas(diagnostico.avant.horas.mediana)}</strong></p>
       </div>
-      <div>
-        <p class="etiqueta">Causas com base</p>
-        {#if causas.length}
-          <div class="barra" aria-label="Causas da raiz">
-            {#each causas as causa (causa.chave)}
-              <span class={causa.chave} style:width="{causa.peso * 100}%" title="{causa.nome} {pct(causa.peso * 100)}"></span>
-            {/each}
-          </div>
-          <p class="legenda">
-            {#each causas as causa (causa.chave)}<span>{causa.nome} {pct(causa.peso * 100)}</span>{/each}
-          </p>
-        {:else}
-          <p>sem base</p>
-        {/if}
-      </div>
-      <table>
-        <thead>
-          <tr><th>Cruzamento</th><th>Evidência</th><th>Leitura</th></tr>
-        </thead>
-        <tbody>
-          {#each linhas as linha (linha.nome)}
-            <tr>
-              <th scope="row">{linha.nome}</th>
-              <td>{linha.evidencia}</td>
-              <td>{linha.cruzada}</td>
-            </tr>
+      <p class="nota">Meta de 85% no prazo. {diagnostico.avant.horas.p85 === undefined ? 'P85 sem base.' : `P85 ${horas(diagnostico.avant.horas.p85)}.`}</p>
+      {#if causas.length}
+        <div class="selos">
+          {#each causas as causa (causa.chave)}
+            <StatusLozenge tone={causa.chave === 'retrabalho' ? 'warn' : causa.chave === 'sobrecarga' ? 'danger' : 'neutral'}>
+              {causa.nome} {pct(causa.peso * 100)}
+            </StatusLozenge>
           {/each}
-        </tbody>
-      </table>
-      {#if diagnostico.avant.abertos.length}
-        <ul>
-          {#each diagnostico.avant.abertos as card (card.codigo)}
-            <li>
-              {card.codigo} · {card.idadeDias} dias
-              {#if decisoes.includes(card.codigo.toUpperCase())}<em>decisão da liderança</em>{/if}
-            </li>
-          {/each}
-        </ul>
+        </div>
+      {:else}
+        <p class="nota">Causas com base: sem base.</p>
+      {/if}
+      {#if barrasPessoa.some((item) => item.aparente !== undefined || item.retrabalho !== undefined)}
+        <BarChart
+          label="Qualidade aparente do painel × retrabalho real no Git"
+          unit="%"
+          categories={barrasPessoa.map((item) => item.nome)}
+          series={[
+            ...(barrasPessoa.some((item) => item.aparente !== undefined)
+              ? [{ id: 'aparente', label: 'Qualidade aparente', values: barrasPessoa.map((item) => item.aparente ?? 0), tone: 'accent' as const }]
+              : []),
+            ...(barrasPessoa.some((item) => item.retrabalho !== undefined)
+              ? [{ id: 'retrabalho', label: 'Retrabalho no Git', values: barrasPessoa.map((item) => item.retrabalho ?? 0), tone: 'ink' as const }]
+              : []),
+          ]}
+        />
+        <p class="nota">Onde não há base, a barra fica em zero.</p>
+      {/if}
+      {#if pontosTendencia.length}
+        <LineChart
+          label="Tendência de entregas e desvios"
+          categories={pontosTendencia.map((ponto) => ponto.mes)}
+          series={[
+            { id: 'entregas', label: 'Entregas no prazo', values: pontosTendencia.map((ponto) => ponto.entregas), tone: 'accent' },
+            { id: 'desvios', label: 'Desvios', values: pontosTendencia.map((ponto) => ponto.desvios), tone: 'ink' },
+          ]}
+        />
+      {/if}
+      <DataTable
+        columns={[
+          { id: 'nome', label: 'Cruzamento', kind: 'text' },
+          { id: 'evidencia', label: 'Evidência', kind: 'metric' },
+          { id: 'cruzada', label: 'Leitura', kind: 'text' },
+        ]}
+        rows={tabelaCruzamento}
+        caption="Cruzamento AVANT × Git"
+      />
+      {#if abertosTabela.length}
+        <DataTable
+          columns={[
+            { id: 'codigo', label: 'Card', kind: 'code' },
+            { id: 'titulo', label: 'Título', kind: 'text' },
+            { id: 'idade', label: 'Idade', kind: 'metric' },
+            { id: 'nota', label: 'Nota', kind: 'text' },
+          ]}
+          rows={abertosTabela}
+          caption="Cards abertos desta pessoa no mês"
+        />
       {/if}
       <div class="acoes">
-        <Button onclick={() => ir(2)}>Voltar</Button>
+        <Button variant="ghost" onclick={() => ir(2)}>Voltar</Button>
         <Button variant="primary" onclick={() => ir(4)}>Ver textos</Button>
       </div>
     </section>
   {:else if passo === 4 && entregaveis}
-    <section class="painel">
+    <section class="bloco" aria-label="Textos da auditoria">
       <Tabs items={abas} bind:value={aba} label="Entregáveis" />
       <pre>{textoAba}</pre>
       <div class="acoes">
-        <Button onclick={() => ir(3)}>Voltar</Button>
-        <Button onclick={copiar}>Copiar</Button>
-        <Button onclick={exportar}>Exportar PDF</Button>
-        <Button variant="primary" disabled={salvando} onclick={salvar}>Salvar auditoria</Button>
+        <Button variant="ghost" onclick={() => ir(3)}>Voltar</Button>
+        <Button variant="secondary" onclick={copiar}>Copiar</Button>
+        <Button variant="secondary" onclick={exportar}>Exportar PDF</Button>
+        <Button variant="primary" disabled={salvando} loading={salvando} onclick={salvar}>Salvar auditoria</Button>
       </div>
       {#if contaLocal}<p class="nota">Sem permissão de escrita no Firebase, o botão grava só neste navegador.</p>{/if}
       {#if aviso}<p class="nota">{aviso}</p>{/if}
@@ -418,110 +491,134 @@
   .consultor
   {
     display: grid;
-    gap: 16px;
+    gap: var(--space-16);
     max-width: 980px;
     margin: 0 auto;
-    padding-bottom: 32px;
+    padding: var(--space-24) var(--space-16) var(--space-48);
   }
-  h1 { margin: 0; }
-  header p { margin: 6px 0 0; color: var(--t-2); }
-  .etiqueta
-  {
-    color: var(--t-3);
-    font-size: 0.75rem;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-  .passos
+  .topo,
+  .passos,
+  .acoes,
+  .selos,
+  .faixa
   {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    align-items: center;
+    gap: var(--space-12);
+  }
+  .topo { align-items: end; justify-content: space-between; }
+  h1
+  {
     margin: 0;
-    padding: 0;
-    list-style: none;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: var(--font-size-md);
+    font-weight: 600;
   }
-  .passos button
+  .nota
   {
-    border: 1px solid var(--borda);
-    background: var(--s-painel);
-    color: var(--t-2);
+    margin: 0;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
   }
-  .passos button[aria-current='step']
-  {
-    border-color: var(--marca);
-    color: var(--t-1);
-  }
-  .painel
+  .bloco
   {
     display: grid;
-    gap: 14px;
-    padding: 16px;
-    background: var(--s-painel);
-    border: 1px solid var(--borda);
-    border-radius: var(--raio);
+    gap: var(--space-12);
   }
-  label, fieldset
-  {
-    display: grid;
-    gap: 6px;
-    color: var(--t-2);
-    font-size: 0.86rem;
-  }
-  textarea, select, input { width: 100%; }
   .grade
   {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
+    gap: var(--space-12);
   }
-  .metricas
-  {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-  }
-  .barra
+  .faixa p
   {
     display: flex;
-    height: 12px;
-    overflow: hidden;
-    border-radius: 4px;
-    background: var(--s-canvas);
+    align-items: baseline;
+    gap: var(--space-8);
+    margin: 0;
+    padding: var(--space-4) var(--space-16);
+    border-left: 1px solid var(--color-line);
+    border-radius: var(--radius-none);
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
   }
-  .barra .escopo { background: var(--marca); }
-  .barra .retrabalho { background: var(--alerta); }
-  .barra .sobrecarga { background: var(--erro); }
-  .legenda
+  .faixa p:first-child
+  {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .faixa strong
+  {
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-md);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  fieldset
+  {
+    display: grid;
+    gap: var(--space-8);
+    margin: 0;
+    padding: var(--space-12) 0 0;
+    border: 0;
+    border-top: 1px solid var(--color-line);
+    border-radius: var(--radius-none);
+  }
+  legend
+  {
+    padding: 0;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+  }
+  .marcavel
   {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-    color: var(--t-2);
-    font-size: 0.8rem;
+    align-items: center;
+    gap: var(--space-8);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
   }
-  table { width: 100%; border-collapse: collapse; }
-  th, td
+  .marcavel input { accent-color: var(--color-accent); }
+  .codigo
   {
-    padding: 8px 6px;
-    border-bottom: 1px solid var(--borda);
-    text-align: left;
-    vertical-align: top;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
     font-variant-numeric: tabular-nums;
+  }
+  textarea,
+  input[type='month'],
+  input[type='file']
+  {
+    width: 100%;
+    box-sizing: border-box;
+    padding: var(--space-8);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
   }
   pre
   {
     margin: 0;
     white-space: pre-wrap;
-    font-family: var(--fonte);
-    font-size: 0.92rem;
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
   }
-  .acoes { display: flex; flex-wrap: wrap; gap: 8px; }
-  .nota { margin: 0; color: var(--t-2); }
-  ul { margin: 0; padding-left: 18px; }
-  em { margin-left: 8px; color: var(--t-3); font-style: normal; }
-  @media (max-width: 720px)
+  @media (width <= 720px)
   {
-    .grade, .metricas { grid-template-columns: 1fr; }
+    .grade { grid-template-columns: 1fr; }
   }
 </style>

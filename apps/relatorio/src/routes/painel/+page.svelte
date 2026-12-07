@@ -34,7 +34,7 @@
   import AlertasFluxo from '#lib/fluxo/AlertasFluxo.svelte';
   import { cargaDaLeitura } from '#lib/painel/diario/leitura.ts';
   import ZonaCaptura from '#lib/painel/diario/ZonaCaptura.svelte';
-  import ChevronIcon from '#lib/icones/ChevronIcon.svelte';
+  import ExpandableRow from '#lib/ui/ExpandableRow.svelte';
   import TabelaCards from '#lib/TabelaCards.svelte';
   import { dataCurta, dataMedia, periodoDaSemana } from '#lib/semana.ts';
   import { chaveDoRelatorio } from '#lib/modelos.ts';
@@ -973,6 +973,24 @@
     goto(`/relatorio?semana=${semana}`);
   }
 
+  function salvarEdicao(registro: RegistroPainel, totais: TotaisPainel)
+  {
+    dados.registros = dados.registros.map((item) => (item.id === registro.id ? registro : item));
+    const atual = dados.fotos.find((f) => f.data === registro.data && (f.pasta ?? dados.prefixo) === registro.pasta);
+    const nova: Snapshot = {
+      ...(atual ?? { ...fotoVazia(registro.data), pasta: registro.pasta }),
+      pasta: registro.pasta,
+      totais,
+      cards: registro.snapshots ?? atual?.cards ?? [],
+    };
+    dados.fotos = [
+      ...dados.fotos.filter((f) => !(f.data === registro.data && (f.pasta ?? dados.prefixo) === registro.pasta)),
+      nova,
+    ].sort((a, b) => a.data.localeCompare(b.data));
+    salvar($state.snapshot(dados));
+    aviso = `Registro de ${dataMedia(registro.data)} atualizado.`;
+  }
+
   function apagarRegistro(id: string)
   {
     const r = dados.registros.find((x) => x.id === id);
@@ -1063,7 +1081,7 @@
     {/if}
   </section>
 
-  <BancadaDiario bind:movel={painelMovel} temArquivos={capturas.length > 0} {leitura}>
+  <BancadaDiario bind:movel={painelMovel} temArquivos={capturas.length > 0} {leitura} projeto={pastaAtual}>
     {#snippet contexto()}
       <ColunaContexto
         bind:pastaAtual
@@ -1137,24 +1155,21 @@
           <CapturaItem {cap} indice={idx} {cardsLidos} {nomesOrigemPadrao} origensPersonalizadas={dados.origensPersonalizadas} {obterNomeOrigem} aoAmpliar={() => (capturaModalId = cap.id)} aoRecalcular={recalcular} aoRemover={() => removerCaptura(cap.id)} aoCriarOpcao={(nome) => criarOpcaoOrigem(cap.id, nome)} aoDescartarTexto={(l) => adicionarRegras([l])} pessoas={dados.pessoas} aoRelerImagem={() => relerImagem(cap.id)} abertaInicialmente={false} acoes={acoesCards} anexos={anexosCard} aoAbrirCard={irParaTarefa} semFecho />
         {/each}
         {#if cardsLidos.length}
-          <details class="conferir" id="arvore-envio" bind:open={arvoreAberta}>
-            <summary><ChevronIcon /><span>Tarefas por pessoa ({cardsLidos.length})</span></summary>
+          <ExpandableRow title={`Tarefas por pessoa (${cardsLidos.length})`} bind:open={arvoreAberta}>
             <ArvoreEnvio {cardsLidos} {pessoasDaPasta} {pastaAtual} {dataRegistro} {analiseEnvio} gantt={ganttEnvio} acoes={acoesCards} anexos={anexosCard} bind:ordenacaoTarefas={dados.ordemTarefas} bind:selecionadoCodigo={cardSelecionadoCodigo} bind:pessoaExpandidaEnvio aoAmpliarModal={() => (modalCardAberto = true)} />
-          </details>
+          </ExpandableRow>
         {/if}
-        <details class="conferir">
-          <summary><ChevronIcon /><span>Indicadores calculados</span></summary>
+        <ExpandableRow title="Indicadores calculados">
           <PainelMetricasAutomaticas metricas={metricasEnvio} aoSelecionarCard={(cod) => (cardSelecionadoCodigo = cod)} />
           {#if cardsLidos.length}
             <TabelaCards cards={cardsLidos} pessoas={pessoasDaPasta} aoEditar={atualizarCampoCard} aoRemover={removerCardDaLista} />
           {/if}
-        </details>
+        </ExpandableRow>
       </details>
     {:else}
-      <details class="tecnico">
-        <summary>Outras formas de capturar</summary>
+      <ExpandableRow title="Outras formas de capturar">
         <CapturaUmClique receber={(texto, url) => { painelMovel = 'entrada'; registrarCaptura(texto, 'Painel em 1 clique'); aviso = `Página do painel recebida (${url}). Confira a leitura e salve o registro.`; }} />
-      </details>
+      </ExpandableRow>
     {/if}
 
     {/snippet}
@@ -1207,30 +1222,15 @@
           const porCodigo = new Map((foto?.cards ?? []).map((c) => [c.codigo, c]));
           return registro.cards.flatMap((codigo) => porCodigo.get(codigo) ?? []);
         }}
-        aoEditarCard={(registro, card) =>
+        totaisDe={(registro) =>
         {
           const foto = dados.fotos.find((f) => f.data === registro.data && (f.pasta ?? dados.prefixo) === registro.pasta);
-          const alvo = foto?.cards.find((c) => c.codigo === card.codigo);
-          if (alvo && alvo !== card)
-          {
-            alvo.titulo = card.titulo;
-            alvo.assunto = card.assunto;
-            alvo.descricaoCompleta = card.descricaoCompleta;
-            alvo.porque = card.porque;
-          }
-          const copia = registro.snapshots?.find((c) => c.codigo === card.codigo);
-          if (copia && copia !== card)
-          {
-            copia.titulo = card.titulo;
-            copia.assunto = card.assunto;
-            copia.descricaoCompleta = card.descricaoCompleta;
-            copia.porque = card.porque;
-          }
+          return { ...(foto?.totais ?? {}) };
         }}
+        aoSalvar={salvarEdicao}
       />
 
-    <details class="avancado">
-      <summary><ChevronIcon /> Números do dia</summary>
+    <ExpandableRow title="Números do dia">
       <p class="dica">O sistema calcula automaticamente o em risco, a média, o tempo e as etapas conforme você acrescenta prints ou marca etapas concluídas abaixo.</p>
       <label>Dia <select bind:value={dataNumeros}>
         {#each [...new Set([dataNumeros, ...fotosDaPasta.map((f) => f.data)])].sort().reverse() as d (d)}<option value={d}>{dataMedia(d)}</option>{/each}
@@ -1300,7 +1300,7 @@
         <button onclick={() => exportarJson($state.snapshot(dados))}>Exportar JSON</button>
         <label class="botao">Importar JSON <input type="file" accept="application/json" onchange={aoImportar} hidden /></label>
       </div>
-    </details>
+    </ExpandableRow>
     </section>
     {/snippet}
     {#snippet telemetria(dados)}
@@ -1383,105 +1383,341 @@
 </main>
 
 <style>
-  header, .linha, .topo-controles, .chips { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  header { justify-content: space-between; margin-bottom: 12px; }
+  header,
+  .linha,
+  .topo-controles,
+  .chips
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-12);
+  }
+  header
+  {
+    justify-content: space-between;
+    margin-bottom: var(--space-12);
+  }
+  h1,
+  .carga-equipe h2,
+  .conferencia h2
+  {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--font-size-md);
+    color: var(--color-ink);
+  }
+  .sub,
+  .carga-equipe p,
+  .status-txt,
+  .tecnico,
+  .alerta,
+  .aviso
+  {
+    margin: 0;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+  }
+  .sub { max-width: 60ch; }
   .carga-equipe
   {
     display: grid;
-    gap: 8px;
-    margin: 0 0 12px;
-    padding: 10px 12px;
-    border: 1px solid var(--l-divisor);
-    border-radius: var(--raio);
-    background: var(--s-painel);
+    gap: var(--space-8);
+    margin: 0 0 var(--space-12);
+    padding: var(--space-12);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface);
   }
-  .carga-equipe h2 { margin: 0; font-size: 0.84rem; }
-  .carga-equipe p { margin: 0; color: var(--t-3); font-size: 0.78rem; }
-  .carga-equipe ul { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
-  .carga-equipe li { display: flex; align-items: center; gap: 8px; color: var(--t-2); font-size: 0.78rem; }
-  .carga-equipe input { width: 58px; min-height: 32px; padding: 2px 6px; text-align: right; }
-  h1 { margin: 0; }
-  .sub { margin: 2px 0 0; max-width: 60ch; }
-  .linha-entre { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
-  textarea { width: 100%; background: var(--s-campo); font-size: 0.875rem; margin: 8px 0; border: 1px solid var(--l-controle); resize: none; }
-
-  .zona-envio { display: grid; gap: 8px; margin-bottom: 16px; }
-  .conferencia h2 { margin: 0; font-size: 1rem; }
-  .zona-compacta { border: 1px solid var(--l-controle); text-align: left; padding: 12px; min-height: 72px; margin: 0; border-radius: var(--raio-controle); font-size: 0.875rem; background: var(--s-campo); }
-  .botoes-upload { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; }
-
-  .zona-envio.compacta { padding-bottom: 8px; border-bottom: 1px solid var(--l-divisor); }
-  .barra-compacta-conteudo { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
-  .status-txt { margin: 0; font-size: 0.8125rem; color: var(--t-2); }
-  .acoes-upload-rapido { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; flex: 1; min-width: 0; justify-content: flex-end; }
+  .carga-equipe ul
+  {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .carga-equipe li
+  {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .carga-equipe input,
+  .curto
+  {
+    width: 100px;
+    min-height: var(--space-32);
+    padding: 0 var(--space-8);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+    text-align: right;
+  }
+  .linha-entre,
+  .barra-compacta-conteudo,
+  .botoes-upload,
+  .acoes-upload-rapido,
+  .mini,
+  .check-etapa-linha,
+  .grade label
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+  }
+  .linha-entre,
+  .barra-compacta-conteudo
+  {
+    justify-content: space-between;
+  }
+  textarea,
+  .input-desc-etapa
+  {
+    width: 100%;
+    margin: var(--space-8) 0;
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+  }
+  .zona-envio { display: grid; gap: var(--space-8); margin-bottom: var(--space-16); }
+  .zona-compacta
+  {
+    margin: 0;
+    min-height: var(--space-64);
+    padding: var(--space-12);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+    text-align: left;
+  }
+  .zona-envio.compacta
+  {
+    padding-bottom: var(--space-8);
+    border-bottom: 1px solid var(--color-line);
+  }
   .adicionar { cursor: pointer; }
-  .atalho-colagem { display: inline-flex; align-items: center; gap: 4px; color: var(--t-3); font-size: 0.75rem; }
-  .atalho-colagem kbd { padding: 1px 5px; border: 1px solid var(--l-controle); border-radius: 3px; background: var(--s-elevada); font-family: var(--fonte-mono); font-size: 0.68rem; }
+  .atalho-colagem
+  {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
+    color: var(--color-faint);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .atalho-colagem kbd
+  {
+    padding: 0 var(--space-4);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--bg-elevated);
+    color: var(--color-muted);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-2xs);
+  }
   .overlay-soltar
   {
     position: fixed;
-    z-index: 80;
-    inset: var(--header-altura) 12px var(--status-altura);
+    z-index: var(--z-overlay);
+    inset: var(--header-altura) var(--space-12) var(--status-altura);
     display: grid;
     place-items: center;
-    border: 1.5px solid var(--marca);
-    border-radius: var(--raio);
-    background: color-mix(in srgb, var(--s-canvas) 82%, transparent);
-    color: var(--t-1);
-    font-size: 1.05rem;
+    border: 1px solid var(--color-accent);
+    border-radius: var(--radius-panel);
+    background: color-mix(in oklch, var(--color-canvas) 82%, transparent);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-md);
     pointer-events: none;
   }
-
-
-  .conferencia { display: grid; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--l-divisor); }
-  .tecnico { margin-top: 16px; color: var(--t-3); font-size: 0.8rem; }
-  .tecnico > summary { cursor: pointer; margin-bottom: 8px; }
-  .conferir > summary { display: flex; align-items: flex-start; gap: 8px; list-style: none; }
-  .conferir > summary::-webkit-details-marker, .conferir > summary::marker { display: none; content: ''; }
-  .conferir[open] > summary :global(svg) { transform: rotate(90deg); }
-  .conferir > summary :global(svg) { margin-top: 2px; }
-
-  .lista-diario { display: grid; align-content: start; gap: 12px; min-height: 100%; }
-
-
-
-  .grade-checklist-dia { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; margin: 10px 0; }
-  .card-checklist-dia { background: var(--superficie); border: 1px solid var(--borda); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
-  .assunto-tarefa { color: var(--texto); line-height: 1.35; font-weight: 500; }
-  .fontes-vetor { font-family: var(--fonte-maquina); font-size: 0.72rem; color: var(--suave); }
-  .badge-status-card { font-family: var(--fonte-maquina); font-size: 0.7rem; padding: 1px 6px; border-radius: 4px; background: var(--superficie-2); border: 1px solid var(--borda); color: var(--suave); margin-left: 4px; }
-  .pilula.prio-crítica, .pilula.prio-critica, .pilula.prio-urgente { background: var(--vermelho-fundo); color: var(--vermelho); }
-  .pilula.prio-alta { background: var(--amarelo-fundo); color: var(--amarelo); }
-  .pilula.prio-baixa { background: var(--superficie-2); color: var(--suave); }
-  .etapas-filhas-interativas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 0.78rem; }
-  .etapas-filhas-interativas li { padding: 4px 6px; border-radius: 4px; background: var(--superficie); border: 1px solid var(--borda); }
-  .etapas-filhas-interativas li.etapa-concluida { opacity: 0.75; border-left: 3px solid var(--verde); }
-  .check-etapa-linha { display: flex; align-items: center; gap: 6px; cursor: var(--cursor-clique); }
-  .input-desc-etapa { width: calc(100% - 22px); margin: 3px 0 0 22px; font-size: 0.74rem; padding: 2px 6px; }
-
-  .modal-backdrop { position: fixed; inset: 0; background: rgba(8, 12, 20, 0.76); backdrop-filter: blur(3px); z-index: 900; display: grid; place-items: center; padding: 18px; overflow-y: auto; }
-  .modal-janela { background: var(--superficie); border: 1px solid var(--borda-forte); border-radius: var(--raio); padding: 18px; width: 100%; max-height: 92vh; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); }
+  .conferencia
+  {
+    display: grid;
+    gap: var(--space-12);
+    margin-top: var(--space-12);
+    padding-top: var(--space-12);
+    border-top: 1px solid var(--color-line);
+  }
+  .tecnico { margin-top: var(--space-16); }
+  .tecnico > summary { margin-bottom: var(--space-8); cursor: pointer; }
+  .lista-diario
+  {
+    display: grid;
+    align-content: start;
+    gap: var(--space-12);
+    min-height: 100%;
+  }
+  .grade-checklist-dia,
+  .grade
+  {
+    display: grid;
+    gap: var(--space-12);
+    margin: var(--space-12) 0;
+  }
+  .grade-checklist-dia { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+  .grade { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+  .card-checklist-dia,
+  .etapas-filhas-interativas li
+  {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    padding: var(--space-12);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface);
+  }
+  .assunto-tarefa
+  {
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+    font-weight: 600;
+  }
+  .fontes-vetor,
+  .badge-status-card
+  {
+    color: var(--color-muted);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-2xs);
+  }
+  .badge-status-card
+  {
+    margin-left: var(--space-4);
+    padding: 0 var(--space-4);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    background: var(--bg-elevated);
+  }
+  .pilula.prio-crítica,
+  .pilula.prio-critica,
+  .pilula.prio-urgente,
+  .alerta,
+  .perigo
+  {
+    color: var(--color-danger);
+  }
+  .pilula.prio-crítica,
+  .pilula.prio-critica,
+  .pilula.prio-urgente
+  {
+    background: var(--erro-fundo);
+  }
+  .pilula.prio-alta
+  {
+    background: var(--alerta-fundo);
+    color: var(--color-warn);
+  }
+  .pilula.prio-baixa
+  {
+    background: var(--bg-elevated);
+    color: var(--color-muted);
+  }
+  .pilula.novo
+  {
+    background: var(--ok-fundo);
+    color: var(--color-ok);
+  }
+  .pilula.repetido
+  {
+    background: var(--alerta-fundo);
+    color: var(--color-warn);
+  }
+  .etapas-filhas-interativas
+  {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .etapas-filhas-interativas li.etapa-concluida
+  {
+    border-left: var(--size-filete) solid var(--color-ok);
+  }
+  .modal-backdrop
+  {
+    position: fixed;
+    z-index: var(--z-modal);
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: var(--space-16);
+    overflow-y: auto;
+    background: color-mix(in oklch, var(--color-ink) 46%, transparent);
+  }
+  .modal-janela
+  {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-16);
+    width: 100%;
+    max-height: 92vh;
+    padding: var(--space-16);
+    overflow-y: auto;
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-drawer);
+    color: var(--color-ink);
+  }
   .modal-medio { max-width: 780px; }
-
-
-  .mini { font-size: 0.78rem; display: flex; gap: 6px; align-items: center; }
-  .chips { margin: 8px 0; }
-  .pilula.novo { background: var(--verde-fundo); color: var(--verde); }
-  .pilula.repetido { background: var(--amarelo-fundo); color: var(--amarelo); }
-  .alerta { color: var(--vermelho); font-size: 0.86rem; margin: 4px 0; }
-  .conferir, .avancado { margin-top: 10px; }
-  .avancado { padding: 12px 16px; }
-  .avancado > summary { display: flex; align-items: center; gap: 8px; list-style: none; }
-  .avancado > summary::-webkit-details-marker, .avancado > summary::marker { display: none; content: ''; }
-  .avancado[open] > summary :global(svg) { transform: rotate(90deg); }
-  summary { cursor: var(--cursor-clique); color: var(--t-1); font-weight: 500; margin: 8px 0; }
-  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 20px; margin: 10px 0; }
-  .grade label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  fieldset { border: 1px solid var(--borda); border-radius: 10px; margin: 10px 0; padding: 4px 14px 8px; }
-  legend { font-family: var(--fonte-maquina); font-weight: 700; padding: 0 6px; }
-  .secundario { background: var(--superficie-2); }
-  .curto { width: 100px; }
-  .link { border: none; background: none; padding: 0; margin-left: 6px; text-decoration: underline; font-size: 0.84rem; }
-  .perigo { color: var(--vermelho); }
-  .aviso { margin: 10px 0; }
+  .chips { margin: var(--space-8) 0; }
+  summary
+  {
+    margin: var(--space-8) 0;
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  fieldset
+  {
+    margin: var(--space-12) 0;
+    padding: var(--space-4) var(--space-16) var(--space-8);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-panel);
+  }
+  legend
+  {
+    padding: 0 var(--space-8);
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+  }
+  .secundario { background: var(--bg-elevated); }
+  .link
+  {
+    margin-left: var(--space-8);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-accent);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+    text-decoration: underline;
+  }
+  .aviso { margin: var(--space-12) 0; }
 </style>

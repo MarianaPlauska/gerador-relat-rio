@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import Button from '#lib/ui/Button.svelte';
   import Drawer from '#lib/ui/Drawer.svelte';
+  import Icon from '#lib/ui/Icon.svelte';
   import Tabs from '#lib/ui/Tabs.svelte';
   import type { LeituraViva } from './leitura.ts';
 
@@ -13,6 +14,7 @@
     grafico,
     fechar,
     leitura,
+    projeto = 'DEV',
     temArquivos = false,
     movel = $bindable('entrada'),
   }: {
@@ -23,6 +25,7 @@
     grafico: Snippet<[LeituraViva]>;
     fechar: Snippet;
     leitura: LeituraViva;
+    projeto?: string;
     temArquivos?: boolean;
     movel?: 'entrada' | 'fechar' | 'diario' | 'telemetria' | 'grafico';
   } = $props();
@@ -63,8 +66,8 @@
 <div class="bancada">
   <div class="barra">
     <Button variant="secondary" onclick={() => (gaveta = true)}>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M5 10h10M7 15h6" /></svg>
-      Contexto KITU
+      <Icon name="rows" />
+      Contexto {projeto}
     </Button>
     <div class="seletor-movel">
       <Tabs items={abasMoveis} bind:value={movel} label="Zonas do diário" />
@@ -102,9 +105,9 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) 360px;
     align-items: start;
-    border: 1px solid var(--l-divisor);
-    border-radius: var(--raio);
-    background: var(--s-canvas);
+    border: 0;
+    border-radius: var(--radius-none);
+    background: transparent;
   }
   .barra
   {
@@ -136,16 +139,17 @@
     grid-column: 1;
     grid-row: 2;
     min-width: 0;
-    padding: var(--size-5);
-    border-right: 1px solid var(--l-divisor);
+    padding: var(--space-16);
+    border-right: 0;
   }
   .painel-direito
   {
     grid-column: 2;
     grid-row: 1 / span 2;
     position: sticky;
-    top: calc(var(--header-altura) + 12px);
-    max-height: calc(100vh - var(--header-altura) - var(--status-altura) - 24px);
+    top: var(--header-altura);
+    max-height: calc(100vh - var(--header-altura) - var(--status-altura));
+    border-left: 1px solid var(--color-line);
     min-width: 0;
     display: flex;
     flex-direction: column;

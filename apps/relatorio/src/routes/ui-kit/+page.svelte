@@ -23,7 +23,7 @@
   let busca = $state('KITU');
   let projeto = $state('kitu');
   const tituloLongo = 'Acompanhamento da demanda de integração do painel aparente com o fechamento real semanal no projeto KITU incluindo desvio de prazo da equipe';
-  const icones: NomeIcone[] = ['search', 'sun', 'moon', 'sidebar', 'chevron', 'upload', 'alert', 'calendar', 'close', 'check', 'copy', 'pdf', 'team'];
+  const icones: NomeIcone[] = ['search', 'sun', 'moon', 'sidebar', 'chevron', 'upload', 'alert', 'calendar', 'close', 'check', 'copy', 'pdf', 'team', 'home', 'rows', 'sliders'];
   const variantes = ['primary', 'secondary', 'ghost', 'danger'] as const;
   const previews = [undefined, 'hover', 'active', 'focus'] as const;
   const colunas = [

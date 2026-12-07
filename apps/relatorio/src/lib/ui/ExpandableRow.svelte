@@ -18,7 +18,7 @@
 </script>
 
 <div class="linha">
-  <button type="button" aria-expanded={open} aria-controls={uid} onclick={() => (open = !open)}>
+  <button type="button" data-primitive aria-expanded={open} aria-controls={uid} onclick={() => (open = !open)}>
     <Icon name="chevron" size={16} />
     <span class="titulo">{title}</span>
     {#if meta}<span class="meta">{meta}</span>{/if}
@@ -33,10 +33,9 @@
     .linha { border-bottom: 1px solid var(--color-line); }
     button
     {
-      display: grid;
-      grid-template-columns: var(--space-16) minmax(0, 1fr) auto;
-      gap: var(--space-8);
+      display: flex;
       align-items: center;
+      gap: var(--space-8);
       width: 100%;
       min-height: var(--space-40);
       padding: var(--space-8) 0;
@@ -54,7 +53,7 @@
       outline: 2px solid var(--color-accent);
       outline-offset: 2px;
     }
-    .titulo { min-width: 0; }
+    .titulo { flex: 1; min-width: 0; }
     .meta
     {
       font-family: var(--font-mono);
