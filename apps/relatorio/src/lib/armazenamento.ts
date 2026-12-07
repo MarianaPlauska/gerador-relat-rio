@@ -227,6 +227,33 @@ export interface Dados
   governancaSemanal?: Record<string, GovernancaSemana>;
   // buffer de suporte e limite de WIP do ritual da semana
   fluxo?: AjustesFluxo;
+  // links vivos interativos por PROJETO|semana (espelho ao vivo da gaveta Formatar PDF da Gestão)
+  linksVivosSemana?: Record<string, ConfigLinkVivo>;
+}
+
+export interface ConfigLinkVivo
+{
+  codigo: string;
+  ativo: boolean;
+  projeto: string;
+  semana: string;
+  titulo: string;
+  elaboradoPor: string;
+  destinatario: string;
+  situacao: 'no_prazo' | 'atencao' | 'em_risco' | 'personalizado';
+  situacaoTexto: string;
+  periodo: string;
+  nota: string;
+  destaques: string;
+  partes: {
+    fila: boolean;
+    demandas: boolean;
+    capacidade: boolean;
+    graficos: boolean;
+    categorias: boolean;
+    movimentacoes: boolean;
+  };
+  atualizadoEm: string;
 }
 
 function padrao(): Dados
@@ -436,9 +463,18 @@ function gravar(dados: Dados, forcar: boolean): void
   agendarEnvio(leve, imagens);
 }
 
+const ouvintesSalvar = new Set<(dados: Dados) => void>();
+
+export function aoSalvar(fn: (dados: Dados) => void): () => void
+{
+  ouvintesSalvar.add(fn);
+  return () => ouvintesSalvar.delete(fn);
+}
+
 export function salvar(dados: Dados): void
 {
   gravar(dados, false);
+  for (const fn of ouvintesSalvar) fn(dados);
 }
 
 export function salvarAgora(dados: Dados): void

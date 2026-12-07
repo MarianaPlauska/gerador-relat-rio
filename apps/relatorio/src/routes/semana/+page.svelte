@@ -4,9 +4,11 @@
   import { capacidadeComBuffer, configDe, slePorTipo } from '#lib/fluxo/motorFluxo.ts';
   import { metaDoMes } from '#lib/governanca.ts';
   import { acharModelo, blocosDoRelatorio, chaveDoRelatorio } from '#lib/modelos.ts';
+  import { linkDe, nuvemLigada } from '#lib/links.ts';
   import { nuvem } from '#lib/nuvem.svelte.ts';
   import { baixarPdf } from '#lib/pdf.ts';
   import { analisarSemanaPorCategoria, fotoAnteriorDoProjeto } from '#lib/semana/classificacao.ts';
+  import { chaveLinkVivo, desativarLinkVivo, publicarOuAtualizarLinkVivo } from '#lib/semana/linkVivo.ts';
   import { baixarXlsxSemana } from '#lib/semana/xlsxSemana.ts';
   import { lerSessao } from '#lib/sessao.ts';
   import { lerContextoBarra } from '#lib/shell/contexto.ts';
@@ -200,27 +202,30 @@
   function abrirFormatador()
   {
     const notas = dados.relatorios[chaveDoRelatorio(periodoDaSemana(semana))] ?? {};
-    pdfTitulo = notas.capa?.titulo || acharModelo(dados, 'diretoria').titulo;
-    pdfElaboradoPor = sugerirElaboradoPor();
-    pdfDestinatario = dados.identificacao.destinatario || 'Diretoria / Gestão';
-    if (notas.semaforo === 'verde') pdfSituacao = 'no_prazo';
+    const salvoVivo = dados.linksVivosSemana?.[chaveLinkVivo(projeto, semana)];
+    pdfTitulo = salvoVivo?.titulo || notas.capa?.titulo || acharModelo(dados, 'diretoria').titulo;
+    pdfElaboradoPor = salvoVivo?.elaboradoPor || sugerirElaboradoPor();
+    pdfDestinatario = salvoVivo?.destinatario || dados.identificacao.destinatario || 'Diretoria / Gestão';
+    if (salvoVivo?.situacao) pdfSituacao = salvoVivo.situacao;
+    else if (notas.semaforo === 'verde') pdfSituacao = 'no_prazo';
     else if (notas.semaforo === 'amarelo') pdfSituacao = 'atencao';
     else if (notas.semaforo === 'vermelho') pdfSituacao = 'em_risco';
     else if (notas.capa?.situacao?.trim()) pdfSituacao = 'personalizado';
     else pdfSituacao = 'no_prazo';
-    pdfSituacaoTexto = notas.capa?.situacao ?? '';
-    pdfPeriodo = notas.capa?.periodo || `Semana de ${dataCurta(semana)} a ${dataCurta(sexta)}`;
-    pdfNota = notas.abertura ?? '';
-    pdfDestaques = notas.destaques ?? notas.proximosPassos ?? '';
+    pdfSituacaoTexto = salvoVivo?.situacaoTexto ?? notas.capa?.situacao ?? '';
+    pdfPeriodo = salvoVivo?.periodo || notas.capa?.periodo || `Semana de ${dataCurta(semana)} a ${dataCurta(sexta)}`;
+    pdfNota = salvoVivo?.nota ?? notas.abertura ?? '';
+    pdfDestaques = salvoVivo?.destaques ?? notas.destaques ?? notas.proximosPassos ?? '';
     pdfPartes = {
-      fila: notas.incluir?.fila ?? true,
-      demandas: notas.incluir?.demandas ?? true,
-      capacidade: notas.incluir?.capacidade ?? true,
-      graficos: notas.incluir?.graficos ?? true,
-      categorias: notas.incluir?.categorias ?? true,
-      movimentacoes: notas.incluir?.movimentacoes ?? true,
+      fila: salvoVivo?.partes.fila ?? notas.incluir?.fila ?? true,
+      demandas: salvoVivo?.partes.demandas ?? notas.incluir?.demandas ?? true,
+      capacidade: salvoVivo?.partes.capacidade ?? notas.incluir?.capacidade ?? true,
+      graficos: salvoVivo?.partes.graficos ?? notas.incluir?.graficos ?? true,
+      categorias: salvoVivo?.partes.categorias ?? notas.incluir?.categorias ?? true,
+      movimentacoes: salvoVivo?.partes.movimentacoes ?? notas.incluir?.movimentacoes ?? true,
     };
     erroPdf = '';
+    avisoLink = '';
     gavetaPdf = true;
   }
 
@@ -300,6 +305,107 @@
       emitindoExcel = false;
     }
   }
+
+  const chaveVivo = $derived(chaveLinkVivo(projeto, semana));
+  const linkVivoAtual = $derived(dados.linksVivosSemana?.[chaveVivo]);
+  const linkVivoAtivo = $derived(!!linkVivoAtual?.ativo && !!linkVivoAtual?.codigo);
+  let publicandoLink = $state(false);
+  let desativandoLink = $state(false);
+  let avisoLink = $state('');
+
+  async function copiarTexto(texto: string): Promise<boolean>
+  {
+    try
+    {
+      await navigator.clipboard.writeText(texto);
+      return true;
+    }
+    catch
+    {
+      return false;
+    }
+  }
+
+  async function publicarLinkVivo()
+  {
+    if (!nuvemLigada())
+    {
+      erroPdf = 'Entre na sua conta para publicar o link vivo.';
+      return;
+    }
+    publicandoLink = true;
+    erroPdf = '';
+    avisoLink = '';
+    try
+    {
+      const instantaneo = $state.snapshot(dados) as Dados;
+      const situacao = situacaoResolvida();
+      const salvo = await publicarOuAtualizarLinkVivo(
+        instantaneo,
+        {
+          projeto,
+          semana,
+          titulo: pdfTitulo.trim() || acharModelo(dados, 'diretoria').titulo,
+          elaboradoPor: pdfElaboradoPor.trim() || sugerirElaboradoPor(),
+          destinatario: pdfDestinatario.trim() || 'Diretoria / Gestão',
+          situacao: pdfSituacao,
+          situacaoTexto: situacao.texto,
+          periodo: pdfPeriodo.trim() || `Semana de ${dataCurta(semana)} a ${dataCurta(sexta)}`,
+          nota: pdfNota.trim(),
+          destaques: pdfDestaques.trim(),
+          partes: { ...pdfPartes },
+        },
+        linkVivoAtual?.codigo,
+      );
+      dados.linksVivosSemana = { ...dados.linksVivosSemana, [chaveVivo]: salvo };
+      gravarAgora();
+      const url = linkDe(salvo.codigo);
+      const copiou = await copiarTexto(url);
+      avisoLink = copiou ? 'Link vivo publicado e copiado.' : `Link vivo ativo: ${url}`;
+    }
+    catch (falha)
+    {
+      erroPdf = `Não consegui publicar o link vivo: ${String(falha)}`;
+    }
+    finally
+    {
+      publicandoLink = false;
+    }
+  }
+
+  async function copiarLinkVivo()
+  {
+    if (!linkVivoAtual?.codigo) return;
+    const url = linkDe(linkVivoAtual.codigo);
+    const copiou = await copiarTexto(url);
+    avisoLink = copiou ? 'Link vivo copiado.' : url;
+  }
+
+  async function desativarLinkAtual()
+  {
+    if (!linkVivoAtual?.codigo) return;
+    desativandoLink = true;
+    erroPdf = '';
+    avisoLink = '';
+    try
+    {
+      await desativarLinkVivo(linkVivoAtual.codigo);
+      dados.linksVivosSemana = {
+        ...dados.linksVivosSemana,
+        [chaveVivo]: { ...linkVivoAtual, ativo: false },
+      };
+      gravarAgora();
+      avisoLink = 'Link vivo desativado.';
+    }
+    catch (falha)
+    {
+      erroPdf = `Não consegui desativar o link vivo: ${String(falha)}`;
+    }
+    finally
+    {
+      desativandoLink = false;
+    }
+  }
 </script>
 
 <svelte:head><title>Semana · OrbisOS</title></svelte:head>
@@ -311,6 +417,9 @@
       <p class="nota">{dataCurta(semana)} a {dataCurta(sexta)} · {projeto}</p>
     </div>
     <div class="acoes">
+      {#if linkVivoAtivo}
+        <StatusLozenge tone="brand">Link vivo ativo</StatusLozenge>
+      {/if}
       {#if ciclo === 1 || ciclo === 2}
         <div class="rito">
           <p>Revisão prévia com gestão na sexta anterior</p>
@@ -356,7 +465,7 @@
         <textarea rows="4" bind:value={pdfDestaques} placeholder="Um item por linha ou texto curto."></textarea>
       </label>
       <fieldset class="partes">
-        <legend>O que incluir no PDF</legend>
+        <legend>O que incluir no PDF e no link vivo</legend>
         {#each PARTES_PDF as parte (parte.id)}
           <label class="marcar">
             <input type="checkbox" bind:checked={pdfPartes[parte.id]} />
@@ -365,6 +474,7 @@
         {/each}
       </fieldset>
       {#if erroPdf}<p class="erro">{erroPdf}</p>{/if}
+      {#if avisoLink}<p class="aviso-link">{avisoLink}</p>{/if}
       <div class="acoes-gaveta">
         <Button variant="primary" loading={emitindoGestao} onclick={exportarGestao}>
           <Icon name="pdf" />
@@ -374,7 +484,28 @@
           <Icon name="sheet" />
           Exportar Excel (.xlsx)
         </Button>
+        <Button variant="secondary" loading={publicandoLink} onclick={publicarLinkVivo}>
+          <Icon name="copy" />
+          {linkVivoAtivo ? 'Atualizar e copiar link vivo' : 'Publicar / Copiar link vivo'}
+        </Button>
       </div>
+      {#if linkVivoAtivo}
+        <div class="bloco-vivo">
+          <div class="cabeca-vivo">
+            <StatusLozenge tone="brand">Link vivo ativo</StatusLozenge>
+            <span class="nota">Atualiza automaticamente ao editar no Diário ou em /semana.</span>
+          </div>
+          <div class="acoes-vivo">
+            <Button variant="ghost" size="compact" onclick={copiarLinkVivo}>
+              <Icon name="copy" />
+              Copiar link
+            </Button>
+            <Button variant="ghost" size="compact" loading={desativandoLink} onclick={desativarLinkAtual}>
+              Desativar link
+            </Button>
+          </div>
+        </div>
+      {/if}
     </div>
   </SideDrawer>
 
@@ -506,6 +637,28 @@
     color: var(--color-danger);
     font-family: var(--font-ui);
     font-size: var(--font-size-sm);
+  }
+  .aviso-link
+  {
+    margin: 0;
+    color: var(--color-accent);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .bloco-vivo
+  {
+    display: grid;
+    gap: var(--space-8);
+    padding-top: var(--space-12);
+    border-top: 1px solid var(--color-line);
+  }
+  .cabeca-vivo,
+  .acoes-vivo
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
   }
   .formatar,
   .partes,

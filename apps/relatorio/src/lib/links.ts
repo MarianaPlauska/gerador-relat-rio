@@ -88,6 +88,21 @@ export async function lerPublicacao(codigo: string): Promise<Publicacao | undefi
   return d.exists() ? (d.data() as Publicacao) : undefined;
 }
 
+// leitura ao vivo do link público: atualiza automaticamente quando o dono altera no painel ou em /semana
+export async function ouvirPublicacao(
+  codigo: string,
+  aoMudar: (p: Publicacao | undefined) => void,
+  aoErro: (e: unknown) => void,
+): Promise<() => void>
+{
+  const { fs, banco } = await firebaseServicos();
+  return fs.onSnapshot(
+    fs.doc(banco, 'publicados', codigo),
+    (d) => aoMudar(d.exists() ? (d.data() as Publicacao) : undefined),
+    aoErro,
+  );
+}
+
 export async function enviarResposta(codigo: string, resposta: Omit<RespostaInterativa, 'id'>): Promise<void>
 {
   const { fs, banco } = await firebaseServicos();

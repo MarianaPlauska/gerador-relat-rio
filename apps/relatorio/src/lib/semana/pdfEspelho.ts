@@ -1,0 +1,271 @@
+import pdfMake from 'pdfmake/build/pdfmake';
+import type { Content, CustomTableLayout, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
+import mono400 from '@fontsource/martian-mono/files/martian-mono-latin-400-normal.woff?url';
+import mono700 from '@fontsource/martian-mono/files/martian-mono-latin-700-normal.woff?url';
+import display600 from '@fontsource/schibsted-grotesk/files/schibsted-grotesk-latin-600-normal.woff?url';
+import display700 from '@fontsource/schibsted-grotesk/files/schibsted-grotesk-latin-700-normal.woff?url';
+import texto400 from '@fontsource/source-sans-3/files/source-sans-3-latin-400-normal.woff?url';
+import texto400i from '@fontsource/source-sans-3/files/source-sans-3-latin-400-italic.woff?url';
+import texto600 from '@fontsource/source-sans-3/files/source-sans-3-latin-600-normal.woff?url';
+import { cores, svgBarrasComparadas, svgLinhas } from '../graficos.ts';
+import type { EspelhoSemanaPublico } from './linkVivo.ts';
+
+let fontesProntas: Promise<void> | undefined;
+
+async function base64(url: string): Promise<string>
+{
+  const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+function prepararFontes(): Promise<void>
+{
+  fontesProntas ??= (async () =>
+  {
+    const [m4, m7, d6, d7, t4, t4i, t6] = await Promise.all([mono400, mono700, display600, display700, texto400, texto400i, texto600].map(base64));
+    pdfMake.addVirtualFileSystem({
+      'm4.woff': m4!, 'm7.woff': m7!, 'd6.woff': d6!, 'd7.woff': d7!, 't4.woff': t4!, 't4i.woff': t4i!, 't6.woff': t6!,
+    });
+    pdfMake.addFonts({
+      Maquina: { normal: 'm4.woff', bold: 'm7.woff', italics: 'm4.woff', bolditalics: 'm7.woff' },
+      Display: { normal: 'd6.woff', bold: 'd7.woff', italics: 'd6.woff', bolditalics: 'd7.woff' },
+      Texto: { normal: 't4.woff', bold: 't6.woff', italics: 't4i.woff', bolditalics: 't6.woff' },
+    });
+  })().catch((e) =>
+  {
+    fontesProntas = undefined;
+    throw e;
+  });
+  return fontesProntas;
+}
+
+const layoutTabela: CustomTableLayout = {
+  hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0.8 : 0.4),
+  vLineWidth: () => 0,
+  hLineColor: (i, node) => (i === 0 || i === node.table.body.length ? cores.tinta : cores.grade),
+  fillColor: (i) => (i === 0 ? cores.zebra : i % 2 === 0 ? cores.papel : null),
+  paddingLeft: () => 4,
+  paddingRight: () => 4,
+  paddingTop: () => 4,
+  paddingBottom: () => 4,
+};
+
+const layoutFicha: CustomTableLayout = {
+  hLineWidth: () => 0.4,
+  vLineWidth: () => 0.4,
+  hLineColor: () => cores.grade,
+  vLineColor: () => cores.grade,
+  fillColor: (_i, _n, coluna) => (coluna === 0 ? cores.papel : null),
+  paddingLeft: () => 7,
+  paddingRight: () => 7,
+  paddingTop: () => 5,
+  paddingBottom: () => 5,
+};
+
+const casa = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const direita = (texto: string, extra: Record<string, unknown> = {}): TableCell => ({ text: texto, alignment: 'right', ...extra });
+const dataParaArquivo = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}` : '');
+
+export async function baixarPdfEspelho(espelho: EspelhoSemanaPublico): Promise<void>
+{
+  await prepararFontes();
+  const corSit = espelho.situacaoTom === 'brand' ? cores.verde : espelho.situacaoTom === 'warn' ? cores.amarelo : espelho.situacaoTom === 'danger' ? cores.vermelho : cores.tinta;
+  const conteudo: Content[] = [];
+  let secao = 0;
+
+  const h1 = (texto: string): Content => ({
+    stack: [
+      { text: `${++secao}. ${texto}`, font: 'Display', bold: true, fontSize: 13, color: cores.tinta },
+      { canvas: [{ type: 'line', x1: 0, y1: 3, x2: 453, y2: 3, lineWidth: 1, lineColor: cores.marca }] },
+    ],
+    margin: [0, 14, 0, 8],
+  });
+
+  const tabela = (cabecalho: string[], linhas: TableCell[][], widths: (number | string)[]): Content => ({
+    table: {
+      headerRows: 1,
+      keepWithHeaderRows: 1,
+      dontBreakRows: true,
+      widths,
+      body: [
+        cabecalho.map((h, i) => ({ text: h, bold: true, fontSize: 8.5, color: cores.tinta, alignment: i === 0 ? 'left' : 'center' })),
+        ...linhas,
+      ],
+    },
+    layout: layoutTabela,
+    margin: [0, 0, 0, 10],
+  });
+
+  // capa limpa sem título OrbisOS no topo
+  conteudo.push(
+    { text: `Projeto ${espelho.projeto}`, fontSize: 10, bold: true, color: cores.suave, margin: [0, 24, 0, 6] },
+    { text: espelho.titulo, font: 'Display', fontSize: 24, bold: true, color: cores.tinta, margin: [0, 0, 0, 6] },
+    { text: espelho.periodo, fontSize: 11, color: cores.tinta, margin: [0, 0, 0, 22] },
+    {
+      table: {
+        widths: [120, '*'],
+        body: [
+          [{ text: 'Elaborado por', bold: true, fontSize: 8.5 }, { text: espelho.elaboradoPor, fontSize: 8.5 }],
+          [{ text: 'Destinatário', bold: true, fontSize: 8.5 }, { text: espelho.destinatario, fontSize: 8.5 }],
+          [{ text: 'Situação geral', bold: true, fontSize: 8.5 }, { text: espelho.situacaoTexto, bold: true, fontSize: 8.5, color: corSit }],
+          [{ text: 'Atualizado em', bold: true, fontSize: 8.5 }, { text: `${espelho.atualizadoEm.slice(8, 10)}/${espelho.atualizadoEm.slice(5, 7)}/${espelho.atualizadoEm.slice(0, 4)} ${espelho.atualizadoEm.slice(11, 16)}`, fontSize: 8.5 }],
+        ],
+      },
+      layout: layoutFicha,
+    },
+    { text: '', pageBreak: 'after' },
+  );
+
+  if (espelho.nota)
+  {
+    conteudo.push(h1('Nota executiva'));
+    for (const paragrafo of espelho.nota.split(/\n+/).map((l) => l.trim()).filter(Boolean))
+    {
+      conteudo.push({ text: paragrafo, fontSize: 10.5, lineHeight: 1.45, margin: [0, 0, 0, 6] });
+    }
+  }
+
+  if (espelho.destaques.length)
+  {
+    conteudo.push(h1('Destaques e próximos passos'));
+    conteudo.push({ ul: espelho.destaques, fontSize: 10, lineHeight: 1.4, margin: [0, 0, 0, 8] });
+  }
+
+  if (espelho.partes.categorias && espelho.analise.pessoas.length)
+  {
+    const tot = espelho.analise.totais;
+    conteudo.push(h1('Suporte, Ajustes e Sistema por pessoa'));
+    conteudo.push(tabela(
+      ['Pessoa', 'Cap.', 'Suporte', 'Ajustes', 'Sistema', 'Tempo hábil'],
+      [
+        ...espelho.analise.pessoas.map((p) => [
+          { text: p.nome, fontSize: 8 },
+          direita(`${casa(p.capacidade)}h`, { font: 'Maquina', fontSize: 8 }),
+          direita(`${casa(p.horasSuporte)}h (${p.qtdSuporte})`, { font: 'Maquina', fontSize: 8 }),
+          direita(`${casa(p.horasAjustes)}h (${p.qtdAjustes})`, { font: 'Maquina', fontSize: 8 }),
+          direita(`${casa(p.horasSistema)}h (${p.qtdSistema})`, { font: 'Maquina', fontSize: 8 }),
+          direita(`${casa(p.tempoHabilRestante)}h`, { font: 'Maquina', bold: true, fontSize: 8, color: p.tempoHabilRestante < 0 ? cores.vermelho : cores.verde }),
+        ]),
+        [
+          { text: 'Total da equipe', bold: true, fontSize: 8 },
+          direita(`${casa(tot.capacidade)}h`, { font: 'Maquina', bold: true, fontSize: 8 }),
+          direita(`${casa(tot.horasSuporte)}h (${tot.qtdSuporte})`, { font: 'Maquina', bold: true, fontSize: 8 }),
+          direita(`${casa(tot.horasAjustes)}h (${tot.qtdAjustes})`, { font: 'Maquina', bold: true, fontSize: 8 }),
+          direita(`${casa(tot.horasSistema)}h (${tot.qtdSistema})`, { font: 'Maquina', bold: true, fontSize: 8 }),
+          direita(`${casa(tot.tempoHabilRestante)}h`, { font: 'Maquina', bold: true, fontSize: 8, color: tot.tempoHabilRestante < 0 ? cores.vermelho : cores.verde }),
+        ],
+      ],
+      ['*', 42, 62, 62, 62, 56],
+    ));
+  }
+
+  if (espelho.partes.demandas && espelho.compromissos.length)
+  {
+    conteudo.push(h1('Compromissos com prazo e causa'));
+    conteudo.push(tabela(
+      ['Demanda', 'Prazo', 'Dependência', 'Causa', 'Atraso'],
+      espelho.compromissos.map((c) => [
+        { text: `${c.codigo}: ${c.titulo}`, fontSize: 8 },
+        { text: c.prazo, font: 'Maquina', fontSize: 8, alignment: 'center' },
+        { text: c.dependencia, fontSize: 8 },
+        { text: c.causa, fontSize: 8 },
+        { text: c.atraso, font: 'Maquina', fontSize: 8, alignment: 'center' },
+      ]),
+      ['*', 46, 78, 86, 40],
+    ));
+  }
+
+  if (espelho.partes.movimentacoes && espelho.analise.movimentacoes.length)
+  {
+    conteudo.push(h1('Movimentações da semana'));
+    conteudo.push(tabela(
+      ['Tipo', 'Card', 'Demanda', 'Categoria', 'Responsável', 'Detalhe'],
+      espelho.analise.movimentacoes.map((m) => [
+        { text: m.tipoLabel, fontSize: 8, bold: true, color: m.tipo === 'inclusao' ? cores.verde : cores.suave },
+        { text: m.codigo, font: 'Maquina', bold: true, fontSize: 8 },
+        { text: m.titulo, fontSize: 8 },
+        { text: m.categoriaLabel, fontSize: 8 },
+        { text: m.responsavel.split(' ')[0] ?? m.responsavel, fontSize: 8 },
+        { text: m.detalhe, fontSize: 8 },
+      ]),
+      [62, 50, '*', 48, 58, 62],
+    ));
+  }
+
+  if (espelho.partes.graficos)
+  {
+    const g = espelho.graficos;
+    const temAlgum = g.carga.categorias.length || g.fluxo.categorias.length || g.prazo.categorias.length || g.backlog.categorias.length;
+    if (temAlgum)
+    {
+      conteudo.push(h1('Telemetria e gráficos'));
+      if (espelho.partes.capacidade && g.carga.categorias.length)
+      {
+        const barras = g.carga.categorias.map((nome, i) => ({
+          rotulo: nome.split(' ')[0] ?? nome,
+          antes: g.carga.capacidade[i] ?? 40,
+          agora: g.carga.estimado[i] ?? 0,
+        }));
+        conteudo.push(
+          { svg: svgBarrasComparadas(barras, { largura: 440, fonte: 'Texto', max: Math.max(40, ...barras.map((b) => Math.max(b.antes, b.agora))), sufixo: 'h', legendaAntes: 'capacidade', legendaAgora: 'estimado' }), width: 440, alignment: 'center', margin: [0, 4, 0, 4] },
+          { text: 'Horas planejadas na semana frente à capacidade disponível de cada pessoa.', fontSize: 8.5, color: cores.suave, margin: [0, 0, 0, 10] },
+        );
+      }
+      if (g.fluxo.categorias.length)
+      {
+        const barras = g.fluxo.categorias.map((sem, i) => ({ rotulo: sem, antes: g.fluxo.entradas[i] ?? 0, agora: g.fluxo.saidas[i] ?? 0 }));
+        conteudo.push(
+          { svg: svgBarrasComparadas(barras, { largura: 440, fonte: 'Texto', max: Math.max(1, ...barras.map((b) => Math.max(b.antes, b.agora))), sufixo: '', legendaAntes: 'entradas', legendaAgora: 'saídas' }), width: 440, alignment: 'center', margin: [0, 4, 0, 4] },
+          { text: 'Quantidade de demandas que entraram na fila em comparação com as concluídas em cada semana.', fontSize: 8.5, color: cores.suave, margin: [0, 0, 0, 10] },
+        );
+      }
+      if (g.prazo.categorias.length)
+      {
+        conteudo.push(
+          {
+            svg: svgLinhas(g.prazo.categorias, [
+              { nome: 'No prazo', valores: g.prazo.valores, cor: cores.marca },
+              { nome: 'Meta', valores: g.prazo.metas, cor: cores.tinta, tracejado: true },
+            ], { largura: 440, fonte: 'Texto', sufixo: '%', max: 100 }),
+            width: 440,
+            alignment: 'center',
+            margin: [0, 4, 0, 4],
+          },
+          { text: 'Percentual de entregas feitas dentro do prazo combinado frente à meta mensal da área.', fontSize: 8.5, color: cores.suave, margin: [0, 0, 0, 10] },
+        );
+      }
+      if (g.backlog.categorias.length)
+      {
+        conteudo.push(
+          {
+            svg: svgLinhas(g.backlog.categorias, [{ nome: 'Backlog', valores: g.backlog.valores, cor: cores.tinta }], { largura: 440, fonte: 'Texto' }),
+            width: 440,
+            alignment: 'center',
+            margin: [0, 4, 0, 4],
+          },
+          { text: 'Total de demandas em aberto acumuladas ao final de cada semana.', fontSize: 8.5, color: cores.suave, margin: [0, 0, 0, 10] },
+        );
+      }
+    }
+  }
+
+  const doc: TDocumentDefinitions = {
+    pageSize: 'A4',
+    pageMargins: [70, 62, 56, 54],
+    defaultStyle: { font: 'Texto', fontSize: 10, color: cores.tinta, lineHeight: 1.35 },
+    footer: (pagina, total) => ({
+      margin: [70, 14, 56, 0],
+      columns: [
+        { text: 'OrbisOS', fontSize: 7, color: cores.cinza },
+        { text: `${pagina} / ${total}`, alignment: 'right', fontSize: 8, color: cores.suave },
+      ],
+    }),
+    content: conteudo,
+  };
+
+  const projetoSlug = espelho.projeto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toUpperCase() || 'PROJETO';
+  const nome = `Acompanhamento-${projetoSlug}-${dataParaArquivo(espelho.semana)}-a-${dataParaArquivo(espelho.sexta)}.pdf`;
+  await pdfMake.createPdf(doc).download(nome);
+}
