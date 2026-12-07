@@ -2,8 +2,8 @@
 {
   :root
   {
-    --prim-mist: oklch(0.932 0.006 210);
-    --prim-paper: oklch(0.965 0.004 210);
+    --prim-mist: oklch(0.965 0.004 210);
+    --prim-paper: oklch(0.990 0.002 210);
     --prim-midnight: oklch(0.170 0.012 220);
     --prim-night-card: oklch(0.220 0.014 220);
     --prim-ink: oklch(0.200 0.018 220);
@@ -18,7 +18,7 @@
     --prim-field-light: oklch(0.980 0.003 210);
     --prim-hover-dark: oklch(0.270 0.014 220);
     --prim-field-dark: oklch(0.140 0.012 220);
-    --prim-line-light: oklch(0.860 0.010 210);
+    --prim-line-light: oklch(0.850 0.010 210);
     --prim-line-strong-light: oklch(0.760 0.014 210);
     --prim-line-dark: oklch(0.320 0.012 220);
     --prim-line-strong-dark: oklch(0.420 0.014 220);
@@ -89,6 +89,10 @@
     --color-bar: var(--color-surface);
     --color-on-bar: var(--color-ink);
     --color-bar-line: var(--color-line);
+    --color-on-bar-muted: color-mix(in oklch, var(--color-on-bar) 64%, transparent);
+    --color-bar-control: color-mix(in oklch, var(--color-on-bar) 8%, transparent);
+    --color-bar-control-hover: color-mix(in oklch, var(--color-on-bar) 14%, transparent);
+    --color-bar-control-line: color-mix(in oklch, var(--color-on-bar) 24%, transparent);
     --color-kpi: var(--color-surface);
     --color-ok: var(--prim-ok);
     --color-warn: var(--prim-warn);
@@ -167,9 +171,6 @@
     --color-accent: var(--prim-meridian);
     --color-accent-hover: var(--prim-meridian-hover);
     --color-on-accent: var(--prim-on-meridian);
-    --color-bar: var(--prim-ink);
-    --color-on-bar: var(--prim-paper);
-    --color-bar-line: var(--prim-meridian);
     --color-kpi: oklch(0.985 0.008 150);
     --color-ok: var(--prim-ok-ink);
     --color-warn: var(--prim-warn-ink);

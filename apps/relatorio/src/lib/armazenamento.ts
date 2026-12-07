@@ -74,6 +74,11 @@ export interface PartesPdf
   graficoPrazo?: boolean;
   encaminhamentos?: boolean;
   fluxo?: boolean;
+  // formatador do PDF da gestão em /semana; ausente liga a parte
+  fila?: boolean;
+  demandas?: boolean;
+  capacidade?: boolean;
+  graficos?: boolean;
 }
 
 export interface CapaRelatorio

@@ -20,13 +20,22 @@
     density = 'compact',
     caption = 'Tabela',
     empty,
+    onrowclick,
   }: {
     columns: Coluna[];
     rows: LinhaTabela[];
     density?: 'compact' | 'comfortable';
     caption?: string;
     empty?: Snippet;
+    onrowclick?: (id: string) => void;
   } = $props();
+
+  function teclado(evento: KeyboardEvent, id: string)
+  {
+    if (!onrowclick || (evento.key !== 'Enter' && evento.key !== ' ')) return;
+    evento.preventDefault();
+    onrowclick(id);
+  }
 </script>
 
 <div class="moldura" data-density={density}>
@@ -41,7 +50,14 @@
     </thead>
     <tbody>
       {#each rows as linha (linha.id)}
-        <tr data-deviation={linha.deviation ? 'true' : undefined} data-selected={linha.selected ? 'true' : undefined} tabindex="0">
+        <tr
+          data-deviation={linha.deviation ? 'true' : undefined}
+          data-selected={linha.selected ? 'true' : undefined}
+          data-clickable={onrowclick ? 'true' : undefined}
+          tabindex="0"
+          onclick={() => onrowclick?.(linha.id)}
+          onkeydown={(evento) => teclado(evento, linha.id)}
+        >
           {#each columns as coluna (coluna.id)}
             <td data-kind={coluna.kind ?? 'text'}>{linha.cells[coluna.id] ?? ''}</td>
           {/each}
@@ -102,6 +118,8 @@
     td[data-kind='text'] { white-space: normal; overflow-wrap: anywhere; }
     tr[data-deviation='true'] { box-shadow: var(--shadow-deviation); }
     tr[data-selected='true'] { background: var(--color-hover); }
+    tr[data-clickable='true'] { cursor: pointer; }
+    tr[data-clickable='true']:hover { background: var(--color-hover); }
     tr:focus-visible
     {
       outline: 2px solid var(--color-accent);

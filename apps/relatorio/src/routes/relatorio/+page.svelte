@@ -205,6 +205,10 @@
     graficoPrazo: false,
     encaminhamentos: true,
     fluxo: true,
+    fila: true,
+    demandas: true,
+    capacidade: true,
+    graficos: true,
   };
 
   function parteLigada(campo: keyof PartesPdf)

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { agoraLocal, estaConcluido, segundaDaSemana, somarDias } from '@supervisao/core';
-  import { carregar, salvar, salvarAgora, type Dados, type GovernancaSemana } from '#lib/armazenamento.ts';
+  import { carregar, salvar, salvarAgora, type Dados, type GovernancaSemana, type NotasRelatorio } from '#lib/armazenamento.ts';
   import { capacidadeComBuffer, configDe, slePorTipo } from '#lib/fluxo/motorFluxo.ts';
   import { metaDoMes } from '#lib/governanca.ts';
   import { acharModelo, blocosDoRelatorio, chaveDoRelatorio } from '#lib/modelos.ts';
@@ -12,15 +12,17 @@
   import Button from '#lib/ui/Button.svelte';
   import DataTable from '#lib/ui/DataTable.svelte';
   import Icon from '#lib/ui/Icon.svelte';
+  import Input from '#lib/ui/Input.svelte';
   import LineChart from '#lib/ui/LineChart.svelte';
   import ExpandableRow from '#lib/ui/ExpandableRow.svelte';
   import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
+  import SideDrawer from '#lib/ui/SideDrawer.svelte';
   import StatusLozenge from '#lib/ui/StatusLozenge.svelte';
   import Tabs from '#lib/ui/Tabs.svelte';
   import { fotosDoProjeto, leituraParaPlanejar } from '#lib/visao.ts';
   import Fechar from './Fechar.svelte';
   import { aplicarEtapas } from './etapas.ts';
-  import { historicoDoBacklog, semanaNoCiclo } from './fila.ts';
+  import { comDonoCadastrado, comLeitura, historicoDoBacklog, semanaNoCiclo } from './fila.ts';
   import Planejar from './Planejar.svelte';
   import Radar from './Radar.svelte';
 
@@ -56,14 +58,15 @@
   const sexta = $derived(somarDias(semana, 4));
   const leitura = $derived(leituraParaPlanejar(dados, semana, sexta, projeto));
   const foto = $derived(leitura.foto);
-  const cards = $derived(foto?.cards ?? []);
+  const cards = $derived(comDonoCadastrado(foto?.cards ?? [], dados.pessoas));
   const fotoSexta = $derived(fotosDoProjeto(dados, projeto, true)
     .filter((item) => item.data >= semana && item.data <= sexta)
     .sort((a, b) => a.data.localeCompare(b.data))
     .at(-1) ?? leitura.foto);
+  const cardsSexta = $derived(comDonoCadastrado(fotoSexta?.cards ?? [], dados.pessoas));
   const config = $derived(configDe(dados.fluxo));
   const sle = $derived(slePorTipo(fotosDoProjeto(dados, projeto, true), config));
-  const historico = $derived(historicoDoBacklog(dados, semana, projeto));
+  const historico = $derived(comLeitura(historicoDoBacklog(dados, semana, projeto), foto, semana));
   const fluxo = $derived(historico.filter((linha) => linha.entradas !== undefined || linha.saidas !== undefined));
   const prazo = $derived(historico.filter((linha) => linha.prazoPct !== undefined));
   const backlog = $derived(historico.filter((linha) => linha.backlog !== undefined));
@@ -132,6 +135,37 @@
     gravarAgora();
   }
 
+  const PARTES_PDF = [
+    { id: 'fila', label: 'Resumo da fila e prazos' },
+    { id: 'demandas', label: 'Tabela de demandas e riscos' },
+    { id: 'capacidade', label: 'Capacidade e carga da equipe' },
+    { id: 'graficos', label: 'Gráficos de barras e linhas (telemetria)' },
+  ] as const;
+  type ParteFormatador = (typeof PARTES_PDF)[number]['id'];
+
+  let gavetaPdf = $state(false);
+  let pdfTitulo = $state('');
+  let pdfDestinatario = $state('');
+  let pdfNota = $state('');
+  let pdfPartes = $state<Record<ParteFormatador, boolean>>({ fila: true, demandas: true, capacidade: true, graficos: true });
+
+  // o formatador vale só para este download: não muda o relatório salvo nem a identificação
+  function abrirFormatador()
+  {
+    const notas = dados.relatorios[chaveDoRelatorio(periodoDaSemana(semana))] ?? {};
+    pdfTitulo = notas.capa?.titulo || acharModelo(dados, 'diretoria').titulo;
+    pdfDestinatario = dados.identificacao.destinatario || 'Diretoria / Gestão';
+    pdfNota = notas.abertura ?? '';
+    pdfPartes = {
+      fila: notas.incluir?.fila ?? true,
+      demandas: notas.incluir?.demandas ?? true,
+      capacidade: notas.incluir?.capacidade ?? true,
+      graficos: notas.incluir?.graficos ?? true,
+    };
+    erroPdf = '';
+    gavetaPdf = true;
+  }
+
   async function exportarGestao()
   {
     emitindoGestao = true;
@@ -139,12 +173,21 @@
     try
     {
       const instantaneo = $state.snapshot(dados) as Dados;
+      instantaneo.identificacao = { ...instantaneo.identificacao, destinatario: pdfDestinatario.trim() };
       const periodo = periodoDaSemana(semana);
       const ctx = contextoDoRelatorio(instantaneo, periodo, projeto);
       const modelo = acharModelo(instantaneo, 'diretoria');
-      const notas = instantaneo.relatorios[chaveDoRelatorio(periodo)] ?? {};
+      const salvas = instantaneo.relatorios[chaveDoRelatorio(periodo)] ?? {};
+      const titulo = pdfTitulo.trim();
+      const notas: NotasRelatorio = {
+        ...salvas,
+        capa: { ...salvas.capa, ...(titulo ? { titulo } : {}) },
+        abertura: pdfNota.trim(),
+        incluir: { ...salvas.incluir, ...pdfPartes },
+      };
       const resumo = notas.resumo ?? painelExecutivo(instantaneo, ctx, notas.qualidadePct, notas.revisoes).resumoExtrato;
       await baixarPdf({ dados: instantaneo, ctx, notas, resumo, modelo, blocos: blocosDoRelatorio(modelo, notas) });
+      gavetaPdf = false;
     }
     catch (falha)
     {
@@ -180,13 +223,37 @@
       {:else if ciclo !== undefined && ciclo >= 3}
         <StatusLozenge tone="neutral">Modo autônomo</StatusLozenge>
       {/if}
-      <Button variant="secondary" loading={emitindoGestao} onclick={exportarGestao}>
+      <Button variant="secondary" onclick={abrirFormatador}>
         <Icon name="pdf" />
         Exportar PDF (Gestão)
       </Button>
     </div>
   </header>
-  {#if erroPdf}<p class="erro">{erroPdf}</p>{/if}
+
+  <SideDrawer bind:open={gavetaPdf} title="Formatar PDF da Gestão">
+    <div class="formatar">
+      <Input label="Título do documento" bind:value={pdfTitulo} />
+      <Input label="Destinatário" bind:value={pdfDestinatario} />
+      <label class="texto">
+        <span>Nota executiva (opcional)</span>
+        <textarea rows="5" bind:value={pdfNota} placeholder="Aparece na abertura do PDF."></textarea>
+      </label>
+      <fieldset class="partes">
+        <legend>O que incluir no PDF</legend>
+        {#each PARTES_PDF as parte (parte.id)}
+          <label class="marcar">
+            <input type="checkbox" bind:checked={pdfPartes[parte.id]} />
+            {parte.label}
+          </label>
+        {/each}
+      </fieldset>
+      {#if erroPdf}<p class="erro">{erroPdf}</p>{/if}
+      <Button variant="primary" loading={emitindoGestao} onclick={exportarGestao}>
+        <Icon name="pdf" />
+        Gerar e baixar PDF
+      </Button>
+    </div>
+  </SideDrawer>
 
   <section class="saude" aria-label="Saúde do backlog">
     <div class="faixa">
@@ -224,7 +291,7 @@
           unit="h"
           categories={capacidades.map((pessoa) => pessoa.nome)}
           series={[
-            { id: 'planejado', label: 'Horas planejadas', values: capacidades.map((pessoa) => pessoa.planejado), tone: 'accent' },
+            { id: 'estimado', label: 'Horas estimadas', values: capacidades.map((pessoa) => Math.round((pessoa.planejado + pessoa.suporte) * 10) / 10), tone: 'accent' },
             { id: 'capacidade', label: 'Capacidade semanal', values: capacidades.map((pessoa) => pessoa.capacidade), tone: 'muted' },
           ]}
         />
@@ -285,7 +352,7 @@
   {:else if aba === 'radar'}
     <Radar {dados} {semana} {cards} {hoje} {avisoLeitura} {garantirGov} {publicarGov} {gravarAgora} />
   {:else}
-    <Fechar {dados} {semana} {projeto} cards={fotoSexta?.cards ?? []} foto={fotoSexta} {config} {garantirGov} {publicarGov} {gravarAgora} />
+    <Fechar {dados} {semana} {projeto} cards={cardsSexta} foto={fotoSexta} {config} {garantirGov} {publicarGov} {gravarAgora} />
   {/if}
 </main>
 
@@ -316,6 +383,72 @@
     color: var(--color-danger);
     font-family: var(--font-ui);
     font-size: var(--font-size-sm);
+  }
+  .formatar,
+  .partes,
+  .texto
+  {
+    display: grid;
+    gap: var(--space-12);
+  }
+  .texto
+  {
+    gap: var(--space-4);
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-label);
+    font-weight: 600;
+  }
+  textarea
+  {
+    width: 100%;
+    padding: var(--space-12);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+    font-weight: 400;
+    line-height: 1.45;
+    resize: vertical;
+  }
+  textarea:focus-visible
+  {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  .partes
+  {
+    gap: var(--space-8);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  legend
+  {
+    margin-bottom: var(--space-8);
+    padding: 0;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: var(--font-size-ui);
+    font-weight: 600;
+  }
+  .marcar
+  {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+    cursor: pointer;
+  }
+  .marcar input
+  {
+    margin: 0;
+    accent-color: var(--color-accent);
+    cursor: pointer;
   }
   .grade
   {

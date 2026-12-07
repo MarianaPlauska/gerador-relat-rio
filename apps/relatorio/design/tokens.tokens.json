@@ -2,8 +2,8 @@
   "$description": "OrbisOS T3 Cartografia de Radar. DTCG com $value, $type e $description. Primitive é valor bruto. Semantic é papel por modo. Component é uso. Fora deste arquivo, componente consome só o nome semântico.",
   "primitive": {
     "color": {
-      "mist": { "$type": "color", "$value": "oklch(0.932 0.006 210)", "$description": "Papel técnico do fundo claro. Sem branco puro." },
-      "paper": { "$type": "color", "$value": "oklch(0.965 0.004 210)", "$description": "Carta do painel, da sidebar e do cabeçalho no claro." },
+      "mist": { "$type": "color", "$value": "oklch(0.965 0.004 210)", "$description": "Papel limpo do fundo claro. Sem branco puro e sem cinza lavado." },
+      "paper": { "$type": "color", "$value": "oklch(0.990 0.002 210)", "$description": "Carta do painel e da sidebar no claro, com borda de 1px; também a tinta sobre a barra escura." },
       "midnight": { "$type": "color", "$value": "oklch(0.170 0.012 220)", "$description": "Meia-noite, fundo escuro." },
       "night-card": { "$type": "color", "$value": "oklch(0.220 0.014 220)", "$description": "Carta sobre a meia-noite." },
       "ink": { "$type": "color", "$value": "oklch(0.200 0.018 220)", "$description": "Tinta fria no claro. 16,10:1 sobre a névoa (AAA)." },
@@ -17,7 +17,7 @@
       "hover-light": { "$type": "color", "$value": "oklch(0.948 0.005 210)", "$description": "Superfície elevada e rodapé no claro, entre o canvas e a carta." },
       "hover-dark": { "$type": "color", "$value": "oklch(0.270 0.014 220)", "$description": "Passo de carta para hover no escuro." },
       "field-dark": { "$type": "color", "$value": "oklch(0.140 0.012 220)", "$description": "Campo afundado no escuro." },
-      "line-light": { "$type": "color", "$value": "oklch(0.860 0.010 210)", "$description": "Divisória no claro." },
+      "line-light": { "$type": "color", "$value": "oklch(0.850 0.010 210)", "$description": "Divisória e borda de painel no claro." },
       "line-strong-light": { "$type": "color", "$value": "oklch(0.760 0.014 210)", "$description": "Divisória forte no claro." },
       "line-dark": { "$type": "color", "$value": "oklch(0.320 0.012 220)", "$description": "Divisória no escuro." },
       "line-strong-dark": { "$type": "color", "$value": "oklch(0.420 0.014 220)", "$description": "Divisória forte no escuro." },
@@ -50,8 +50,8 @@
   },
   "semantic": {
     "light": {
-      "canvas": { "$type": "color", "$value": "{primitive.color.mist}", "$description": "Fundo claro, oklch 0.932. Tinta permanece AAA." },
-      "surface": { "$type": "color", "$value": "{primitive.color.paper}", "$description": "Carta oklch 0.965. Tinta acima de 7:1 (AAA). Meridiano permanece AA." },
+      "canvas": { "$type": "color", "$value": "{primitive.color.mist}", "$description": "Fundo claro, oklch 0.965. Tinta permanece AAA." },
+      "surface": { "$type": "color", "$value": "{primitive.color.paper}", "$description": "Carta oklch 0.990. Tinta acima de 7:1 (AAA). Meridiano permanece AA." },
       "ink": { "$type": "color", "$value": "{primitive.color.ink}", "$description": "Texto principal." },
       "muted": { "$type": "color", "$value": "{primitive.color.muted-light}", "$description": "Apoio." },
       "accent": { "$type": "color", "$value": "{primitive.color.meridian}", "$description": "Verde Meridiano. AA sobre a névoa." },

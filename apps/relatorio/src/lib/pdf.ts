@@ -744,10 +744,17 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
         conteudo.push(p('Como ler este painel: a fila real desconta o par repetido. O tema entra neste gráfico porque cita um número já auditado.'));
       }
     }
-    conteudo.push(h1('Fila e prazos'));
-    for (const frase of frasesDaAuditoria(auditoria)) conteudo.push(p(tx(frase)));
-    if (notas.redacao?.fila?.trim()) conteudo.push(p(tx(notas.redacao.fila)));
-    if (auditoria.compromissos.length)
+    const comFila = notas.incluir?.fila ?? true;
+    const comDemandas = notas.incluir?.demandas ?? true;
+    const comCapacidade = notas.incluir?.capacidade ?? true;
+    const comGraficos = notas.incluir?.graficos ?? true;
+    if (comFila || (comDemandas && auditoria.compromissos.length)) conteudo.push(h1('Fila e prazos'));
+    if (comFila)
+    {
+      for (const frase of frasesDaAuditoria(auditoria)) conteudo.push(p(tx(frase)));
+      if (notas.redacao?.fila?.trim()) conteudo.push(p(tx(notas.redacao.fila)));
+    }
+    if (comDemandas && auditoria.compromissos.length)
     {
       const temAtraso = auditoria.compromissos.some((item) => item.atrasoDias);
       conteudo.push(tabela('Compromissos com prazo ou dependência', temAtraso ? ['Demanda', 'Prazo', 'Dependência', 'Causa', 'Atraso'] : ['Demanda', 'Prazo', 'Dependência', 'Causa'], auditoria.compromissos.map((item) =>
@@ -762,7 +769,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
         return linha;
       }), temAtraso ? ['*', 55, '*', 78, 42] : ['*', 55, '*', 78], 'descrição da demanda'));
     }
-    if (auditoria.pessoas.length)
+    if (comCapacidade && auditoria.pessoas.length)
     {
       conteudo.push(h1('Equipe'));
       conteudo.push(tabela('Leitura comparada da fila real', ['Pessoa', 'Total', 'Andamento', 'Paradas', 'Crítica e alta', 'Urgência', 'Espera', 'Maior'], auditoria.pessoas.map((pessoa) => [
@@ -848,12 +855,12 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       if (linha.prazoPct === undefined) linha.prazoPct = atual.foto.totais.dentroDoPrazoPct ?? 0;
     }
     const temLeitura = !!atual.foto || filaDesenho.length > 0 || semanasComLeitura(dados.fotos, ctx.fim) >= 1;
-    if ((notas.incluir?.telemetria ?? true) && temLeitura)
+    if ((notas.incluir?.telemetria ?? true) && temLeitura && (comCapacidade || comGraficos))
     {
       conteudo.push(h1('Telemetria da equipe'));
       const horas = painel.horas;
       const capacidade = painel.capacidade || 1;
-      conteudo.push(kpis([
+      if (comCapacidade) conteudo.push(kpis([
         { rotulo: 'Carga da equipe', valor: `${Math.round((horas / capacidade) * 100)}%`, detalhe: `${horas}h de ${painel.capacidade}h`, cor: horas > capacidade ? cores.vermelho : cores.tinta },
         { rotulo: 'Desvios reais', valor: String(painel.riscos.length), detalhe: 'Em risco ou com flag de atenção', cor: painel.riscos.length ? cores.amarelo : cores.verde },
         { rotulo: 'Prazo no mês', valor: painel.prazo !== undefined ? `${painel.prazo}%` : 'Sem base', detalhe: painel.vencidas ? `${painel.vencidas} com data anterior à emissão` : `Meta ${painel.meta}%` },
@@ -867,7 +874,10 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
           return { rotulo: g.nome.split(' ')[0] ?? g.nome, agora: estimada, antes: pessoa?.capacidadeHorasSemana ?? 40 };
         })
         : [{ rotulo: 'Equipe', agora: horas, antes: painel.capacidade || 40 }];
-      conteudo.push(figura('Carga por pessoa, na capacidade configurada', svgBarrasComparadas(carga, { largura: 450, fonte: 'Texto', max: Math.max(40, ...carga.map((item) => Math.max(item.agora, item.antes ?? 0))), sufixo: 'h', legendaAntes: 'capacidade', legendaAgora: 'estimado' }), 450, 'capacidade cadastrada e horas da semana'));
+      if (comCapacidade) conteudo.push(figura('Carga por pessoa, na capacidade configurada', svgBarrasComparadas(carga, { largura: 450, fonte: 'Texto', max: Math.max(40, ...carga.map((item) => Math.max(item.agora, item.antes ?? 0))), sufixo: 'h', legendaAntes: 'capacidade', legendaAgora: 'estimado' }), 450, 'capacidade cadastrada e horas da semana'));
+    }
+    if ((notas.incluir?.telemetria ?? true) && temLeitura && comGraficos)
+    {
       const fluxo = filaDesenho.filter((h) => h.entradas !== undefined || h.saidas !== undefined);
       const barrasFluxo = (fluxo.length ? fluxo : [{ semana: atual.inicio, entradas: 0, saidas: 0 }]).map((h) => ({ rotulo: dataCurta(h.semana), antes: h.entradas ?? 0, agora: h.saidas ?? 0 }));
       conteudo.push(figura('Entradas e saídas do backlog', svgBarrasComparadas(barrasFluxo, { largura: 450, fonte: 'Texto', max: Math.max(1, ...barrasFluxo.map((h) => Math.max(h.antes, h.agora))), sufixo: '', legendaAntes: 'entradas', legendaAgora: 'saídas' }), 450, 'governança semanal'));
@@ -875,7 +885,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       const prazoDesenho = comPrazo.length ? comPrazo : [{ semana: atual.inicio, prazoPct: atual.foto?.totais.dentroDoPrazoPct ?? 0 }];
       conteudo.push(figura('Evolução do percentual no prazo contra a meta do mês', svgLinhas(prazoDesenho.map((h) => dataCurta(h.semana)), [
         { nome: 'No prazo', valores: prazoDesenho.map((h) => h.prazoPct ?? 0), cor: cores.marca },
-        { nome: 'Meta', valores: prazoDesenho.map((h) => metaDoMes(h.semana)), cor: cores.tinta, tracejado: true },
+        { nome: 'Meta', valores: prazoDesenho.map(() => metaDoMes(ctx.fim)), cor: cores.tinta, tracejado: true },
       ], { largura: 450, fonte: 'Texto', sufixo: '%', max: 100 }), 450, 'fotos do painel'));
       const comBacklog = filaDesenho.filter((h) => h.backlog !== undefined);
       const backlogDesenho = comBacklog.length ? comBacklog : [{ semana: atual.inicio, backlog: (atual.foto?.cards ?? []).filter((card) => !estaConcluido(card)).length }];
@@ -884,7 +894,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       ], { largura: 450, fonte: 'Texto' }), 450, 'fotos do painel'));
     }
     const govSemana = dados.governancaSemanal?.[atual.inicio] ?? {};
-    if ((notas.incluir?.fluxo ?? true) && govSemana.extrato)
+    if ((notas.incluir?.fluxo ?? true) && comDemandas && govSemana.extrato)
     {
       const cardsSexta = atual.foto?.cards ?? [];
       const config = configDe(dados.fluxo);

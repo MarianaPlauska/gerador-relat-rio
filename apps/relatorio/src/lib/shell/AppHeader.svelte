@@ -107,7 +107,7 @@
     align-items: center;
     gap: var(--space-12);
     padding: 0 var(--space-16);
-    border-bottom: 2px solid var(--color-bar-line);
+    border-bottom: 1px solid var(--color-bar-line);
     border-radius: var(--radius-none);
     background: var(--color-bar);
     color: var(--color-on-bar);
@@ -140,6 +140,23 @@
     height: var(--space-32);
     min-height: var(--space-32);
     max-height: var(--space-32);
+    border-color: var(--color-bar-control-line);
+    background: var(--color-bar-control);
+    color: var(--color-on-bar);
+  }
+  .seletor :global(select:hover)
+  {
+    border-color: var(--color-on-bar-muted);
+    background: var(--color-bar-control-hover);
+  }
+  .seletor :global(select:disabled)
+  {
+    color: var(--color-on-bar-muted);
+  }
+  .seletor :global(option)
+  {
+    background: var(--color-bar);
+    color: var(--color-on-bar);
   }
   .cabecalho :global(button.usuario)
   {
@@ -148,7 +165,20 @@
     flex-flow: row nowrap;
     align-items: center;
     height: var(--space-32);
+    border-color: var(--color-bar-control-line);
+    background: var(--color-bar-control);
+    color: var(--color-on-bar);
     white-space: nowrap;
+  }
+  .cabecalho :global(button.usuario:hover)
+  {
+    border-color: var(--color-on-bar-muted);
+    background: var(--color-bar-control-hover);
+  }
+  .cabecalho :global(.usuario .inicial)
+  {
+    background: var(--color-bar-control-hover);
+    color: var(--color-on-bar);
   }
   .semana
   {
@@ -168,7 +198,7 @@
   }
   .cabecalho :global(button.icone[data-variant='ghost']:hover)
   {
-    background: color-mix(in oklch, var(--color-on-bar) 14%, transparent);
+    background: var(--color-bar-control-hover);
   }
   @media (width < 768px)
   {

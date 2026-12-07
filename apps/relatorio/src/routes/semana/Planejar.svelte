@@ -10,10 +10,10 @@
   import Button from '#lib/ui/Button.svelte';
   import DataTable from '#lib/ui/DataTable.svelte';
   import EmptyState from '#lib/ui/EmptyState.svelte';
-  import ExpandableRow from '#lib/ui/ExpandableRow.svelte';
   import Input from '#lib/ui/Input.svelte';
   import MetricBar from '#lib/ui/MetricBar.svelte';
   import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
+  import SideDrawer from '#lib/ui/SideDrawer.svelte';
   import StatusLozenge from '#lib/ui/StatusLozenge.svelte';
   import { horasDaDemanda } from '#lib/visao.ts';
   import
@@ -68,41 +68,50 @@
     return tamanho.fatiar || (!!assumido && assumido < sugerido);
   }));
   const horas = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  const codigosRisco = $derived(new Set(riscos.map(({ card }) => card.codigo)));
+  let filtroPessoa = $state('todos');
+  let filtroRisco = $state('todas');
+  const opcoesPessoa = $derived([
+    { id: 'todos', label: 'Todos' },
+    ...pessoas
+      .filter((pessoa) => linhas.some(({ card }) => dono(card) === pessoa.id))
+      .map((pessoa) => ({ id: pessoa.id, label: pessoa.nome.split(' ')[0] ?? pessoa.nome })),
+  ]);
+  const visiveis = $derived(linhas.filter(({ card }) =>
+    (filtroPessoa === 'todos' || dono(card) === filtroPessoa) && (filtroRisco === 'todas' || codigosRisco.has(card.codigo))));
+  let aberta = $state('');
+  let gavetaDemanda = $state(false);
+  let gavetaCapacidade = $state(false);
+  const selecionada = $derived(linhas.find(({ card }) => card.codigo === aberta));
   const colunas = [
     { id: 'codigo', label: 'Card', kind: 'code' as const },
     { id: 'demanda', label: 'Demanda', kind: 'text' as const },
     { id: 'pessoa', label: 'Quem', kind: 'text' as const },
     { id: 'prioridade', label: 'Prioridade', kind: 'text' as const },
     { id: 'horas', label: 'Horas', kind: 'metric' as const },
-    { id: 'p85', label: 'Prazo P85', kind: 'date' as const },
-    { id: 'alerta', label: 'Right-sizing', kind: 'text' as const },
+    { id: 'previsao', label: 'Previsão', kind: 'date' as const },
+    { id: 'tamanho', label: 'Tamanho', kind: 'text' as const },
   ];
-  const tabela = $derived(linhas.map(({ card, sugerido, tamanho }) => ({
+  const tabela = $derived(visiveis.map(({ card, sugerido, tamanho }) => ({
     id: card.codigo,
-    deviation: tamanho.fatiar,
+    deviation: codigosRisco.has(card.codigo),
+    selected: card.codigo === aberta,
     cells: {
       codigo: card.codigo,
       demanda: card.titulo || card.assunto || 'Sem título',
       pessoa: nome(dono(card)),
       prioridade: card.prioridadeCard || '—',
       horas: horasDaDemanda(card) ? `${horas(horasDaDemanda(card))}h` : '—',
-      p85: dataCurta(sugerido),
-      alerta: tamanho.fatiar ? 'Fatiar' : 'Cabe',
+      previsao: dataCurta(sugerido),
+      tamanho: tamanho.fatiar ? 'Fatiar' : 'Cabe',
     },
   })));
-  const tabelaRiscos = $derived(riscos.map(({ card, sugerido, tamanho }) => ({
-    id: card.codigo,
-    deviation: true,
-    cells: {
-      codigo: card.codigo,
-      demanda: card.titulo || card.assunto || 'Sem título',
-      pessoa: nome(dono(card)),
-      prioridade: card.prioridadeCard || '—',
-      horas: horasDaDemanda(card) ? `${horas(horasDaDemanda(card))}h` : '—',
-      p85: dataCurta(sugerido),
-      alerta: tamanho.motivos[0] ?? 'Antes do P85',
-    },
-  })));
+
+  function abrirDemanda(codigo: string)
+  {
+    aberta = codigo;
+    gavetaDemanda = true;
+  }
 
   let emitindo = $state(false);
   let erro = $state('');
@@ -230,10 +239,32 @@
 
 <section class="bloco" aria-label="Capacidade da equipe">
   <header class="cabeca">
-    <div>
-      <h2>Capacidade semanal</h2>
-      <p class="nota">A marca da barra é o corte 70/30. O que passa dela fica reservado para suporte e urgência. O teto compara o que está em andamento com o limite de {config.wipMax} demandas ao mesmo tempo.</p>
+    <h2>Capacidade semanal</h2>
+    <Button variant="ghost" size="compact" onclick={() => (gavetaCapacidade = true)}>Ajustar capacidade</Button>
+  </header>
+  {#each capacidades as pessoa (pessoa.pessoaId)}
+    {@const wip = wips.get(pessoa.pessoaId)}
+    <div class="pessoa">
+      <MetricBar
+        label={`${pessoa.nome} · ${wip?.wip ?? 0} em paralelo (limite ${wip?.limite ?? config.wipMax})`}
+        used={Math.round((pessoa.planejado + pessoa.suporte) * 10) / 10}
+        capacity={pessoa.capacidade}
+      />
+      {#if pessoa.risco || wip?.alerta}
+        <div class="selos">
+          {#if pessoa.risco}<StatusLozenge tone="warn">Acima do planejável</StatusLozenge>{/if}
+          {#if wip?.alerta}<StatusLozenge tone="danger">Acima do limite em paralelo</StatusLozenge>{/if}
+        </div>
+      {/if}
     </div>
+  {:else}
+    <EmptyState title="Sem equipe cadastrada" text="Cadastre a capacidade semanal de cada pessoa em Meu perfil." />
+  {/each}
+</section>
+
+<SideDrawer bind:open={gavetaCapacidade} title="Ajustar capacidade">
+  <div class="miolo">
+    <p class="nota">A reserva fica livre para suporte e urgência.</p>
     <Input
       label="Buffer padrão (%)"
       type="number"
@@ -254,56 +285,40 @@
       placeholder={String(config.wipMax)}
       aodigitar={(valor) => definirAjuste('wipMax', valor)}
     />
-  </header>
-  {#each capacidades as pessoa (pessoa.pessoaId)}
-    {@const wip = wips.get(pessoa.pessoaId)}
-    {@const cadastro = pessoas.find((item) => item.id === pessoa.pessoaId)}
-    {@const historico = cadastro ? bufferPeloHistorico(cards, cadastro, hoje) : undefined}
-    <div class="pessoa">
-      <MetricBar
-        label={`${pessoa.nome} · ${wip?.wip ?? 0}/${wip?.limite ?? config.wipMax} em paralelo`}
-        used={pessoa.planejado}
-        capacity={pessoa.capacidade}
+    {#each capacidades as pessoa (pessoa.pessoaId)}
+      {@const cadastro = pessoas.find((item) => item.id === pessoa.pessoaId)}
+      {@const historico = cadastro ? bufferPeloHistorico(cards, cadastro, hoje) : undefined}
+      <Input
+        label={`Buffer de ${pessoa.nome} (%)`}
+        type="number"
+        min="0"
+        max="80"
+        step="5"
+        value={dados.fluxo?.bufferPorPessoa?.[pessoa.pessoaId] !== undefined ? String(dados.fluxo.bufferPorPessoa[pessoa.pessoaId]) : ''}
+        placeholder={String(config.bufferPct)}
+        aodigitar={(valor) => definirBuffer(pessoa.pessoaId, valor)}
       />
-      <p class="nota">Buffer {pessoa.bufferPct}%: {horas(pessoa.buffer)}h reservadas, {horas(pessoa.suporte)}h de suporte aberto. Planejável {horas(pessoa.planejavel)}h de {horas(pessoa.capacidade)}h.</p>
-      <div class="selos">
-        {#if pessoa.risco}<StatusLozenge tone="warn">Acima do buffer</StatusLozenge>{/if}
-        {#if wip?.alerta}<StatusLozenge tone="danger">{wip.wip}/{wip.limite} em paralelo</StatusLozenge>{/if}
-      </div>
-      <div class="ajuste">
-        <Input
-          label={`Buffer de ${pessoa.nome} (%)`}
-          type="number"
-          min="0"
-          max="80"
-          step="5"
-          value={dados.fluxo?.bufferPorPessoa?.[pessoa.pessoaId] !== undefined ? String(dados.fluxo.bufferPorPessoa[pessoa.pessoaId]) : ''}
-          placeholder={String(config.bufferPct)}
-          aodigitar={(valor) => definirBuffer(pessoa.pessoaId, valor)}
-        />
-        {#if historico !== undefined && historico !== pessoa.bufferPct}
-          <Button variant="ghost" size="compact" onclick={() => definirBuffer(pessoa.pessoaId, String(historico))}>
-            Usar o histórico de suporte ({historico}%)
-          </Button>
-        {/if}
-      </div>
-    </div>
-  {:else}
-    <EmptyState title="Sem equipe cadastrada" text="Cadastre a capacidade semanal de cada pessoa em Meu perfil. A barra usa essa capacidade e o buffer 70/30." />
-  {/each}
-</section>
+      {#if historico !== undefined && historico !== pessoa.bufferPct}
+        <Button variant="ghost" size="compact" onclick={() => definirBuffer(pessoa.pessoaId, String(historico))}>
+          Usar o histórico de suporte ({historico}%)
+        </Button>
+      {/if}
+    {/each}
+  </div>
+</SideDrawer>
 
 <section class="bloco" aria-label="Compromisso da semana">
   <header class="cabeca">
     <div>
       <h2>O que entra na semana</h2>
       <p class="referencia">
+        <span>Previsão por tipo:</span>
         {#each Object.values(sle) as tipo (tipo.categoria)}
-          <span>{NOMES_CATEGORIA[tipo.categoria]} P50 {tipo.p50Dias}d · P85 {tipo.p85Dias}d</span>
+          <span>{NOMES_CATEGORIA[tipo.categoria]} até {tipo.p85Dias} {tipo.p85Dias === 1 ? 'dia útil' : 'dias úteis'}</span>
         {/each}
       </p>
       {#if gov.extrato}
-        <p class="nota">Extrato congelado em {dataCurta(gov.extrato.em)} com {gov.extrato.linhas.length} demandas. A sexta compara com este snapshot.</p>
+        <p class="nota">Extrato congelado em {dataCurta(gov.extrato.em)} com {gov.extrato.linhas.length} demandas. A sexta compara com esta lista.</p>
       {/if}
     </div>
     <Button variant="primary" loading={emitindo} disabled={emitindo || (!gov.extrato && !linhas.length)} onclick={congelar}>
@@ -328,82 +343,103 @@
   {#if !linhas.length}
     <EmptyState title="Nenhuma demanda aberta" text="Esta leitura não tem demanda em aberto. Importe o CSV no Diário do painel para montar o extrato." />
   {:else}
-    <DataTable columns={colunas} rows={tabela} caption="Demandas, responsáveis, horas e prazo P85" />
-    <h2>Riscos de prazo</h2>
-    {#if tabelaRiscos.length}
-      <DataTable columns={colunas} rows={tabelaRiscos} caption="Demandas acima do teto ou com prazo antes do P85" />
-    {:else}
-      <p class="nota">Nenhum risco de prazo acima de 5 dias úteis, de etapa com mais de 8h, ou de prazo assumido antes do P85.</p>
-    {/if}
-    <h2>Quebra em etapas</h2>
-    {#each linhas as { card, sugerido, tamanho } (card.codigo)}
-      {@const assumido = (gov.prazoAssumido?.[card.codigo] ?? prazoCsv(card) ?? '').slice(0, 10)}
-      {@const etapas = etapasVisiveis(card, gov)}
-      <ExpandableRow
-        title={`${card.codigo} ${card.titulo || card.assunto || 'Sem título'}`}
-        meta={`${horasDaDemanda(card) ? `${horas(horasDaDemanda(card))}h` : 'sem hora'} · P85 ${dataCurta(sugerido)} · ${nome(dono(card))}`}
-      >
-        <div class="miolo">
-          {#if tamanho.fatiar}
-            <StatusLozenge tone="warn">{tamanho.motivos[0]}</StatusLozenge>
-            <p class="nota">{tamanho.motivos.join(' ')} {RECOMENDACAO_FATIAR}.</p>
-            <div class="rito">
-              <p>Vou fatiar</p>
-              <SegmentedControl
-                label={`Vou fatiar ${card.codigo}`}
-                value={gov.fatiar?.[card.codigo] ? 'sim' : 'nao'}
-                emphasis="sim"
-                options={[{ id: 'nao', label: 'Ainda não' }, { id: 'sim', label: 'Vou fatiar' }]}
-                onchange={(valor) => marcarFatiar(card.codigo, valor === 'sim')}
-              />
-            </div>
-          {/if}
-          <Input
-            label={`Prazo assumido de ${card.codigo}`}
-            type="date"
-            value={assumido}
-            error={assumido && assumido < sugerido ? 'Antes do P85' : ''}
-            aodigitar={(valor) => definirPrazo(card.codigo, valor)}
-          />
-          {#each etapas as etapa, indice (`${card.codigo}-${indice}`)}
-            <div class="etapa">
-              <Input
-                label={`Etapa ${indice + 1} de ${card.codigo}`}
-                value={etapa.texto}
-                aodigitar={(valor) => editarEtapa(card, indice, { texto: valor })}
-              />
-              <Input
-                label={`Horas da etapa ${indice + 1}`}
-                type="number"
-                min="0"
-                step="0.5"
-                value={etapa.horasEstimadas !== undefined ? String(etapa.horasEstimadas) : ''}
-                aodigitar={(valor) =>
-                {
-                  const horasEtapa = numeroDe(valor);
-                  editarEtapa(card, indice, horasEtapa === undefined ? { horasEstimadas: undefined } : { horasEstimadas: horasEtapa });
-                }}
-              />
-              <Button variant="ghost" size="compact" onclick={() => editarEtapa(card, indice, { feita: !etapa.feita })}>
-                {etapa.feita ? 'Feita' : 'Aberta'}
-              </Button>
-              <Button variant="ghost" size="compact" onclick={() => gravarEtapas(card.codigo, etapas.filter((_, i) => i !== indice))}>
-                Tirar
-              </Button>
-            </div>
-          {/each}
-          <Button
-            variant="ghost"
-            size="compact"
-            onclick={() => gravarEtapas(card.codigo, [...etapas, { texto: 'Nova etapa', feita: false }])}
-          >
-            Incluir etapa
-          </Button>
-        </div>
-      </ExpandableRow>
-    {/each}
+    <div class="filtros">
+      <SegmentedControl label="Filtrar por pessoa" bind:value={filtroPessoa} options={opcoesPessoa} />
+      <SegmentedControl
+        label="Só riscos de prazo"
+        bind:value={filtroRisco}
+        emphasis="riscos"
+        options={[{ id: 'todas', label: 'Todas' }, { id: 'riscos', label: `Só riscos de prazo (${riscos.length})` }]}
+      />
+    </div>
+    <DataTable
+      columns={colunas}
+      rows={tabela}
+      caption={`${visiveis.length} de ${linhas.length} demandas. Clique numa linha para ver as etapas.`}
+      onrowclick={abrirDemanda}
+    >
+      {#snippet empty()}Nenhuma demanda neste filtro.{/snippet}
+    </DataTable>
   {/if}
 </section>
+
+<SideDrawer bind:open={gavetaDemanda} title={selecionada ? selecionada.card.codigo : 'Demanda'}>
+  {#if selecionada}
+    {@const card = selecionada.card}
+    {@const sugerido = selecionada.sugerido}
+    {@const tamanho = selecionada.tamanho}
+    {@const assumido = (gov.prazoAssumido?.[card.codigo] ?? prazoCsv(card) ?? '').slice(0, 10)}
+    {@const etapas = etapasVisiveis(card, gov)}
+    <div class="miolo">
+      <p class="titulo">{card.titulo || card.assunto || 'Sem título'}</p>
+      <dl class="ficha">
+        <dt>Quem</dt><dd>{nome(dono(card))}</dd>
+        <dt>Prioridade</dt><dd>{card.prioridadeCard || '—'}</dd>
+        <dt>Horas</dt><dd>{horasDaDemanda(card) ? `${horas(horasDaDemanda(card))}h` : 'sem hora'}</dd>
+        <dt>Previsão</dt><dd>{dataCurta(sugerido)}</dd>
+        <dt>Prazo do painel</dt><dd>{dataCurta(prazoCsv(card))}</dd>
+        <dt>Tamanho</dt><dd>{tamanho.fatiar ? 'Fatiar' : 'Cabe'}</dd>
+      </dl>
+      {#if tamanho.fatiar}
+        <p class="nota">{tamanho.motivos.join(' ')} {RECOMENDACAO_FATIAR}.</p>
+        <div class="rito">
+          <p>Vou fatiar</p>
+          <SegmentedControl
+            label={`Vou fatiar ${card.codigo}`}
+            value={gov.fatiar?.[card.codigo] ? 'sim' : 'nao'}
+            emphasis="sim"
+            options={[{ id: 'nao', label: 'Ainda não' }, { id: 'sim', label: 'Vou fatiar' }]}
+            onchange={(valor) => marcarFatiar(card.codigo, valor === 'sim')}
+          />
+        </div>
+      {/if}
+      <Input
+        label="Prazo assumido"
+        type="date"
+        value={assumido}
+        error={assumido && assumido < sugerido ? 'Antes da previsão' : ''}
+        aodigitar={(valor) => definirPrazo(card.codigo, valor)}
+      />
+      <h3>Quebra em etapas</h3>
+      {#each etapas as etapa, indice (`${card.codigo}-${indice}`)}
+        <div class="etapa">
+          <Input
+            label={`Etapa ${indice + 1}`}
+            value={etapa.texto}
+            aodigitar={(valor) => editarEtapa(card, indice, { texto: valor })}
+          />
+          <Input
+            label="Horas"
+            type="number"
+            min="0"
+            step="0.5"
+            value={etapa.horasEstimadas !== undefined ? String(etapa.horasEstimadas) : ''}
+            aodigitar={(valor) =>
+            {
+              const horasEtapa = numeroDe(valor);
+              editarEtapa(card, indice, horasEtapa === undefined ? { horasEstimadas: undefined } : { horasEstimadas: horasEtapa });
+            }}
+          />
+          <Button variant="ghost" size="compact" onclick={() => editarEtapa(card, indice, { feita: !etapa.feita })}>
+            {etapa.feita ? 'Feita' : 'Aberta'}
+          </Button>
+          <Button variant="ghost" size="compact" onclick={() => gravarEtapas(card.codigo, etapas.filter((_, i) => i !== indice))}>
+            Tirar
+          </Button>
+        </div>
+      {:else}
+        <p class="nota">Sem etapas lidas no painel.</p>
+      {/each}
+      <Button
+        variant="ghost"
+        size="compact"
+        onclick={() => gravarEtapas(card.codigo, [...etapas, { texto: 'Nova etapa', feita: false }])}
+      >
+        Incluir etapa
+      </Button>
+    </div>
+  {/if}
+</SideDrawer>
 
 <style>
   .nota,
@@ -428,24 +464,46 @@
     gap: var(--space-12);
   }
   .cabeca,
-  .ajuste,
   .selos,
   .rito,
-  .etapa
+  .etapa,
+  .filtros
   {
     display: flex;
     flex-wrap: wrap;
     align-items: end;
     gap: var(--space-12);
   }
+  .cabeca { justify-content: space-between; }
   .cabeca > div { flex: 1; min-width: 16rem; }
-  h2
+  .filtros { align-items: center; }
+  h2,
+  h3,
+  .titulo
   {
     margin: 0;
     color: var(--color-ink);
     font-family: var(--font-display);
     font-size: var(--font-size-md);
     font-weight: 600;
+  }
+  h3 { font-size: var(--font-size-ui); }
+  .titulo { font-family: var(--font-ui); font-size: var(--font-size-ui); }
+  .ficha
+  {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--space-4) var(--space-16);
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .ficha dt { color: var(--color-muted); }
+  .ficha dd
+  {
+    margin: 0;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
   }
   .pessoa
   {
