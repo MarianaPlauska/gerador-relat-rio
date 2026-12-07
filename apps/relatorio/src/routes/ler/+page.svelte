@@ -782,10 +782,6 @@
       {/each}
     {/if}
   </main>
-
-  <footer class="rodape-discreto">
-    <span>OrbisOS</span>
-  </footer>
 </div>
 
 <style>
@@ -1019,16 +1015,5 @@
     color: var(--color-danger);
     font-family: var(--font-ui);
     font-size: var(--font-size-sm);
-  }
-  .rodape-discreto
-  {
-    max-width: 1120px;
-    width: 100%;
-    margin: 0 auto;
-    padding: var(--space-16);
-    border-top: 1px solid var(--color-line);
-    color: var(--color-faint);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
   }
 </style>

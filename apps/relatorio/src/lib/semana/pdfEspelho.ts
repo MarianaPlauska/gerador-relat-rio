@@ -291,10 +291,10 @@ export async function baixarPdfEspelho(espelho: EspelhoSemanaPublico): Promise<v
     defaultStyle: { font: 'Texto', fontSize: 10, color: cores.tinta, lineHeight: 1.35 },
     footer: (pagina, total) => ({
       margin: [70, 14, 56, 0],
-      columns: [
-        { text: 'OrbisOS', fontSize: 7, color: cores.cinza },
-        { text: `${pagina} / ${total}`, alignment: 'right', fontSize: 8, color: cores.suave },
-      ],
+      text: `${pagina} / ${total}`,
+      alignment: 'right',
+      fontSize: 8,
+      color: cores.suave,
     }),
     content: conteudo,
   };

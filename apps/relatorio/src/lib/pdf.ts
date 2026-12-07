@@ -1920,15 +1920,15 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     footer: (pagina, total) => abnt
       ? {
         margin: [margemEsquerda, 16, margemDireita, 0],
-        columns: [
-          { text: 'OrbisOS', fontSize: 7, color: cores.cinza },
-          { text: String(pagina), alignment: 'right', fontSize: 9, color: cores.suave },
-        ],
+        text: String(pagina),
+        alignment: 'right',
+        fontSize: 9,
+        color: cores.suave,
       }
       : {
         margin: [margemEsquerda, 18, margemDireita, 0],
         columns: [
-          { text: `${ident.area} (${dados.prefixo}) - ${dePeriodo} · OrbisOS`, fontSize: 7, color: cores.cinza },
+          { text: `${ident.area} (${dados.prefixo}) - ${dePeriodo}`, fontSize: 7, color: cores.cinza },
           { text: `${pagina} de ${total}`, alignment: 'right', fontSize: 8, color: cores.suave },
         ],
       },

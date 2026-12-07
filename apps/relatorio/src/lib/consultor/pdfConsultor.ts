@@ -91,10 +91,10 @@ export async function baixarPdfConsultor(auditoria: AuditoriaSalva, historico: A
     defaultStyle: { font: 'Texto', fontSize: 11, color: cores.tinta, lineHeight: 1.25 },
     background: () => null,
     footer: (atual, total) => ({
-      columns: [
-        { text: 'OrbisOS', fontSize: 7, color: cores.cinza },
-        { text: `${atual} / ${total}`, alignment: 'right', fontSize: 7.5, color: cores.suave },
-      ],
+      text: `${atual} / ${total}`,
+      alignment: 'right',
+      fontSize: 7.5,
+      color: cores.suave,
       margin: [48, 12, 48, 0],
     }),
     content: [

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { agoraLocal, estaConcluido, fotoVazia, lerCards, mesclarNaFoto, somarDias, type CardSnapshot, type Snapshot } from '@supervisao/core';
+  import { agoraLocal, estaConcluido, fotoVazia, lerCards, lerCsvDemandas, mesclarNaFoto, somarDias, type CardSnapshot, type Snapshot } from '@supervisao/core';
   import type { Dados, GovernancaSemana } from '#lib/armazenamento.ts';
   import { lerColagem } from '#lib/colagem.ts';
   import type { EtapaItem } from '#lib/governanca.ts';
@@ -66,8 +66,27 @@
   const nome = (id?: string) => dados.pessoas.find((pessoa) => pessoa.id === id)?.nome ?? id ?? 'Sem responsável';
   const prazoCsv = (card: CardSnapshot) => card.vencimento ?? card.previsao;
   const prazoSle = (card: CardSnapshot) => sugerirPrazoSLE(card.sistema, card.abertura && card.abertura > semana ? card.abertura : semana, sle);
+  const pesoPrioridade = (prioridade?: string): number =>
+  {
+    const p = (prioridade ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (/critica|urgent/.test(p)) return 0;
+    if (/\balta\b/.test(p)) return 1;
+    if (/normal|media/.test(p)) return 2;
+    if (/baixa/.test(p)) return 3;
+    return 4;
+  };
+  const compararPrioridadeEPrazo = (a: CardSnapshot, b: CardSnapshot): number =>
+  {
+    const pa = pesoPrioridade(a.prioridadeCard);
+    const pb = pesoPrioridade(b.prioridadeCard);
+    if (pa !== pb) return pa - pb;
+    const da = (gov.prazoAssumido?.[a.codigo] ?? prazoCsv(a) ?? '9999-99-99').slice(0, 10);
+    const db = (gov.prazoAssumido?.[b.codigo] ?? prazoCsv(b) ?? '9999-99-99').slice(0, 10);
+    if (da !== db) return da.localeCompare(db);
+    return a.codigo.localeCompare(b.codigo, 'pt-BR');
+  };
   const linhas = $derived([...abertas]
-    .sort((a, b) => nome(dono(a)).localeCompare(nome(dono(b))) || (prazoCsv(a) ?? '9999').localeCompare(prazoCsv(b) ?? '9999'))
+    .sort(compararPrioridadeEPrazo)
     .map((card) => ({ card, sugerido: prazoSle(card), tamanho: rightSizing(card, sle, config) })));
   const riscos = $derived(linhas.filter(({ card, sugerido, tamanho }) =>
   {
@@ -121,11 +140,33 @@
   let gavetaDemanda = $state(false);
   let gavetaCapacidade = $state(false);
   let gavetaAdicionar = $state(false);
+  let gavetaAjuda = $state(false);
+  let pessoaAbertaId = $state('');
+  let gavetaPessoa = $state(false);
   let capacidadeAberta = $state(true);
   let tabelaAberta = $state(true);
   const planejamentoFechado = $derived(!!gov.extrato && (!!gov.extratoSegundaApresentado || !!gov.revisaoSextaFeita));
 
-  let modoAdicionar = $state<'manual' | 'print'>('manual');
+  const pessoaSelecionada = $derived.by(() =>
+  {
+    if (!pessoaAbertaId) return undefined;
+    const cap = capacidades.find((p) => p.pessoaId === pessoaAbertaId);
+    if (!cap) return undefined;
+    const wip = wips.get(pessoaAbertaId);
+    const codigosWip = new Set((wip?.codigos ?? []).map((c) => c.toUpperCase()));
+    const daPessoa = linhas.filter(({ card }) => dono(card) === pessoaAbertaId);
+    const emParalelo = daPessoa.filter(({ card }) => codigosWip.has(card.codigo.toUpperCase()));
+    const filaRestante = daPessoa.filter(({ card }) => !codigosWip.has(card.codigo.toUpperCase()));
+    return { capacidade: cap, wip, emParalelo, filaRestante };
+  });
+
+  function abrirPessoa(pessoaId: string)
+  {
+    pessoaAbertaId = pessoaId;
+    gavetaPessoa = true;
+  }
+
+  let modoAdicionar = $state<'manual' | 'print' | 'csv'>('manual');
   let novaCodigo = $state('');
   let novaTitulo = $state('');
   let novaResponsavel = $state('');
@@ -136,8 +177,55 @@
   let erroAdicionar = $state('');
   let lendoPrint = $state(false);
   let progressoPrint = $state(0);
-  let avisoPrint = $state('');
-  let lidosPrint = $state<CardSnapshot[]>([]);
+  let avisoImportacao = $state('');
+  let lidosImportacao = $state<CardSnapshot[]>([]);
+
+  type DiffImportacao = {
+    card: CardSnapshot;
+    tipo: 'novo' | 'alterado' | 'igual';
+    mudancas: string[];
+  };
+
+  const diffImportacao = $derived.by<DiffImportacao[]>(() =>
+  {
+    const existentes = new Map(cards.map((c) => [c.codigo.toUpperCase(), c]));
+    return [...lidosImportacao]
+      .sort(compararPrioridadeEPrazo)
+      .map((card) =>
+      {
+        const atual = existentes.get(card.codigo.toUpperCase());
+        if (!atual) return { card, tipo: 'novo' as const, mudancas: ['Novo card'] };
+        const mudancas: string[] = [];
+        const prazoAtual = (prazoCsv(atual) ?? '').slice(0, 10);
+        const prazoNovo = (prazoCsv(card) ?? '').slice(0, 10);
+        if (prazoNovo && prazoNovo !== prazoAtual)
+        {
+          mudancas.push(`Prazo: ${prazoAtual ? dataCurta(prazoAtual) : 'sem prazo'} → ${dataCurta(prazoNovo)}`);
+        }
+        const prioAtual = atual.prioridadeCard ?? '';
+        const prioNova = card.prioridadeCard ?? '';
+        if (prioNova && prioNova !== prioAtual)
+        {
+          mudancas.push(`Prioridade: ${prioAtual || '—'} → ${prioNova}`);
+        }
+        const donoAtual = dono(atual) ?? '';
+        const donoNovo = dono(card) ?? '';
+        if (donoNovo && donoNovo !== donoAtual)
+        {
+          mudancas.push(`Responsável: ${nome(donoAtual)} → ${nome(donoNovo)}`);
+        }
+        const horasAtual = horasDaDemanda(atual);
+        const horasNova = horasDaDemanda(card);
+        if (horasNova > 0 && horasNova !== horasAtual)
+        {
+          mudancas.push(`Horas: ${horasAtual ? `${horas(horasAtual)}h` : '—'} → ${horas(horasNova)}h`);
+        }
+        return { card, tipo: mudancas.length ? 'alterado' as const : 'igual' as const, mudancas };
+      });
+  });
+
+  const novosEAlterados = $derived(diffImportacao.filter((d) => d.tipo !== 'igual'));
+  const iguaisImportacao = $derived(diffImportacao.filter((d) => d.tipo === 'igual'));
 
   const opcoesResponsavel = $derived([
     { id: '', label: 'Sem responsável' },
@@ -201,8 +289,8 @@
     novaHoras = '';
     novaPrazo = somarDias(semana, 4);
     erroAdicionar = '';
-    avisoPrint = '';
-    lidosPrint = [];
+    avisoImportacao = '';
+    lidosImportacao = [];
     modoAdicionar = 'manual';
     gavetaAdicionar = true;
   }
@@ -267,6 +355,19 @@
     gavetaAdicionar = false;
   }
 
+  function acumularLidos(encontrados: CardSnapshot[], origemLabel: string)
+  {
+    if (!encontrados.length)
+    {
+      avisoImportacao = `Nenhuma demanda reconhecida neste ${origemLabel}.`;
+      return;
+    }
+    const mapa = new Map<string, CardSnapshot>();
+    for (const item of [...lidosImportacao, ...encontrados]) mapa.set(item.codigo.toUpperCase(), item);
+    lidosImportacao = [...mapa.values()];
+    avisoImportacao = `${lidosImportacao.length} ${lidosImportacao.length === 1 ? 'demanda lida' : 'demandas lidas'}. Confira as diferenças abaixo antes de adicionar.`;
+  }
+
   function aplicarTextoLido(texto: string)
   {
     const encontrados = lerCards(texto, {
@@ -276,15 +377,7 @@
       regrasDescarte: dados.regrasDescarte,
       codigosConhecidos: cards.map((c) => c.codigo),
     });
-    if (!encontrados.length)
-    {
-      avisoPrint = 'Nenhuma demanda reconhecida neste print. Tente recortar apenas a lista ou o card.';
-      return;
-    }
-    const mapa = new Map<string, CardSnapshot>();
-    for (const item of [...lidosPrint, ...encontrados]) mapa.set(item.codigo, item);
-    lidosPrint = [...mapa.values()];
-    avisoPrint = `${lidosPrint.length} ${lidosPrint.length === 1 ? 'demanda lida' : 'demandas lidas'}. Confira abaixo e clique em Adicionar à semana.`;
+    acumularLidos(encontrados, 'print');
   }
 
   async function processarImagensPrint(arquivos: Blob[])
@@ -293,7 +386,7 @@
     lendoPrint = true;
     progressoPrint = 0;
     erroAdicionar = '';
-    avisoPrint = 'Lendo print... na primeira vez pode levar alguns segundos.';
+    avisoImportacao = 'Lendo print... na primeira vez pode levar alguns segundos.';
     try
     {
       for (let i = 0; i < arquivos.length; i++)
@@ -317,12 +410,38 @@
     }
   }
 
-  function confirmarDemandasPrint()
+  async function processarCsvArquivos(arquivos: File[])
   {
-    if (!lidosPrint.length) return;
-    inserirDemandasNaSemana(lidosPrint);
-    lidosPrint = [];
-    avisoPrint = '';
+    if (!arquivos.length) return;
+    erroAdicionar = '';
+    avisoImportacao = '';
+    try
+    {
+      const encontrados: CardSnapshot[] = [];
+      for (const arquivo of arquivos)
+      {
+        const texto = await arquivo.text();
+        const lido = lerCsvDemandas(texto, {
+          prefixo: projeto || dados.prefixo || 'DEV',
+          pessoas: dados.pessoas,
+          hoje,
+        });
+        encontrados.push(...lido.cards.filter((c) => !estaConcluido(c)));
+      }
+      acumularLidos(encontrados, 'CSV');
+    }
+    catch (falha)
+    {
+      erroAdicionar = `Não consegui ler o CSV: ${String(falha)}`;
+    }
+  }
+
+  function confirmarDemandasImportadas()
+  {
+    if (!novosEAlterados.length) return;
+    inserirDemandasNaSemana(novosEAlterados.map((d) => d.card));
+    lidosImportacao = [];
+    avisoImportacao = '';
     tabelaAberta = true;
     gavetaAdicionar = false;
   }
@@ -505,6 +624,9 @@
   <header class="cabeca">
     <h2>Capacidade semanal</h2>
     <div class="acoes-cabeca">
+      <Button variant="secondary" size="compact" onclick={() => (gavetaAjuda = true)}>
+        ?
+      </Button>
       <Button variant="secondary" size="compact" onclick={() => (gavetaCapacidade = true)}>Ajustar capacidade</Button>
       {#if capacidades.length}
         <Button variant="secondary" size="compact" onclick={() => (capacidadeAberta = !capacidadeAberta)}>
@@ -517,7 +639,7 @@
   {#if capacidadeAberta}
     {#each capacidades as pessoa (pessoa.pessoaId)}
       {@const wip = wips.get(pessoa.pessoaId)}
-      <div class="pessoa">
+      <button type="button" class="pessoa" onclick={() => abrirPessoa(pessoa.pessoaId)}>
         <MetricBar
           label={`${pessoa.nome} · ${wip?.wip ?? 0} em paralelo (limite ${wip?.limite ?? config.wipMax})`}
           used={Math.round((pessoa.planejado + pessoa.suporte) * 10) / 10}
@@ -529,12 +651,125 @@
             {#if wip?.alerta}<StatusLozenge tone="danger">Acima do limite em paralelo</StatusLozenge>{/if}
           </div>
         {/if}
-      </div>
+      </button>
     {:else}
       <EmptyState title="Sem equipe cadastrada" text="Cadastre a capacidade semanal de cada pessoa em Meu perfil." />
     {/each}
   {/if}
 </section>
+
+<SideDrawer bind:open={gavetaPessoa} title={pessoaSelecionada ? pessoaSelecionada.capacidade.nome : 'Pessoa'}>
+  {#if pessoaSelecionada}
+    {@const cap = pessoaSelecionada.capacidade}
+    {@const wip = pessoaSelecionada.wip}
+    <div class="miolo">
+      <div class="selos">
+        <StatusLozenge tone={wip?.alerta ? 'danger' : 'brand'}>
+          {wip?.wip ?? 0} em paralelo (limite {wip?.limite ?? config.wipMax})
+        </StatusLozenge>
+        <StatusLozenge tone={cap.risco ? 'warn' : 'neutral'}>
+          {horas(Math.round((cap.planejado + cap.suporte) * 10) / 10)}h / {horas(cap.capacidade)}h
+        </StatusLozenge>
+      </div>
+
+      <h3>Em paralelo agora ({pessoaSelecionada.emParalelo.length})</h3>
+      {#if pessoaSelecionada.emParalelo.length}
+        <div class="lista-pessoa">
+          {#each pessoaSelecionada.emParalelo as item (item.card.codigo)}
+            {@const ehExc = codigosExcedente.has(item.card.codigo.toUpperCase())}
+            <button
+              type="button"
+              class="card-pessoa"
+              class:excedente={ehExc}
+              onclick={() =>
+              {
+                gavetaPessoa = false;
+                abrirDemanda(item.card.codigo);
+              }}
+            >
+              <div class="card-pessoa-topo">
+                <strong>{item.card.codigo}</strong>
+                <div class="selos">
+                  {#if ehExc}<StatusLozenge tone="warn">Excedente</StatusLozenge>{/if}
+                  {#if item.card.prioridadeCard}<StatusLozenge tone="neutral">{item.card.prioridadeCard}</StatusLozenge>{/if}
+                </div>
+              </div>
+              <span class="card-pessoa-titulo">{item.card.titulo || item.card.assunto || 'Sem título'}</span>
+              <span class="card-pessoa-meta">
+                {horasDaDemanda(item.card) ? `${horas(horasDaDemanda(item.card))}h` : 'Sem hora'} · Previsão {dataCurta(item.sugerido)}
+              </span>
+            </button>
+          {/each}
+        </div>
+      {:else}
+        <p class="nota">Nenhum card marcado como em andamento agora.</p>
+      {/if}
+
+      <h3>Restante da fila na semana ({pessoaSelecionada.filaRestante.length})</h3>
+      {#if pessoaSelecionada.filaRestante.length}
+        <div class="lista-pessoa">
+          {#each pessoaSelecionada.filaRestante as item (item.card.codigo)}
+            {@const ehExc = codigosExcedente.has(item.card.codigo.toUpperCase())}
+            <button
+              type="button"
+              class="card-pessoa"
+              class:excedente={ehExc}
+              onclick={() =>
+              {
+                gavetaPessoa = false;
+                abrirDemanda(item.card.codigo);
+              }}
+            >
+              <div class="card-pessoa-topo">
+                <strong>{item.card.codigo}</strong>
+                <div class="selos">
+                  {#if ehExc}<StatusLozenge tone="warn">Excedente</StatusLozenge>{/if}
+                  {#if item.card.prioridadeCard}<StatusLozenge tone="neutral">{item.card.prioridadeCard}</StatusLozenge>{/if}
+                </div>
+              </div>
+              <span class="card-pessoa-titulo">{item.card.titulo || item.card.assunto || 'Sem título'}</span>
+              <span class="card-pessoa-meta">
+                {horasDaDemanda(item.card) ? `${horas(horasDaDemanda(item.card))}h` : 'Sem hora'} · Previsão {dataCurta(item.sugerido)}
+              </span>
+            </button>
+          {/each}
+        </div>
+      {:else}
+        <p class="nota">Sem outras demandas abertas na fila desta semana.</p>
+      {/if}
+    </div>
+  {/if}
+</SideDrawer>
+
+<SideDrawer bind:open={gavetaAjuda} title="Como ler estes números">
+  <div class="miolo">
+    <div class="ajuda-bloco">
+      <h3>Excedente pós-congelamento</h3>
+      <p class="nota">
+        Tudo o que entra na semana depois que você congela o extrato de segunda (manual, por print ou por CSV) recebe o selo <strong>Excedente</strong> em âmbar.
+        Essas horas entram na conta de carga por pessoa e disparam automaticamente a tabela de sugestões de repriorização para proteger o prazo do plano original.
+      </p>
+    </div>
+    <div class="ajuda-bloco">
+      <h3>Em paralelo (limite WIP)</h3>
+      <p class="nota">
+        Conta quantas demandas da pessoa estão <strong>em andamento</strong> ao mesmo tempo. Acima do limite configurado (padrão 2), o risco de troca de contexto e atraso aumenta. Clique na barra da pessoa para ver exatamente quais cards estão contando.
+      </p>
+    </div>
+    <div class="ajuda-bloco">
+      <h3>Horas planejáveis</h3>
+      <p class="nota">
+        É a carga horária semanal da pessoa descontando o buffer reservado para suporte e urgências. Quando o somatório de planejado + suporte passa desse teto, a barra sinaliza <em>Acima do planejável</em>.
+      </p>
+    </div>
+    <div class="ajuda-bloco">
+      <h3>Probabilidade do PDI</h3>
+      <p class="nota">
+        Estimativa de fechar o mês dentro da meta de entregas no prazo (<strong>≥ 75% nov · ≥ 80% dez · ≥ 85% jan</strong>), combinando o ritmo recente das semanas, o tempo típico por tipo (SLE P50/P85) e o peso do excedente na semana.
+      </p>
+    </div>
+  </div>
+</SideDrawer>
 
 <SideDrawer bind:open={gavetaCapacidade} title="Ajustar capacidade">
   <div class="miolo">
@@ -623,10 +858,14 @@
     <SegmentedControl
       label="Modo de inclusão"
       value={modoAdicionar}
-      options={[{ id: 'manual', label: 'Manual' }, { id: 'print', label: 'Por print' }]}
+      options={[
+        { id: 'manual', label: 'Manual' },
+        { id: 'print', label: 'Por print' },
+        { id: 'csv', label: 'Por CSV' },
+      ]}
       onchange={(valor) =>
       {
-        modoAdicionar = valor as 'manual' | 'print';
+        modoAdicionar = valor as 'manual' | 'print' | 'csv';
         erroAdicionar = '';
       }}
     />
@@ -656,7 +895,7 @@
       <Input label="Prazo" type="date" bind:value={novaPrazo} />
       {#if erroAdicionar}<p class="erro">{erroAdicionar}</p>{/if}
       <Button variant="primary" onclick={salvarDemandaManual}>Salvar demanda</Button>
-    {:else}
+    {:else if modoAdicionar === 'print'}
       <p class="nota">Cole um print do painel com Ctrl+V em qualquer lugar desta gaveta, ou escolha uma ou mais imagens abaixo.</p>
       <label class="zona-print">
         <Icon name="upload" />
@@ -679,20 +918,73 @@
       {#if lendoPrint}
         <progress value={progressoPrint} max="1" aria-label="Lendo print"></progress>
       {/if}
-      {#if avisoPrint}<p class="nota">{avisoPrint}</p>{/if}
+    {:else}
+      <p class="nota">Anexe um CSV exportado do painel. O sistema compara com a semana atual e traz apenas demandas novas ou alteradas.</p>
+      <label class="zona-print">
+        <Icon name="upload" />
+        <strong>Escolher arquivo CSV</strong>
+        <span>Arquivo .csv exportado do painel</span>
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          multiple
+          hidden
+          onchange={(evento) =>
+          {
+            const input = evento.currentTarget;
+            const arquivos = [...(input.files ?? [])];
+            input.value = '';
+            if (arquivos.length) void processarCsvArquivos(arquivos);
+          }}
+        />
+      </label>
+    {/if}
+
+    {#if modoAdicionar !== 'manual'}
+      {#if avisoImportacao}<p class="nota">{avisoImportacao}</p>{/if}
       {#if erroAdicionar}<p class="erro">{erroAdicionar}</p>{/if}
-      {#if lidosPrint.length}
-        <ul class="lista-lidos">
-          {#each lidosPrint as item (item.codigo)}
-            <li>
-              <strong>{item.codigo}</strong>
-              <span>{item.titulo || item.assunto || 'Sem título'}</span>
-            </li>
-          {/each}
-        </ul>
-        <Button variant="primary" onclick={confirmarDemandasPrint}>
-          Adicionar {lidosPrint.length} {lidosPrint.length === 1 ? 'demanda' : 'demandas'} à semana
-        </Button>
+      {#if diffImportacao.length}
+        <div class="selos">
+          <StatusLozenge tone={novosEAlterados.length ? 'brand' : 'neutral'}>
+            Novos / Diferentes: {novosEAlterados.length}
+          </StatusLozenge>
+          {#if iguaisImportacao.length}
+            <StatusLozenge tone="neutral">
+              Já existentes sem mudança: {iguaisImportacao.length} (ignorados)
+            </StatusLozenge>
+          {/if}
+          {#if gov.extrato && novosEAlterados.length}
+            <StatusLozenge tone="warn">Entram marcados como Excedente</StatusLozenge>
+          {/if}
+        </div>
+        {#if novosEAlterados.length}
+          <ul class="lista-lidos">
+            {#each novosEAlterados as item (item.card.codigo)}
+              <li class:excedente={!!gov.extrato}>
+                <div class="card-pessoa-topo">
+                  <strong>{item.card.codigo}</strong>
+                  <div class="selos">
+                    <StatusLozenge tone={item.tipo === 'novo' ? 'warn' : 'info'}>
+                      {item.tipo === 'novo' ? 'Novo' : 'Alterado'}
+                    </StatusLozenge>
+                    {#if item.card.prioridadeCard}
+                      <StatusLozenge tone="neutral">{item.card.prioridadeCard}</StatusLozenge>
+                    {/if}
+                  </div>
+                </div>
+                <span>{item.card.titulo || item.card.assunto || 'Sem título'}</span>
+                <span class="diff-detalhe">
+                  {item.mudancas.join(' · ')}{prazoCsv(item.card) ? ` · Prazo ${dataCurta(prazoCsv(item.card))}` : ''}
+                </span>
+              </li>
+            {/each}
+          </ul>
+          <Button variant="primary" onclick={confirmarDemandasImportadas}>
+            Adicionar {novosEAlterados.length} {novosEAlterados.length === 1 ? 'demanda' : 'demandas'} à semana
+          </Button>
+        {:else}
+          <p class="nota">Todas as demandas lidas já existem na semana sem alterações.</p>
+        {/if}
       {/if}
     {/if}
   </div>
@@ -940,8 +1232,82 @@
   {
     display: grid;
     gap: var(--space-8);
+    width: 100%;
+    padding: var(--space-12) var(--space-8);
+    border: 0;
+    border-top: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+  }
+  .pessoa:hover { background: var(--color-hover); }
+  .pessoa:focus-visible
+  {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+  }
+  .lista-pessoa,
+  .ajuda-bloco
+  {
+    display: grid;
+    gap: var(--space-8);
+  }
+  .ajuda-bloco
+  {
     padding-top: var(--space-12);
     border-top: 1px solid var(--color-line);
+  }
+  .ajuda-bloco:first-child
+  {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .card-pessoa
+  {
+    display: grid;
+    gap: var(--space-4);
+    width: 100%;
+    padding: var(--space-12);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+    text-align: left;
+    cursor: pointer;
+  }
+  .card-pessoa:hover { background: var(--color-hover); }
+  .card-pessoa.excedente,
+  .lista-lidos li.excedente
+  {
+    background: var(--alerta-fundo);
+    box-shadow: var(--shadow-warn-row);
+  }
+  .card-pessoa-topo
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+  }
+  .card-pessoa strong
+  {
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+  }
+  .card-pessoa-titulo
+  {
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+  }
+  .card-pessoa-meta,
+  .diff-detalhe
+  {
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
   }
   .miolo,
   .impacto-excedente
