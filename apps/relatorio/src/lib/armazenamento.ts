@@ -229,6 +229,32 @@ export interface Dados
   fluxo?: AjustesFluxo;
   // links vivos interativos por PROJETO|semana (espelho ao vivo da gaveta Formatar PDF da Gestão)
   linksVivosSemana?: Record<string, ConfigLinkVivo>;
+  // resumo executivo por projeto e semana, compartilhado pela sincronização geral
+  resumosEmailSemana?: Record<string, ResumoEmailSemana>;
+}
+
+export interface DemandaResumoSemana
+{
+  codigo: string;
+  nota?: string;
+}
+
+export interface ResumoEmailSemana
+{
+  objetivo: string;
+  necessidade: string;
+  bloqueiosTexto?: string;
+  prerequisitos: DemandaResumoSemana[];
+  bloqueios: DemandaResumoSemana[];
+  vinculadas: DemandaResumoSemana[];
+  previsao: string;
+  incluirFila: boolean;
+  incluirPrazo: boolean;
+  incluirCarga: boolean;
+  incluirExcedente: boolean;
+  incluirGraficoFila: boolean;
+  incluirGraficoPrazo: boolean;
+  atualizadoEm: string;
 }
 
 export interface ConfigLinkVivo

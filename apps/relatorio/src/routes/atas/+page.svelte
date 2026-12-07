@@ -25,6 +25,7 @@
   import { carregar, salvar, type Dados } from '#lib/armazenamento.ts';
   import { baixarPdfAta } from '#lib/pdfExtras.ts';
   import { baixarTexto, copiar } from '#lib/saidas.ts';
+  import ResumoEmailSemana from '#lib/atas/ResumoEmailSemana.svelte';
 
   let dados = $state<Dados>(carregar());
   $effect(() => salvar($state.snapshot(dados)));
@@ -271,7 +272,9 @@
     <div class="toast" role="status">{feedback}</div>
   {/if}
 
-  {#if indice >= 0}
+  {#if page.url.searchParams.get('modo') === 'resumo-email-semana'}
+    <ResumoEmailSemana />
+  {:else if indice >= 0}
     {@const ata = dados.atas[indice]!}
     <header>
       <div class="cabecalho-esq">
@@ -508,6 +511,7 @@
         <h1>Atas e combinados</h1>
       </div>
       <div class="acoes-topo">
+        <button class="principal" onclick={() => goto('/atas?modo=resumo-email-semana')}>Resumo / E-mail da semana</button>
         <button class="principal" onclick={criarNovaAta}>+ Nova ata</button>
         <button onclick={() => (mostrarIa = !mostrarIa)}>{mostrarIa ? 'Fechar IA gratuita' : 'Estruturar transcrição (IA)'}</button>
         {#if !dados.atas.length}
