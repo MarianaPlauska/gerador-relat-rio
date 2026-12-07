@@ -24,6 +24,7 @@ import { NOMES_NO_PRAZO, calibracao, configDe, fechamentoDaSemana, slePorTipo, w
 import { fotosDoProjeto } from './visao.ts';
 import { explicarSituacao, formatarEmissao } from './situacao.ts';
 import { MODELOS_EXECUTIVOS, painelExecutivo } from './textosExecutivo.ts';
+import { analisarSemanaPorCategoria, fotoAnteriorDoProjeto } from './semana/classificacao.ts';
 
 const LARGURA = 515;
 const corTendencia: Record<Tendencia, string> = { melhorou: cores.verde, piorou: cores.vermelho, igual: cores.suave, neutra: cores.suave };
@@ -50,7 +51,6 @@ const nomesOrdemTarefas: Record<CriterioOrdenacaoCards, string> = {
   datas_distantes: 'prazo mais longo primeiro',
 };
 const nomesRitmo: Record<Ritmo, string> = { no_ritmo: 'No ritmo', em_risco: 'Em risco', atrasado: 'Atrasado' };
-const ORBIS = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18"><path d="M19 12A7 7 0 1 1 12 5" fill="none" stroke="${cores.tinta}" stroke-width="2.4"/><path d="M16 2a7 7 0 0 1 6 8" fill="none" stroke="${cores.marca}" stroke-width="2.4"/></svg>`;
 const corRitmo: Record<Ritmo, string> = { no_ritmo: cores.verde, em_risco: cores.amarelo, atrasado: cores.vermelho };
 const nomesStatus: Record<ItemPlano['status'], string> = { a_fazer: 'a fazer', fazendo: 'fazendo', feito: 'feito', bloqueado: 'bloqueado', adiado: 'adiado' };
 const corStatus = (s: ItemPlano['status']) => (s === 'feito' ? cores.verde : s === 'bloqueado' || s === 'adiado' ? cores.vermelho : cores.suave);
@@ -302,9 +302,11 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     },
     layout: layoutFicha,
   });
-  const situacao: TableCell = semaforo
-    ? { text: nomesSemaforo[semaforo], bold: true, color: corSemaforo[semaforo] }
-    : { text: 'não definida', color: cores.suave };
+  const situacao: TableCell = notas.capa?.situacao?.trim()
+    ? { text: notas.capa.situacao.trim(), bold: true, color: semaforo ? corSemaforo[semaforo] : cores.tinta }
+    : semaforo
+      ? { text: nomesSemaforo[semaforo], bold: true, color: corSemaforo[semaforo] }
+      : { text: 'não definida', color: cores.suave };
   const comparadoCom = livre
     ? (anterior?.foto ? `foto do painel de ${dataMedia(anterior.foto.data)} (${anterior.foto.data < atual.inicio ? 'última antes do início' : 'primeira do período'})` : 'sem foto anterior ao período')
     : (anterior ? `semana de ${dataMedia(anterior.inicio)} a ${dataMedia(somarDias(anterior.inicio, 4))}` : 'sem semana anterior registrada');
@@ -313,14 +315,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   if (modelo.id === 'diretoria')
   {
     conteudo.push(
-      {
-        columns: [
-          { svg: ORBIS, width: 22, height: 22 },
-          { text: 'OrbisOS', font: 'Display', fontSize: 11, bold: true, color: cores.marca, margin: [8, 4, 0, 0] },
-        ],
-        margin: [0, 28, 0, 16],
-      },
-      { text: linhaProjeto, fontSize: 9, color: cores.suave, margin: [0, 0, 0, 8] },
+      { text: linhaProjeto, fontSize: 10, bold: true, color: cores.suave, margin: [0, 32, 0, 8] },
       { text: tituloDoc, font: 'Display', fontSize: 26, bold: true, color: cores.tinta, margin: [0, 0, 0, 6] },
       { text: linhaPeriodo, fontSize: 12, color: cores.tinta, margin: [0, 0, 0, 28] },
       ficha(130, [
@@ -336,14 +331,12 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   else if (modelo.capa === 'completa')
   {
     conteudo.push(
-      { svg: ORBIS, width: 22, height: 22, absolutePosition: { x: 50, y: 48 } },
-      { text: 'OrbisOS', font: 'Display', fontSize: 9, bold: true, color: cores.marca, absolutePosition: { x: 80, y: 52 } },
-      { text: tituloDoc, font: 'Display', fontSize: 28, bold: true, color: cores.tinta, absolutePosition: { x: 50, y: 88 } },
-      { text: `${ident.area} (${dados.prefixo})`, fontSize: 12, color: cores.suave, absolutePosition: { x: 50, y: 128 } },
-      { text: `${livre ? 'Período' : 'Semana'} de ${periodo}`, fontSize: 11, color: cores.tinta, absolutePosition: { x: 50, y: 168 } },
-      { text: numero, font: 'Maquina', fontSize: 10, color: cores.suave, absolutePosition: { x: 50, y: 188 } },
+      { text: `${ident.area} (${dados.prefixo})`, fontSize: 11, bold: true, color: cores.suave, absolutePosition: { x: 50, y: 60 } },
+      { text: tituloDoc, font: 'Display', fontSize: 28, bold: true, color: cores.tinta, absolutePosition: { x: 50, y: 84 } },
+      { text: `${livre ? 'Período' : 'Semana'} de ${periodo}`, fontSize: 11, color: cores.tinta, absolutePosition: { x: 50, y: 148 } },
+      { text: numero, font: 'Maquina', fontSize: 10, color: cores.suave, absolutePosition: { x: 50, y: 168 } },
       {
-        absolutePosition: { x: 50, y: 320 },
+        absolutePosition: { x: 50, y: 300 },
         stack: [
           { text: 'IDENTIFICAÇÃO DO DOCUMENTO', font: 'Maquina', bold: true, fontSize: 9, color: cores.tinta, characterSpacing: 1, margin: [0, 0, 0, 6] },
           ficha(150, [
@@ -370,12 +363,11 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     conteudo.push(
       {
         columns: [
-          { svg: ORBIS, width: 18, height: 18 },
           {
             width: '*',
-            margin: [8, 0, 8, 0],
+            margin: [0, 0, 8, 0],
             stack: [
-              { text: 'OrbisOS', font: 'Display', fontSize: 8, bold: true, color: cores.marca },
+              { text: `${ident.area} (${dados.prefixo})`, fontSize: 8.5, color: cores.suave },
               { text: tituloDoc, font: 'Display', fontSize: 16, bold: true, color: cores.tinta, margin: [0, 1, 0, 0] },
             ],
           },
@@ -384,8 +376,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
             alignment: 'right',
             stack: [
               { text: numero, font: 'Maquina', fontSize: 8, color: cores.suave, alignment: 'right' },
-              { text: `${ident.area} (${dados.prefixo})`, fontSize: 8, color: cores.suave, alignment: 'right' },
-              { text: periodo, fontSize: 8, color: cores.tinta, alignment: 'right' },
+              { text: periodo, fontSize: 8.5, color: cores.tinta, alignment: 'right', margin: [0, 2, 0, 0] },
             ],
           },
         ],
@@ -748,40 +739,93 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     const comDemandas = notas.incluir?.demandas ?? true;
     const comCapacidade = notas.incluir?.capacidade ?? true;
     const comGraficos = notas.incluir?.graficos ?? true;
+    const comCategorias = notas.incluir?.categorias ?? true;
+    const comMovimentacoes = notas.incluir?.movimentacoes ?? true;
+    const cardsAnteriores = anterior?.foto?.cards ?? fotoAnteriorDoProjeto(dados, atual.foto, atual.foto?.pasta ?? dados.prefixo)?.cards;
+    const analiseCategorias = analisarSemanaPorCategoria(cards, cardsAnteriores, dados.pessoas);
     if (comFila || (comDemandas && auditoria.compromissos.length)) conteudo.push(h1('Fila e prazos'));
     if (comFila)
     {
       for (const frase of frasesDaAuditoria(auditoria)) conteudo.push(p(tx(frase)));
       if (notas.redacao?.fila?.trim()) conteudo.push(p(tx(notas.redacao.fila)));
     }
+    const govSemana = dados.governancaSemanal?.[atual.inicio] ?? {};
     if (comDemandas && auditoria.compromissos.length)
     {
-      const temAtraso = auditoria.compromissos.some((item) => item.atrasoDias);
-      conteudo.push(tabela('Compromissos com prazo ou dependência', temAtraso ? ['Demanda', 'Prazo', 'Dependência', 'Causa', 'Atraso'] : ['Demanda', 'Prazo', 'Dependência', 'Causa'], auditoria.compromissos.map((item) =>
+      const causaDeItem = (item: (typeof auditoria.compromissos)[number]) =>
+        govSemana.causaPorItem?.[item.codigo]?.trim() || (item.causa ? ROTULO_CAUSA[item.causa] : '');
+      const temDependencia = auditoria.compromissos.some((item) => !!item.dependencia?.trim());
+      const temCausa = auditoria.compromissos.some((item) => !!causaDeItem(item));
+      const temAtraso = auditoria.compromissos.some((item) => !!item.atrasoDias);
+      const cabecalhoComp = ['Demanda', 'Prazo'];
+      const largurasComp: (number | string)[] = ['*', 55];
+      if (temDependencia) { cabecalhoComp.push('Dependência'); largurasComp.push('*'); }
+      if (temCausa) { cabecalhoComp.push('Causa'); largurasComp.push(86); }
+      if (temAtraso) { cabecalhoComp.push('Atraso'); largurasComp.push(44); }
+      conteudo.push(tabela('Compromissos com prazo ou dependência', cabecalhoComp, auditoria.compromissos.map((item) =>
       {
-        const linha = [
+        const causa = causaDeItem(item);
+        const linha: TableCell[] = [
           { text: item.titulo ? `${item.codigo}: ${tx(item.titulo)}` : item.codigo, fontSize: 8 },
           item.prazo ? { text: dataCurta(item.prazo), font: 'Maquina', fontSize: 8 } : branco,
-          item.dependencia ? { text: tx(item.dependencia), fontSize: 8 } : branco,
-          item.causa ? { text: ROTULO_CAUSA[item.causa], fontSize: 8 } : branco,
         ];
+        if (temDependencia) linha.push(item.dependencia ? { text: tx(item.dependencia), fontSize: 8 } : branco);
+        if (temCausa) linha.push(causa ? { text: tx(causa), fontSize: 8 } : branco);
         if (temAtraso) linha.push(item.atrasoDias ? { text: `${item.atrasoDias} ${item.atrasoDias === 1 ? 'dia' : 'dias'}`, fontSize: 8 } : branco);
         return linha;
-      }), temAtraso ? ['*', 55, '*', 78, 42] : ['*', 55, '*', 78], 'descrição da demanda'));
+      }), largurasComp, 'descrição da demanda e governança da semana'));
+    }
+    if (comCategorias && (analiseCategorias.pessoas.length || analiseCategorias.demandas.length))
+    {
+      const tot = analiseCategorias.totais;
+      conteudo.push(h1('Suporte, Ajustes e Sistema por pessoa'));
+      conteudo.push(kpis([
+        { rotulo: 'Suporte', valor: `${tot.qtdSuporte} · ${casa(tot.horasSuporte)}h`, detalhe: 'Chamados e atendimento' },
+        { rotulo: 'Ajustes', valor: `${tot.qtdAjustes} · ${casa(tot.horasAjustes)}h`, detalhe: 'Correções, fixes e melhorias' },
+        { rotulo: 'Sistema', valor: `${tot.qtdSistema} · ${casa(tot.horasSistema)}h`, detalhe: 'Evolução e módulos' },
+        { rotulo: 'Tempo hábil restante', valor: `${casa(tot.tempoHabilRestante)}h`, detalhe: `Capacidade ${casa(tot.capacidade)}h menos ${casa(tot.horasAlocadas)}h`, cor: tot.tempoHabilRestante < 0 ? cores.vermelho : cores.verde },
+      ]));
+      if (analiseCategorias.pessoas.length)
+      {
+        const linhasPessoas: TableCell[][] = [
+          ...analiseCategorias.pessoas.map((pessoa) => [
+            { text: pessoa.nome, fontSize: 8 },
+            direita(`${casa(pessoa.capacidade)}h`, { font: 'Maquina', fontSize: 8 }),
+            direita(`${casa(pessoa.horasSuporte)}h (${pessoa.qtdSuporte})`, { font: 'Maquina', fontSize: 8 }),
+            direita(`${casa(pessoa.horasAjustes)}h (${pessoa.qtdAjustes})`, { font: 'Maquina', fontSize: 8 }),
+            direita(`${casa(pessoa.horasSistema)}h (${pessoa.qtdSistema})`, { font: 'Maquina', fontSize: 8 }),
+            direita(`${casa(pessoa.tempoHabilRestante)}h`, { font: 'Maquina', bold: true, fontSize: 8, color: pessoa.tempoHabilRestante < 0 ? cores.vermelho : cores.verde }),
+          ]),
+          [
+            { text: 'Total da equipe', bold: true, fontSize: 8 },
+            direita(`${casa(tot.capacidade)}h`, { font: 'Maquina', bold: true, fontSize: 8 }),
+            direita(`${casa(tot.horasSuporte)}h (${tot.qtdSuporte})`, { font: 'Maquina', bold: true, fontSize: 8 }),
+            direita(`${casa(tot.horasAjustes)}h (${tot.qtdAjustes})`, { font: 'Maquina', bold: true, fontSize: 8 }),
+            direita(`${casa(tot.horasSistema)}h (${tot.qtdSistema})`, { font: 'Maquina', bold: true, fontSize: 8 }),
+            direita(`${casa(tot.tempoHabilRestante)}h`, { font: 'Maquina', bold: true, fontSize: 8, color: tot.tempoHabilRestante < 0 ? cores.vermelho : cores.verde }),
+          ],
+        ];
+        conteudo.push(tabela(
+          'Capacidade semanal, distribuição por categoria e tempo hábil por pessoa',
+          ['Pessoa', 'Cap.', 'Suporte', 'Ajustes', 'Sistema', 'Tempo hábil'],
+          linhasPessoas,
+          ['*', 44, 64, 64, 64, 58],
+          'leitura da semana e capacidade cadastrada',
+        ));
+      }
     }
     if (comCapacidade && auditoria.pessoas.length)
     {
       conteudo.push(h1('Equipe'));
-      conteudo.push(tabela('Leitura comparada da fila real', ['Pessoa', 'Total', 'Andamento', 'Paradas', 'Crítica e alta', 'Urgência', 'Espera', 'Maior'], auditoria.pessoas.map((pessoa) => [
+      conteudo.push(tabela('Leitura comparada da fila real', ['Pessoa', 'Total', 'Andamento', 'Paradas', 'Crítica e alta', 'Espera', 'Maior'], auditoria.pessoas.map((pessoa) => [
         { text: pessoa.nome, fontSize: 8 },
         { text: String(pessoa.total), fontSize: 8, alignment: 'center' },
         { text: String(pessoa.emAndamento), fontSize: 8, alignment: 'center' },
         { text: String(pessoa.paradas), fontSize: 8, alignment: 'center' },
         { text: `${pessoa.criticaAlta} de ${pessoa.total}`, fontSize: 8, alignment: 'center' },
-        pessoa.notaUrgencia !== undefined ? { text: casa(pessoa.notaUrgencia), fontSize: 8, alignment: 'center' } : branco,
         pessoa.esperaMedia !== undefined ? { text: casa(pessoa.esperaMedia), fontSize: 8, alignment: 'center' } : branco,
         pessoa.maiorEspera !== undefined ? { text: casa(pessoa.maiorEspera), fontSize: 8, alignment: 'center' } : branco,
-      ]), ['*', 32, 46, 40, 58, 42, 36, 36], 'auditoria da fila'));
+      ]), ['*', 36, 50, 44, 64, 42, 42], 'auditoria da fila'));
       const leitura = tx(notas.redacao?.equipe || leituraDaEquipe(auditoria));
       const observacao = tx(notas.observacaoEquipe ?? '');
       if (leitura) conteudo.push(p(leitura));
@@ -790,39 +834,49 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
         if (auditoria.lacunaHoras && /hora/i.test(observacao)) conteudo.push(p('A observação da supervisão não é apontamento de horas.'));
         conteudo.push(p(observacao));
       }
-      const comNota = auditoria.pessoas.filter((pessoa) => pessoa.notaUrgencia !== undefined);
-      if (comNota.length)
+    }
+    if (comMovimentacoes && (auditoria.temAnterior || analiseCategorias.movimentacoes.length))
+    {
+      conteudo.push(h1('Movimentações da semana'));
+      if (auditoria.temAnterior)
       {
-        const maior = [...comNota].sort((a, b) => (b.notaUrgencia ?? 0) - (a.notaUrgencia ?? 0))[0]!;
-        conteudo.push(figura(`Nota de urgência: ${maior.nome} está em ${casa(maior.notaUrgencia!)}`, svgBarrasEmpilhadas(comNota.map((pessoa) => ({
-          rotulo: pessoa.nome.split(' ')[0] ?? pessoa.nome,
-          partes: [{ valor: pessoa.notaUrgencia!, cor: cores.marca }],
-        })), { largura: 450, fonte: 'Texto' }), 450, 'prioridade nomeada na fila'));
-        conteudo.push(p('Como ler este painel: cada barra é a média das prioridades nomeadas, de 1 a 4. Sem prioridade nomeada, a pessoa não entra.'));
+        const evolucao = tx(notas.redacao?.evolucao || leituraDaEvolucao(auditoria));
+        if (evolucao) conteudo.push(p(evolucao));
+        if (comGraficos)
+        {
+          conteudo.push(figura(`Frente à foto anterior: ${auditoria.entraram.length} entradas e ${auditoria.sairam.length} saídas`, svgBarrasEmpilhadas([
+            { rotulo: 'Entradas', partes: [{ valor: auditoria.entraram.length, cor: cores.marca }] },
+            { rotulo: 'Saídas', partes: [{ valor: auditoria.sairam.length, cor: cores.marcaClara }] },
+          ], { largura: 450, fonte: 'Texto' }), 450, 'foto anterior e foto desta semana'));
+          conteudo.push(p('Demandas que entraram na fila nesta semana em comparação com as que foram concluídas ou saíram.'));
+        }
       }
-      else if (auditoria.pessoas.some((pessoa) => pessoa.emAndamento || pessoa.paradas))
+      if (analiseCategorias.movimentacoes.length)
       {
-        const andamento = auditoria.pessoas.reduce((soma, pessoa) => soma + pessoa.emAndamento, 0);
-        const paradas = auditoria.pessoas.reduce((soma, pessoa) => soma + pessoa.paradas, 0);
-        conteudo.push(figura(`Em andamento: ${andamento}. Paradas: ${paradas}.`, svgBarrasEmpilhadas([
-          { rotulo: 'Em andamento', partes: [{ valor: andamento, cor: cores.marca }] },
-          { rotulo: 'Paradas', partes: [{ valor: paradas, cor: cores.amarelo }] },
-        ].filter((linha) => linha.partes[0]!.valor > 0), { largura: 450, fonte: 'Texto' }), 450, 'auditoria da fila'));
-        conteudo.push(p('Como ler este painel: a barra é a quantidade já contada na tabela. O valor escrito é o mesmo número.'));
+        conteudo.push(tabela(
+          `Inclusões (${analiseCategorias.inclusoes.length}) e exclusões/saídas (${analiseCategorias.exclusoes.length}) da semana`,
+          ['Tipo', 'Card', 'Demanda', 'Categoria', 'Responsável', 'Detalhe'],
+          analiseCategorias.movimentacoes.map((m) => [
+            { text: m.tipoLabel, fontSize: 8, bold: true, color: m.tipo === 'inclusao' ? cores.verde : cores.suave },
+            { text: m.codigo, font: 'Maquina', bold: true, fontSize: 8 },
+            { text: tx(m.titulo), fontSize: 8 },
+            { text: m.categoriaLabel, fontSize: 8 },
+            { text: m.responsavel.split(' ')[0] ?? m.responsavel, fontSize: 8 },
+            { text: m.detalhe, fontSize: 8 },
+          ]),
+          [66, 54, '*', 50, 62, 66],
+          'comparativo entre leituras',
+        ));
       }
     }
-    if (auditoria.temAnterior)
+    const destaquesTexto = notas.destaques?.trim() || notas.proximosPassos?.trim() || '';
+    if (destaquesTexto)
     {
-      conteudo.push(h1('Evolução'));
-      const evolucao = tx(notas.redacao?.evolucao || leituraDaEvolucao(auditoria));
-      if (evolucao) conteudo.push(p(evolucao));
-      if (auditoria.entraram.length && auditoria.entraram.length <= 8) conteudo.push(p(`Códigos que entraram: ${auditoria.entraram.join(', ')}.`));
-      if (auditoria.sairam.length && auditoria.sairam.length <= 8) conteudo.push(p(`Códigos que saíram: ${auditoria.sairam.join(', ')}.`));
-      conteudo.push(figura(`Frente à foto anterior: ${auditoria.entraram.length} entradas e ${auditoria.sairam.length} saídas`, svgBarrasEmpilhadas([
-        { rotulo: 'Entradas', partes: [{ valor: auditoria.entraram.length, cor: cores.marca }] },
-        { rotulo: 'Saídas', partes: [{ valor: auditoria.sairam.length, cor: cores.marcaClara }] },
-      ], { largura: 450, fonte: 'Texto' }), 450, 'foto anterior e foto desta semana'));
-      conteudo.push(p('Como ler este painel: entrada é código aberto que não estava na foto anterior. Saída é código aberto que saiu desta fila.'));
+      conteudo.push(h1('Destaques e próximos passos'));
+      const linhasDestaque = destaquesTexto.split('\n').map((l) => l.trim()).filter(Boolean);
+      const todosBullets = linhasDestaque.length > 0 && linhasDestaque.every((l) => /^[-*]\s+/.test(l));
+      if (todosBullets) conteudo.push({ ul: linhasDestaque.map((l) => tx(l.replace(/^[-*]\s+/, ''))), style: 'p', margin: [0, 0, 0, 6] });
+      else for (const linha of linhasDestaque) conteudo.push(p(tx(linha.replace(/^[-*]\s+/, ''))));
     }
     const plano = tx(notas.redacao?.plano || textoDoPlano(notas));
     const decisoes = tx(notas.decisoes ?? '');
@@ -874,26 +928,32 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
           return { rotulo: g.nome.split(' ')[0] ?? g.nome, agora: estimada, antes: pessoa?.capacidadeHorasSemana ?? 40 };
         })
         : [{ rotulo: 'Equipe', agora: horas, antes: painel.capacidade || 40 }];
-      if (comCapacidade) conteudo.push(figura('Carga por pessoa, na capacidade configurada', svgBarrasComparadas(carga, { largura: 450, fonte: 'Texto', max: Math.max(40, ...carga.map((item) => Math.max(item.agora, item.antes ?? 0))), sufixo: 'h', legendaAntes: 'capacidade', legendaAgora: 'estimado' }), 450, 'capacidade cadastrada e horas da semana'));
+      if (comCapacidade)
+      {
+        conteudo.push(figura('Carga por pessoa, na capacidade configurada', svgBarrasComparadas(carga, { largura: 450, fonte: 'Texto', max: Math.max(40, ...carga.map((item) => Math.max(item.agora, item.antes ?? 0))), sufixo: 'h', legendaAntes: 'capacidade', legendaAgora: 'estimado' }), 450, 'capacidade cadastrada e horas da semana'));
+        conteudo.push(p('Horas planejadas na semana frente à capacidade disponível de cada pessoa.'));
+      }
     }
     if ((notas.incluir?.telemetria ?? true) && temLeitura && comGraficos)
     {
       const fluxo = filaDesenho.filter((h) => h.entradas !== undefined || h.saidas !== undefined);
       const barrasFluxo = (fluxo.length ? fluxo : [{ semana: atual.inicio, entradas: 0, saidas: 0 }]).map((h) => ({ rotulo: dataCurta(h.semana), antes: h.entradas ?? 0, agora: h.saidas ?? 0 }));
       conteudo.push(figura('Entradas e saídas do backlog', svgBarrasComparadas(barrasFluxo, { largura: 450, fonte: 'Texto', max: Math.max(1, ...barrasFluxo.map((h) => Math.max(h.antes, h.agora))), sufixo: '', legendaAntes: 'entradas', legendaAgora: 'saídas' }), 450, 'governança semanal'));
+      conteudo.push(p('Quantidade de demandas que entraram na fila em comparação com as concluídas em cada semana.'));
       const comPrazo = filaDesenho.filter((h) => h.prazoPct !== undefined);
       const prazoDesenho = comPrazo.length ? comPrazo : [{ semana: atual.inicio, prazoPct: atual.foto?.totais.dentroDoPrazoPct ?? 0 }];
       conteudo.push(figura('Evolução do percentual no prazo contra a meta do mês', svgLinhas(prazoDesenho.map((h) => dataCurta(h.semana)), [
         { nome: 'No prazo', valores: prazoDesenho.map((h) => h.prazoPct ?? 0), cor: cores.marca },
         { nome: 'Meta', valores: prazoDesenho.map(() => metaDoMes(ctx.fim)), cor: cores.tinta, tracejado: true },
       ], { largura: 450, fonte: 'Texto', sufixo: '%', max: 100 }), 450, 'fotos do painel'));
+      conteudo.push(p('Percentual de entregas feitas dentro do prazo combinado frente à meta mensal da área.'));
       const comBacklog = filaDesenho.filter((h) => h.backlog !== undefined);
       const backlogDesenho = comBacklog.length ? comBacklog : [{ semana: atual.inicio, backlog: (atual.foto?.cards ?? []).filter((card) => !estaConcluido(card)).length }];
       conteudo.push(figura('Evolução do backlog', svgLinhas(backlogDesenho.map((h) => dataCurta(h.semana)), [
         { nome: 'Backlog', valores: backlogDesenho.map((h) => h.backlog ?? 0), cor: cores.tinta },
       ], { largura: 450, fonte: 'Texto' }), 450, 'fotos do painel'));
+      conteudo.push(p('Total de demandas em aberto acumuladas ao final de cada semana.'));
     }
-    const govSemana = dados.governancaSemanal?.[atual.inicio] ?? {};
     if ((notas.incluir?.fluxo ?? true) && comDemandas && govSemana.extrato)
     {
       const cardsSexta = atual.foto?.cards ?? [];
@@ -1797,11 +1857,17 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       ],
     }),
     footer: (pagina, total) => abnt
-      ? { text: String(pagina), alignment: 'right', fontSize: 10, color: cores.tinta, margin: [0, 16, margemDireita, 0] }
+      ? {
+        margin: [margemEsquerda, 16, margemDireita, 0],
+        columns: [
+          { text: 'OrbisOS', fontSize: 7, color: cores.cinza },
+          { text: String(pagina), alignment: 'right', fontSize: 9, color: cores.suave },
+        ],
+      }
       : {
         margin: [margemEsquerda, 18, margemDireita, 0],
         columns: [
-          { text: `${ident.area} (${dados.prefixo}) - ${dePeriodo}`, fontSize: 7, color: cores.suave },
+          { text: `${ident.area} (${dados.prefixo}) - ${dePeriodo} · OrbisOS`, fontSize: 7, color: cores.cinza },
           { text: `${pagina} de ${total}`, alignment: 'right', fontSize: 8, color: cores.suave },
         ],
       },
@@ -1817,9 +1883,31 @@ export async function gerarPdf(entrada: EntradaPdf): Promise<Blob>
   return pdfMake.createPdf(montarDocumento(entrada)).getBlob();
 }
 
+function limparParteArquivo(texto: string): string
+{
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function nomeArquivoPdf(entrada: EntradaPdf): string
+{
+  const projeto = limparParteArquivo(entrada.ctx.atual.foto?.pasta || entrada.dados.prefixo || 'Projeto').toUpperCase();
+  const inicio = dataCurta(entrada.ctx.atual.inicio).replace('/', '-');
+  const fim = dataCurta(entrada.ctx.fim).replace('/', '-');
+  const tipo = entrada.modelo.id === 'extrato-segunda'
+    ? 'Extrato'
+    : entrada.modelo.id === 'fechamento-sexta'
+      ? 'Fechamento'
+      : 'Acompanhamento';
+  return `${tipo}-${projeto}-${inicio}-a-${fim}`;
+}
+
 export async function baixarPdf(entrada: EntradaPdf): Promise<void>
 {
   await prepararFontes();
-  const nome = entrada.notas.capa?.numero?.trim() || numeroDoRelatorio(entrada.dados.prefixo, entrada.modelo, entrada.ctx);
+  const nome = nomeArquivoPdf(entrada);
   await pdfMake.createPdf(montarDocumento(entrada)).download(`${nome}.pdf`);
 }

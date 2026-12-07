@@ -10,8 +10,6 @@ import texto600 from '@fontsource/source-sans-3/files/source-sans-3-latin-600-no
 import { cores, svgBarrasComparadas, svgLinhas } from '../graficos.ts';
 import type { AuditoriaSalva } from './tipos.ts';
 
-const ORBIS = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18"><path d="M19 12A7 7 0 1 1 12 5" fill="none" stroke="${cores.tinta}" stroke-width="2.4"/><path d="M16 2a7 7 0 0 1 6 8" fill="none" stroke="${cores.marca}" stroke-width="2.4"/></svg>`;
-
 async function base64(url: string): Promise<string>
 {
   const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
@@ -94,26 +92,13 @@ export async function baixarPdfConsultor(auditoria: AuditoriaSalva, historico: A
     background: () => null,
     footer: (atual, total) => ({
       columns: [
-        { text: 'OrbisOS · Auditoria AVANT × Git', fontSize: 8, color: cores.suave },
-        { text: `${atual} / ${total}`, alignment: 'right', fontSize: 8, color: cores.suave },
+        { text: 'OrbisOS', fontSize: 7, color: cores.cinza },
+        { text: `${atual} / ${total}`, alignment: 'right', fontSize: 7.5, color: cores.suave },
       ],
       margin: [48, 12, 48, 0],
     }),
     content: [
-      {
-        columns: [
-          { svg: ORBIS, width: 18, height: 18 },
-          {
-            width: '*',
-            margin: [8, 0, 0, 0],
-            stack: [
-              { text: 'OrbisOS', font: 'Display', fontSize: 9, color: cores.marca },
-              { text: 'Auditoria AVANT × Git', font: 'Display', fontSize: 16, color: cores.tinta },
-            ],
-          },
-        ],
-        margin: [0, 0, 0, 8],
-      },
+      { text: 'Auditoria AVANT × Git', font: 'Display', fontSize: 18, bold: true, color: cores.tinta, margin: [0, 0, 0, 6] },
       { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 499, y2: 0, lineWidth: 0.6, lineColor: cores.grade }], margin: [0, 0, 0, 10] },
       { text: `${auditoria.pessoaNome} · ${auditoria.mes}`, style: 'titulo' },
       { text: 'Qualidade aparente do painel e retrabalho real no Git', style: 'secao' },

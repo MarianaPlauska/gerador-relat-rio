@@ -1,18 +1,22 @@
 <script lang="ts">
-  import { agoraLocal, estaConcluido, somarDias, type CardSnapshot } from '@supervisao/core';
+  import { agoraLocal, estaConcluido, fotoVazia, lerCards, mesclarNaFoto, somarDias, type CardSnapshot, type Snapshot } from '@supervisao/core';
   import type { Dados, GovernancaSemana } from '#lib/armazenamento.ts';
+  import { lerColagem } from '#lib/colagem.ts';
   import type { EtapaItem } from '#lib/governanca.ts';
   import { linhaDoExtrato } from '#lib/governanca.ts';
   import { acharModelo, blocosDoRelatorio, chaveDoRelatorio } from '#lib/modelos.ts';
+  import { lerImagem } from '#lib/ocr.ts';
   import { baixarPdf } from '#lib/pdf.ts';
   import { contextoDoRelatorio, dataCurta, periodoDaSemana } from '#lib/semana.ts';
   import { painelExecutivo } from '#lib/textosExecutivo.ts';
   import Button from '#lib/ui/Button.svelte';
   import DataTable from '#lib/ui/DataTable.svelte';
   import EmptyState from '#lib/ui/EmptyState.svelte';
+  import Icon from '#lib/ui/Icon.svelte';
   import Input from '#lib/ui/Input.svelte';
   import MetricBar from '#lib/ui/MetricBar.svelte';
   import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
+  import Select from '#lib/ui/Select.svelte';
   import SideDrawer from '#lib/ui/SideDrawer.svelte';
   import StatusLozenge from '#lib/ui/StatusLozenge.svelte';
   import { horasDaDemanda } from '#lib/visao.ts';
@@ -27,6 +31,7 @@
     dados,
     semana,
     projeto,
+    foto,
     cards,
     sle,
     config,
@@ -39,6 +44,7 @@
     dados: Dados;
     semana: string;
     projeto: string;
+    foto: Snapshot | undefined;
     cards: CardSnapshot[];
     sle: MapaSle;
     config: ConfigFluxo;
@@ -82,6 +88,48 @@
   let aberta = $state('');
   let gavetaDemanda = $state(false);
   let gavetaCapacidade = $state(false);
+  let gavetaAdicionar = $state(false);
+  let capacidadeAberta = $state(true);
+  let tabelaAberta = $state(true);
+  const tudoRecolhido = $derived(!capacidadeAberta && !tabelaAberta);
+
+  function alternarTudo()
+  {
+    const proximo = tudoRecolhido;
+    capacidadeAberta = proximo;
+    tabelaAberta = proximo;
+  }
+
+  let modoAdicionar = $state<'manual' | 'print'>('manual');
+  let novaCodigo = $state('');
+  let novaTitulo = $state('');
+  let novaResponsavel = $state('');
+  let novaCategoria = $state<'Suporte' | 'Ajustes' | 'Sistema'>('Sistema');
+  let novaPrioridade = $state('Normal');
+  let novaHoras = $state('');
+  let novaPrazo = $state('');
+  let erroAdicionar = $state('');
+  let lendoPrint = $state(false);
+  let progressoPrint = $state(0);
+  let avisoPrint = $state('');
+  let lidosPrint = $state<CardSnapshot[]>([]);
+
+  const opcoesResponsavel = $derived([
+    { id: '', label: 'Sem responsável' },
+    ...pessoas.map((p) => ({ id: p.id, label: p.nome })),
+  ]);
+  const opcoesCategoria = [
+    { id: 'Suporte', label: 'Suporte' },
+    { id: 'Ajustes', label: 'Ajustes' },
+    { id: 'Sistema', label: 'Sistema' },
+  ];
+  const opcoesPrioridade = [
+    { id: 'Crítica', label: 'Crítica' },
+    { id: 'Alta', label: 'Alta' },
+    { id: 'Normal', label: 'Normal' },
+    { id: 'Baixa', label: 'Baixa' },
+  ];
+
   const selecionada = $derived(linhas.find(({ card }) => card.codigo === aberta));
   const colunas = [
     { id: 'codigo', label: 'Card', kind: 'code' as const },
@@ -113,6 +161,157 @@
     gavetaDemanda = true;
   }
 
+  function abrirAdicionarDemanda()
+  {
+    novaCodigo = '';
+    novaTitulo = '';
+    novaResponsavel = pessoas[0]?.id ?? '';
+    novaCategoria = 'Sistema';
+    novaPrioridade = 'Normal';
+    novaHoras = '';
+    novaPrazo = somarDias(semana, 4);
+    erroAdicionar = '';
+    avisoPrint = '';
+    lidosPrint = [];
+    modoAdicionar = 'manual';
+    gavetaAdicionar = true;
+  }
+
+  function proximoCodigoManual(): string
+  {
+    const pref = (projeto || dados.prefixo || 'DEV').toUpperCase();
+    const existentes = new Set(cards.map((c) => c.codigo.toUpperCase()));
+    let n = cards.length + 1;
+    while (existentes.has(`${pref}-M${n}`)) n += 1;
+    return `${pref}-M${n}`;
+  }
+
+  function inserirDemandasNaSemana(novos: CardSnapshot[])
+  {
+    if (!novos.length) return;
+    const sextaSemana = somarDias(semana, 4);
+    const dataAlvo = hoje >= semana && hoje <= sextaSemana ? hoje : semana;
+    const indice = foto ? dados.fotos.findIndex((f) => f === foto || (f.data === foto.data && (f.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === (foto.pasta ?? projeto).toUpperCase())) : -1;
+    if (indice >= 0)
+    {
+      const atualizada = mesclarNaFoto(dados.fotos[indice]!, {}, novos, [], { pasta: projeto });
+      dados.fotos = dados.fotos.map((item, i) => (i === indice ? atualizada : item));
+    }
+    else
+    {
+      const base = foto ? { ...foto, pasta: projeto } : { ...fotoVazia(dataAlvo), pasta: projeto };
+      const criada = mesclarNaFoto(base, {}, novos, [], { pasta: projeto });
+      dados.fotos = [...dados.fotos, criada];
+    }
+    gravarAgora();
+  }
+
+  function salvarDemandaManual()
+  {
+    erroAdicionar = '';
+    const tituloLimpo = novaTitulo.trim();
+    if (!tituloLimpo)
+    {
+      erroAdicionar = 'Informe o título da demanda.';
+      return;
+    }
+    const codigoFinal = novaCodigo.trim().toUpperCase() || proximoCodigoManual();
+    const horasNum = numeroDe(novaHoras);
+    const card: CardSnapshot = {
+      codigo: codigoFinal,
+      titulo: tituloLimpo,
+      assunto: tituloLimpo,
+      sistema: novaCategoria,
+      prioridadeCard: novaPrioridade,
+      statusCard: 'Planejado',
+      situacao: 'a_iniciar',
+      abertura: hoje,
+      origens: ['demandas'],
+      responsaveis: novaResponsavel ? [novaResponsavel] : [],
+      ...(novaResponsavel ? { responsavelEtapaAtual: novaResponsavel } : {}),
+      ...(horasNum !== undefined ? { horasEstimadas: horasNum, origemHoras: 'manual' as const } : {}),
+      ...(novaPrazo ? { vencimento: novaPrazo, previsao: novaPrazo } : {}),
+    };
+    inserirDemandasNaSemana([card]);
+    tabelaAberta = true;
+    gavetaAdicionar = false;
+  }
+
+  function aplicarTextoLido(texto: string)
+  {
+    const encontrados = lerCards(texto, {
+      prefixo: projeto || dados.prefixo || 'DEV',
+      pessoas: dados.pessoas,
+      hoje,
+      regrasDescarte: dados.regrasDescarte,
+      codigosConhecidos: cards.map((c) => c.codigo),
+    });
+    if (!encontrados.length)
+    {
+      avisoPrint = 'Nenhuma demanda reconhecida neste print. Tente recortar apenas a lista ou o card.';
+      return;
+    }
+    const mapa = new Map<string, CardSnapshot>();
+    for (const item of [...lidosPrint, ...encontrados]) mapa.set(item.codigo, item);
+    lidosPrint = [...mapa.values()];
+    avisoPrint = `${lidosPrint.length} ${lidosPrint.length === 1 ? 'demanda lida' : 'demandas lidas'}. Confira abaixo e clique em Adicionar à semana.`;
+  }
+
+  async function processarImagensPrint(arquivos: Blob[])
+  {
+    if (!arquivos.length) return;
+    lendoPrint = true;
+    progressoPrint = 0;
+    erroAdicionar = '';
+    avisoPrint = 'Lendo print... na primeira vez pode levar alguns segundos.';
+    try
+    {
+      for (let i = 0; i < arquivos.length; i++)
+      {
+        const texto = await lerImagem(
+          arquivos[i]!,
+          (p) => (progressoPrint = (i + p) / arquivos.length),
+          projeto || dados.prefixo || 'DEV',
+        );
+        aplicarTextoLido(texto);
+      }
+    }
+    catch (falha)
+    {
+      erroAdicionar = `Não consegui ler o print: ${String(falha)}`;
+    }
+    finally
+    {
+      lendoPrint = false;
+      progressoPrint = 0;
+    }
+  }
+
+  function confirmarDemandasPrint()
+  {
+    if (!lidosPrint.length) return;
+    inserirDemandasNaSemana(lidosPrint);
+    lidosPrint = [];
+    avisoPrint = '';
+    tabelaAberta = true;
+    gavetaAdicionar = false;
+  }
+
+  $effect(() =>
+  {
+    if (!gavetaAdicionar || modoAdicionar !== 'print') return;
+    const aoColar = (evento: ClipboardEvent) =>
+    {
+      const colado = lerColagem(evento);
+      if (!colado) return;
+      evento.preventDefault();
+      if (colado.tipo === 'imagem') void processarImagensPrint([colado.imagem]);
+      else aplicarTextoLido(colado.texto);
+    };
+    window.addEventListener('paste', aoColar);
+    return () => window.removeEventListener('paste', aoColar);
+  });
+
   let emitindo = $state(false);
   let erro = $state('');
 
@@ -136,6 +335,30 @@
     gravarEtapas(card.codigo, base.map((etapa, i) => (i === indice ? { ...etapa, ...patch } : etapa)));
   }
 
+  const CAUSAS_RAPIDAS = [
+    'Suporte crítico',
+    'Dependência externa',
+    'Escopo maior que o previsto',
+    'Aguardando cliente',
+    'Bloqueio técnico',
+  ];
+  const opcoesCausa = [
+    { id: '', label: 'Não informado' },
+    ...CAUSAS_RAPIDAS.map((c) => ({ id: c, label: c })),
+    { id: '__outro__', label: 'Outro (escrever)' },
+  ];
+
+  function definirCausa(codigo: string, valor: string)
+  {
+    const g = garantirGov();
+    g.causaPorItem = { ...g.causaPorItem };
+    const limpo = valor.trim();
+    if (limpo) g.causaPorItem[codigo] = limpo;
+    else delete g.causaPorItem[codigo];
+    publicarGov();
+    gravarAgora();
+  }
+
   function definirPrazo(codigo: string, valor: string)
   {
     const g = garantirGov();
@@ -152,6 +375,15 @@
     publicarGov();
   }
 
+  function definirCapacidadePessoa(pessoaId: string, valor: string)
+  {
+    const n = Number(valor.replace(',', '.'));
+    if (valor.trim() === '' || !Number.isFinite(n)) return;
+    const horasSemana = Math.min(120, Math.max(4, Math.round(n * 10) / 10));
+    dados.pessoas = dados.pessoas.map((p) => (p.id === pessoaId ? { ...p, capacidadeHorasSemana: horasSemana } : p));
+    gravarAgora();
+  }
+
   function definirBuffer(pessoaId: string, valor: string)
   {
     const n = Number(valor);
@@ -159,12 +391,14 @@
     if (valor === '' || !Number.isFinite(n)) delete bufferPorPessoa[pessoaId];
     else bufferPorPessoa[pessoaId] = Math.min(80, Math.max(0, n));
     dados.fluxo = { ...dados.fluxo, bufferPorPessoa };
+    gravarAgora();
   }
 
   function definirAjuste(campo: 'bufferPct' | 'wipMax', valor: string)
   {
     const n = Number(valor);
     dados.fluxo = { ...dados.fluxo, [campo]: valor === '' || !Number.isFinite(n) ? undefined : n };
+    gravarAgora();
   }
 
   function marcarApresentado(sim: boolean)
@@ -229,7 +463,13 @@
   }
 </script>
 
-<p class="nota">{avisoLeitura}</p>
+<div class="barra-planejar">
+  <p class="nota">{avisoLeitura}</p>
+  <Button variant="ghost" size="compact" onclick={alternarTudo}>
+    <span class="seta" class:recolhida={tudoRecolhido}><Icon name="chevron" /></span>
+    {tudoRecolhido ? 'Expandir tudo' : 'Recolher tudo'}
+  </Button>
+</div>
 
 {#if calibrar.length}
   {#each calibrar as item (item.motivo)}
@@ -240,31 +480,41 @@
 <section class="bloco" aria-label="Capacidade da equipe">
   <header class="cabeca">
     <h2>Capacidade semanal</h2>
-    <Button variant="ghost" size="compact" onclick={() => (gavetaCapacidade = true)}>Ajustar capacidade</Button>
-  </header>
-  {#each capacidades as pessoa (pessoa.pessoaId)}
-    {@const wip = wips.get(pessoa.pessoaId)}
-    <div class="pessoa">
-      <MetricBar
-        label={`${pessoa.nome} · ${wip?.wip ?? 0} em paralelo (limite ${wip?.limite ?? config.wipMax})`}
-        used={Math.round((pessoa.planejado + pessoa.suporte) * 10) / 10}
-        capacity={pessoa.capacidade}
-      />
-      {#if pessoa.risco || wip?.alerta}
-        <div class="selos">
-          {#if pessoa.risco}<StatusLozenge tone="warn">Acima do planejável</StatusLozenge>{/if}
-          {#if wip?.alerta}<StatusLozenge tone="danger">Acima do limite em paralelo</StatusLozenge>{/if}
-        </div>
+    <div class="acoes-cabeca">
+      {#if capacidades.length}
+        <Button variant="ghost" size="compact" onclick={() => (capacidadeAberta = !capacidadeAberta)}>
+          <span class="seta" class:recolhida={!capacidadeAberta}><Icon name="chevron" /></span>
+          {capacidadeAberta ? `Recolher (${capacidades.length})` : `Mostrar (${capacidades.length})`}
+        </Button>
       {/if}
+      <Button variant="secondary" size="compact" onclick={() => (gavetaCapacidade = true)}>Ajustar capacidade</Button>
     </div>
-  {:else}
-    <EmptyState title="Sem equipe cadastrada" text="Cadastre a capacidade semanal de cada pessoa em Meu perfil." />
-  {/each}
+  </header>
+  {#if capacidadeAberta}
+    {#each capacidades as pessoa (pessoa.pessoaId)}
+      {@const wip = wips.get(pessoa.pessoaId)}
+      <div class="pessoa">
+        <MetricBar
+          label={`${pessoa.nome} · ${wip?.wip ?? 0} em paralelo (limite ${wip?.limite ?? config.wipMax})`}
+          used={Math.round((pessoa.planejado + pessoa.suporte) * 10) / 10}
+          capacity={pessoa.capacidade}
+        />
+        {#if pessoa.risco || wip?.alerta}
+          <div class="selos">
+            {#if pessoa.risco}<StatusLozenge tone="warn">Acima do planejável</StatusLozenge>{/if}
+            {#if wip?.alerta}<StatusLozenge tone="danger">Acima do limite em paralelo</StatusLozenge>{/if}
+          </div>
+        {/if}
+      </div>
+    {:else}
+      <EmptyState title="Sem equipe cadastrada" text="Cadastre a capacidade semanal de cada pessoa em Meu perfil." />
+    {/each}
+  {/if}
 </section>
 
 <SideDrawer bind:open={gavetaCapacidade} title="Ajustar capacidade">
   <div class="miolo">
-    <p class="nota">A reserva fica livre para suporte e urgência.</p>
+    <p class="nota">A reserva fica livre para suporte e urgência. As alterações atualizam as barras na hora.</p>
     <Input
       label="Buffer padrão (%)"
       type="number"
@@ -288,21 +538,33 @@
     {#each capacidades as pessoa (pessoa.pessoaId)}
       {@const cadastro = pessoas.find((item) => item.id === pessoa.pessoaId)}
       {@const historico = cadastro ? bufferPeloHistorico(cards, cadastro, hoje) : undefined}
-      <Input
-        label={`Buffer de ${pessoa.nome} (%)`}
-        type="number"
-        min="0"
-        max="80"
-        step="5"
-        value={dados.fluxo?.bufferPorPessoa?.[pessoa.pessoaId] !== undefined ? String(dados.fluxo.bufferPorPessoa[pessoa.pessoaId]) : ''}
-        placeholder={String(config.bufferPct)}
-        aodigitar={(valor) => definirBuffer(pessoa.pessoaId, valor)}
-      />
-      {#if historico !== undefined && historico !== pessoa.bufferPct}
-        <Button variant="ghost" size="compact" onclick={() => definirBuffer(pessoa.pessoaId, String(historico))}>
-          Usar o histórico de suporte ({historico}%)
-        </Button>
-      {/if}
+      <div class="grupo-pessoa">
+        <h3>{pessoa.nome}</h3>
+        <Input
+          label="Carga horária semanal (h)"
+          type="number"
+          min="4"
+          max="120"
+          step="1"
+          value={cadastro ? String(cadastro.capacidadeHorasSemana) : String(pessoa.capacidade)}
+          aodigitar={(valor) => definirCapacidadePessoa(pessoa.pessoaId, valor)}
+        />
+        <Input
+          label="Buffer individual (%)"
+          type="number"
+          min="0"
+          max="80"
+          step="5"
+          value={dados.fluxo?.bufferPorPessoa?.[pessoa.pessoaId] !== undefined ? String(dados.fluxo.bufferPorPessoa[pessoa.pessoaId]) : ''}
+          placeholder={String(config.bufferPct)}
+          aodigitar={(valor) => definirBuffer(pessoa.pessoaId, valor)}
+        />
+        {#if historico !== undefined && historico !== pessoa.bufferPct}
+          <Button variant="ghost" size="compact" onclick={() => definirBuffer(pessoa.pessoaId, String(historico))}>
+            Usar o histórico de suporte ({historico}%)
+          </Button>
+        {/if}
+      </div>
     {/each}
   </div>
 </SideDrawer>
@@ -321,10 +583,101 @@
         <p class="nota">Extrato congelado em {dataCurta(gov.extrato.em)} com {gov.extrato.linhas.length} demandas. A sexta compara com esta lista.</p>
       {/if}
     </div>
-    <Button variant="primary" loading={emitindo} disabled={emitindo || (!gov.extrato && !linhas.length)} onclick={congelar}>
-      {gov.extrato ? 'Gerar PDF do extrato' : 'Congelar extrato de segunda'}
-    </Button>
+    <div class="acoes-cabeca">
+      {#if linhas.length}
+        <Button variant="ghost" size="compact" onclick={() => (tabelaAberta = !tabelaAberta)}>
+          <span class="seta" class:recolhida={!tabelaAberta}><Icon name="chevron" /></span>
+          {tabelaAberta ? `Recolher tabela (${linhas.length})` : `Mostrar tabela (${linhas.length})`}
+        </Button>
+      {/if}
+      <Button variant="secondary" size="compact" onclick={abrirAdicionarDemanda}>
+        + Adicionar demanda
+      </Button>
+      <Button variant="primary" loading={emitindo} disabled={emitindo || (!gov.extrato && !linhas.length)} onclick={congelar}>
+        {gov.extrato ? 'Gerar PDF do extrato' : 'Congelar extrato de segunda'}
+      </Button>
+    </div>
   </header>
+
+<SideDrawer bind:open={gavetaAdicionar} title="Adicionar demanda">
+  <div class="miolo">
+    <SegmentedControl
+      label="Modo de inclusão"
+      value={modoAdicionar}
+      options={[{ id: 'manual', label: 'Manual' }, { id: 'print', label: 'Por print' }]}
+      onchange={(valor) =>
+      {
+        modoAdicionar = valor as 'manual' | 'print';
+        erroAdicionar = '';
+      }}
+    />
+
+    {#if modoAdicionar === 'manual'}
+      <Input label="Código (opcional)" bind:value={novaCodigo} placeholder="Ex.: DEV-390" />
+      <Input label="Título da demanda" bind:value={novaTitulo} placeholder="Descreva o que entra na semana" />
+      <Select
+        label="Responsável"
+        value={novaResponsavel}
+        options={opcoesResponsavel}
+        aomudar={(valor) => (novaResponsavel = valor)}
+      />
+      <Select
+        label="Categoria"
+        value={novaCategoria}
+        options={opcoesCategoria}
+        aomudar={(valor) => (novaCategoria = valor as 'Suporte' | 'Ajustes' | 'Sistema')}
+      />
+      <Select
+        label="Prioridade"
+        value={novaPrioridade}
+        options={opcoesPrioridade}
+        aomudar={(valor) => (novaPrioridade = valor)}
+      />
+      <Input label="Horas estimadas" type="number" min="0" step="0.5" bind:value={novaHoras} placeholder="Ex.: 4" />
+      <Input label="Prazo" type="date" bind:value={novaPrazo} />
+      {#if erroAdicionar}<p class="erro">{erroAdicionar}</p>{/if}
+      <Button variant="primary" onclick={salvarDemandaManual}>Salvar demanda</Button>
+    {:else}
+      <p class="nota">Cole um print do painel com Ctrl+V em qualquer lugar desta gaveta, ou escolha uma ou mais imagens abaixo.</p>
+      <label class="zona-print">
+        <Icon name="upload" />
+        <strong>Escolher imagem do print</strong>
+        <span>PNG, JPG ou print copiado (Ctrl+V)</span>
+        <input
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onchange={(evento) =>
+          {
+            const input = evento.currentTarget;
+            const arquivos = [...(input.files ?? [])];
+            input.value = '';
+            if (arquivos.length) void processarImagensPrint(arquivos);
+          }}
+        />
+      </label>
+      {#if lendoPrint}
+        <progress value={progressoPrint} max="1" aria-label="Lendo print"></progress>
+      {/if}
+      {#if avisoPrint}<p class="nota">{avisoPrint}</p>{/if}
+      {#if erroAdicionar}<p class="erro">{erroAdicionar}</p>{/if}
+      {#if lidosPrint.length}
+        <ul class="lista-lidos">
+          {#each lidosPrint as item (item.codigo)}
+            <li>
+              <strong>{item.codigo}</strong>
+              <span>{item.titulo || item.assunto || 'Sem título'}</span>
+            </li>
+          {/each}
+        </ul>
+        <Button variant="primary" onclick={confirmarDemandasPrint}>
+          Adicionar {lidosPrint.length} {lidosPrint.length === 1 ? 'demanda' : 'demandas'} à semana
+        </Button>
+      {/if}
+    {/if}
+  </div>
+</SideDrawer>
   {#if erro}<p class="erro">{erro}</p>{/if}
   <div class="rito">
     <p>Extrato apresentado na reunião de segunda</p>
@@ -342,7 +695,7 @@
 
   {#if !linhas.length}
     <EmptyState title="Nenhuma demanda aberta" text="Esta leitura não tem demanda em aberto. Importe o CSV no Diário do painel para montar o extrato." />
-  {:else}
+  {:else if tabelaAberta}
     <div class="filtros">
       <SegmentedControl label="Filtrar por pessoa" bind:value={filtroPessoa} options={opcoesPessoa} />
       <SegmentedControl
@@ -369,6 +722,8 @@
     {@const sugerido = selecionada.sugerido}
     {@const tamanho = selecionada.tamanho}
     {@const assumido = (gov.prazoAssumido?.[card.codigo] ?? prazoCsv(card) ?? '').slice(0, 10)}
+    {@const causaAtual = gov.causaPorItem?.[card.codigo] ?? ''}
+    {@const causaSelect = !causaAtual ? '' : CAUSAS_RAPIDAS.includes(causaAtual) ? causaAtual : '__outro__'}
     {@const etapas = etapasVisiveis(card, gov)}
     <div class="miolo">
       <p class="titulo">{card.titulo || card.assunto || 'Sem título'}</p>
@@ -400,6 +755,24 @@
         error={assumido && assumido < sugerido ? 'Antes da previsão' : ''}
         aodigitar={(valor) => definirPrazo(card.codigo, valor)}
       />
+      <Select
+        label="Causa / Motivo do atraso"
+        value={causaSelect}
+        options={opcoesCausa}
+        aomudar={(valor) =>
+        {
+          if (valor === '__outro__') definirCausa(card.codigo, causaAtual && !CAUSAS_RAPIDAS.includes(causaAtual) ? causaAtual : 'Outro motivo');
+          else definirCausa(card.codigo, valor);
+        }}
+      />
+      {#if causaSelect === '__outro__'}
+        <Input
+          label="Descreva a causa"
+          value={causaAtual === 'Outro motivo' ? '' : causaAtual}
+          placeholder="Ex.: Aguardando aprovação de API externa"
+          aodigitar={(valor) => definirCausa(card.codigo, valor)}
+        />
+      {/if}
       <h3>Quebra em etapas</h3>
       {#each etapas as etapa, indice (`${card.codigo}-${indice}`)}
         <div class="etapa">
@@ -464,6 +837,7 @@
     gap: var(--space-12);
   }
   .cabeca,
+  .acoes-cabeca,
   .selos,
   .rito,
   .etapa,
@@ -474,6 +848,13 @@
     align-items: end;
     gap: var(--space-12);
   }
+  .acoes-cabeca { align-items: center; }
+  .seta
+  {
+    display: inline-flex;
+    transition: transform 0.15s ease;
+  }
+  .seta.recolhida { transform: rotate(-90deg); }
   .cabeca { justify-content: space-between; }
   .cabeca > div { flex: 1; min-width: 16rem; }
   .filtros { align-items: center; }
@@ -517,6 +898,68 @@
     display: grid;
     gap: var(--space-12);
   }
+  .barra-planejar
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+  }
+  .grupo-pessoa
+  {
+    display: grid;
+    gap: var(--space-8);
+    padding-top: var(--space-12);
+    border-top: 1px solid var(--color-line);
+  }
+  .zona-print
+  {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-4);
+    padding: var(--space-24) var(--space-16);
+    border: 1px dashed var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+    text-align: center;
+    cursor: pointer;
+  }
+  .zona-print:hover { border-color: var(--color-accent); }
+  .zona-print span
+  {
+    color: var(--color-muted);
+    font-size: var(--font-size-sm);
+  }
+  .lista-lidos
+  {
+    display: grid;
+    gap: var(--space-8);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .lista-lidos li
+  {
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-8);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .lista-lidos strong
+  {
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+  }
+  .lista-lidos span { color: var(--color-muted); }
+  progress { width: 100%; }
   .etapa > :global(label) { flex: 1; min-width: 8rem; }
   @media (width <= 800px)
   {

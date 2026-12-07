@@ -79,6 +79,8 @@ export interface PartesPdf
   demandas?: boolean;
   capacidade?: boolean;
   graficos?: boolean;
+  categorias?: boolean;
+  movimentacoes?: boolean;
 }
 
 export interface CapaRelatorio
@@ -88,6 +90,7 @@ export interface CapaRelatorio
   periodo?: string;
   numero?: string;
   emissao?: string;
+  situacao?: string;
 }
 
 // dados fixos que aparecem na capa e no termo de aprovação
@@ -115,6 +118,7 @@ export interface GovernancaSemana
   extrato?: ExtratoSemana | undefined;
   // ritual da semana, por código do card: prazo assumido e fatiamento antes de congelar, renegociação de quarta e fechamento de sexta
   prazoAssumido?: Record<string, string> | undefined;
+  causaPorItem?: Record<string, string> | undefined;
   fatiar?: Record<string, boolean> | undefined;
   renegociacoes?: Record<string, Renegociacao48h> | undefined;
   fechamento?: Record<string, FechamentoItem> | undefined;

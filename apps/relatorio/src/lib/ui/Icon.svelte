@@ -15,7 +15,8 @@
     | 'team'
     | 'home'
     | 'rows'
-    | 'sliders';
+    | 'sliders'
+    | 'sheet';
 
   let { name, size = 16 }: { name: NomeIcone; size?: 16 | 20 } = $props();
 </script>
@@ -53,6 +54,9 @@
   {:else if name === 'pdf'}
     <path d="M4 2.5h5l3 3V13.5H4z" />
     <path d="M9 2.5v3h3M6 9h4M6 11h3" />
+  {:else if name === 'sheet'}
+    <rect x="2.5" y="2.5" width="11" height="11" rx="1" />
+    <path d="M2.5 6h11M2.5 9.5h11M6.5 6v7.5" />
   {:else if name === 'home'}
     <path d="M2.5 7.2 8 2.8l5.5 4.4" />
     <path d="M4 7.2V13h3.2V9.2h1.6V13H12V7.2" />

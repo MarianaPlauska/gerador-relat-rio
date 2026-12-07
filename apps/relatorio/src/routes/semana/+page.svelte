@@ -1,10 +1,14 @@
 <script lang="ts">
-  import { agoraLocal, estaConcluido, segundaDaSemana, somarDias } from '@supervisao/core';
+  import { agoraLocal, estaConcluido, segundaDaSemana, somarDias, type CorSemaforo } from '@supervisao/core';
   import { carregar, salvar, salvarAgora, type Dados, type GovernancaSemana, type NotasRelatorio } from '#lib/armazenamento.ts';
   import { capacidadeComBuffer, configDe, slePorTipo } from '#lib/fluxo/motorFluxo.ts';
   import { metaDoMes } from '#lib/governanca.ts';
   import { acharModelo, blocosDoRelatorio, chaveDoRelatorio } from '#lib/modelos.ts';
+  import { nuvem } from '#lib/nuvem.svelte.ts';
   import { baixarPdf } from '#lib/pdf.ts';
+  import { analisarSemanaPorCategoria, fotoAnteriorDoProjeto } from '#lib/semana/classificacao.ts';
+  import { baixarXlsxSemana } from '#lib/semana/xlsxSemana.ts';
+  import { lerSessao } from '#lib/sessao.ts';
   import { lerContextoBarra } from '#lib/shell/contexto.ts';
   import { contextoDoRelatorio, dataCurta, periodoDaSemana } from '#lib/semana.ts';
   import { painelExecutivo } from '#lib/textosExecutivo.ts';
@@ -16,6 +20,7 @@
   import LineChart from '#lib/ui/LineChart.svelte';
   import ExpandableRow from '#lib/ui/ExpandableRow.svelte';
   import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
+  import Select from '#lib/ui/Select.svelte';
   import SideDrawer from '#lib/ui/SideDrawer.svelte';
   import StatusLozenge from '#lib/ui/StatusLozenge.svelte';
   import Tabs from '#lib/ui/Tabs.svelte';
@@ -140,27 +145,80 @@
     { id: 'demandas', label: 'Tabela de demandas e riscos' },
     { id: 'capacidade', label: 'Capacidade e carga da equipe' },
     { id: 'graficos', label: 'Gráficos de barras e linhas (telemetria)' },
+    { id: 'categorias', label: 'Mostrar separação Suporte × Ajustes × Sistema' },
+    { id: 'movimentacoes', label: 'Mostrar movimentações da semana (inclusões e exclusões)' },
   ] as const;
   type ParteFormatador = (typeof PARTES_PDF)[number]['id'];
 
+  const OPCOES_SITUACAO = [
+    { id: 'no_prazo', label: 'No prazo' },
+    { id: 'atencao', label: 'Atenção' },
+    { id: 'em_risco', label: 'Em risco' },
+    { id: 'personalizado', label: 'Personalizado' },
+  ];
+  type SituacaoFormatador = 'no_prazo' | 'atencao' | 'em_risco' | 'personalizado';
+
   let gavetaPdf = $state(false);
   let pdfTitulo = $state('');
+  let pdfElaboradoPor = $state('');
   let pdfDestinatario = $state('');
+  let pdfSituacao = $state<SituacaoFormatador>('no_prazo');
+  let pdfSituacaoTexto = $state('');
+  let pdfPeriodo = $state('');
   let pdfNota = $state('');
-  let pdfPartes = $state<Record<ParteFormatador, boolean>>({ fila: true, demandas: true, capacidade: true, graficos: true });
+  let pdfDestaques = $state('');
+  let pdfPartes = $state<Record<ParteFormatador, boolean>>({
+    fila: true,
+    demandas: true,
+    capacidade: true,
+    graficos: true,
+    categorias: true,
+    movimentacoes: true,
+  });
+  let emitindoExcel = $state(false);
+
+  function situacaoResolvida(): { semaforo?: CorSemaforo; texto: string }
+  {
+    if (pdfSituacao === 'no_prazo') return { semaforo: 'verde', texto: 'No prazo' };
+    if (pdfSituacao === 'atencao') return { semaforo: 'amarelo', texto: 'Atenção' };
+    if (pdfSituacao === 'em_risco') return { semaforo: 'vermelho', texto: 'Em risco' };
+    return { texto: pdfSituacaoTexto.trim() || 'Personalizado' };
+  }
+
+  function sugerirElaboradoPor(): string
+  {
+    const candidatos = [
+      nuvem.nome?.trim(),
+      lerSessao()?.nome?.trim(),
+      dados.identificacao.elaboradoPor?.trim(),
+    ].filter((valor): valor is string => !!valor);
+    const nomeCompleto = candidatos.find((nome) => /\s+/.test(nome));
+    return nomeCompleto ?? candidatos[0] ?? '';
+  }
 
   // o formatador vale só para este download: não muda o relatório salvo nem a identificação
   function abrirFormatador()
   {
     const notas = dados.relatorios[chaveDoRelatorio(periodoDaSemana(semana))] ?? {};
     pdfTitulo = notas.capa?.titulo || acharModelo(dados, 'diretoria').titulo;
+    pdfElaboradoPor = sugerirElaboradoPor();
     pdfDestinatario = dados.identificacao.destinatario || 'Diretoria / Gestão';
+    if (notas.semaforo === 'verde') pdfSituacao = 'no_prazo';
+    else if (notas.semaforo === 'amarelo') pdfSituacao = 'atencao';
+    else if (notas.semaforo === 'vermelho') pdfSituacao = 'em_risco';
+    else if (notas.capa?.situacao?.trim()) pdfSituacao = 'personalizado';
+    else pdfSituacao = 'no_prazo';
+    pdfSituacaoTexto = notas.capa?.situacao ?? '';
+    pdfPeriodo = notas.capa?.periodo || `Semana de ${dataCurta(semana)} a ${dataCurta(sexta)}`;
     pdfNota = notas.abertura ?? '';
+    pdfDestaques = notas.destaques ?? notas.proximosPassos ?? '';
     pdfPartes = {
       fila: notas.incluir?.fila ?? true,
       demandas: notas.incluir?.demandas ?? true,
       capacidade: notas.incluir?.capacidade ?? true,
       graficos: notas.incluir?.graficos ?? true,
+      categorias: notas.incluir?.categorias ?? true,
+      movimentacoes: notas.incluir?.movimentacoes ?? true,
     };
     erroPdf = '';
     gavetaPdf = true;
@@ -173,16 +231,29 @@
     try
     {
       const instantaneo = $state.snapshot(dados) as Dados;
-      instantaneo.identificacao = { ...instantaneo.identificacao, destinatario: pdfDestinatario.trim() };
+      instantaneo.identificacao = {
+        ...instantaneo.identificacao,
+        elaboradoPor: pdfElaboradoPor.trim() || sugerirElaboradoPor(),
+        destinatario: pdfDestinatario.trim(),
+      };
       const periodo = periodoDaSemana(semana);
       const ctx = contextoDoRelatorio(instantaneo, periodo, projeto);
       const modelo = acharModelo(instantaneo, 'diretoria');
       const salvas = instantaneo.relatorios[chaveDoRelatorio(periodo)] ?? {};
       const titulo = pdfTitulo.trim();
+      const periodoExibido = pdfPeriodo.trim();
+      const situacao = situacaoResolvida();
       const notas: NotasRelatorio = {
         ...salvas,
-        capa: { ...salvas.capa, ...(titulo ? { titulo } : {}) },
+        ...(situacao.semaforo ? { semaforo: situacao.semaforo } : {}),
+        capa: {
+          ...salvas.capa,
+          ...(titulo ? { titulo } : {}),
+          ...(periodoExibido ? { periodo: periodoExibido } : {}),
+          ...(situacao.texto ? { situacao: situacao.texto } : {}),
+        },
         abertura: pdfNota.trim(),
+        destaques: pdfDestaques.trim(),
         incluir: { ...salvas.incluir, ...pdfPartes },
       };
       const resumo = notas.resumo ?? painelExecutivo(instantaneo, ctx, notas.qualidadePct, notas.revisoes).resumoExtrato;
@@ -196,6 +267,37 @@
     finally
     {
       emitindoGestao = false;
+    }
+  }
+
+  async function exportarExcel()
+  {
+    emitindoExcel = true;
+    erroPdf = '';
+    try
+    {
+      const fotoAnterior = fotoAnteriorDoProjeto(dados, foto, projeto);
+      const cardsAnteriores = fotoAnterior ? comDonoCadastrado(fotoAnterior.cards ?? [], dados.pessoas) : undefined;
+      const analise = analisarSemanaPorCategoria(cards, cardsAnteriores, dados.pessoas);
+      const situacao = situacaoResolvida();
+      await baixarXlsxSemana(analise, {
+        titulo: pdfTitulo.trim() || acharModelo(dados, 'diretoria').titulo,
+        projeto,
+        periodo: pdfPeriodo.trim() || `Semana de ${dataCurta(semana)} a ${dataCurta(sexta)}`,
+        elaboradoPor: pdfElaboradoPor.trim() || sugerirElaboradoPor(),
+        destinatario: pdfDestinatario.trim() || dados.identificacao.destinatario,
+        situacao: situacao.texto,
+        semana,
+        fim: sexta,
+      });
+    }
+    catch (falha)
+    {
+      erroPdf = `Não consegui gerar o Excel: ${String(falha)}`;
+    }
+    finally
+    {
+      emitindoExcel = false;
     }
   }
 </script>
@@ -233,10 +335,25 @@
   <SideDrawer bind:open={gavetaPdf} title="Formatar PDF da Gestão">
     <div class="formatar">
       <Input label="Título do documento" bind:value={pdfTitulo} />
+      <Input label="Elaborado por" bind:value={pdfElaboradoPor} placeholder="Ex.: Mariana Coutinho" />
       <Input label="Destinatário" bind:value={pdfDestinatario} />
+      <Select
+        label="Situação geral"
+        value={pdfSituacao}
+        options={OPCOES_SITUACAO}
+        aomudar={(valor) => (pdfSituacao = valor as SituacaoFormatador)}
+      />
+      {#if pdfSituacao === 'personalizado'}
+        <Input label="Texto da situação geral" bind:value={pdfSituacaoTexto} placeholder="Ex.: Em transição de sprint" />
+      {/if}
+      <Input label="Período exibido" bind:value={pdfPeriodo} />
       <label class="texto">
         <span>Nota executiva (opcional)</span>
-        <textarea rows="5" bind:value={pdfNota} placeholder="Aparece na abertura do PDF."></textarea>
+        <textarea rows="4" bind:value={pdfNota} placeholder="Aparece na abertura do PDF."></textarea>
+      </label>
+      <label class="texto">
+        <span>Destaques / Próximos passos (opcional)</span>
+        <textarea rows="4" bind:value={pdfDestaques} placeholder="Um item por linha ou texto curto."></textarea>
       </label>
       <fieldset class="partes">
         <legend>O que incluir no PDF</legend>
@@ -248,10 +365,16 @@
         {/each}
       </fieldset>
       {#if erroPdf}<p class="erro">{erroPdf}</p>{/if}
-      <Button variant="primary" loading={emitindoGestao} onclick={exportarGestao}>
-        <Icon name="pdf" />
-        Gerar e baixar PDF
-      </Button>
+      <div class="acoes-gaveta">
+        <Button variant="primary" loading={emitindoGestao} onclick={exportarGestao}>
+          <Icon name="pdf" />
+          Gerar e baixar PDF
+        </Button>
+        <Button variant="secondary" loading={emitindoExcel} onclick={exportarExcel}>
+          <Icon name="sheet" />
+          Exportar Excel (.xlsx)
+        </Button>
+      </div>
     </div>
   </SideDrawer>
 
@@ -348,7 +471,7 @@
   </ExpandableRow>
 
   {#if aba === 'planejar'}
-    <Planejar {dados} {semana} {projeto} {cards} {sle} {config} {hoje} {avisoLeitura} {garantirGov} {publicarGov} {gravarAgora} />
+    <Planejar {dados} {semana} {projeto} {foto} {cards} {sle} {config} {hoje} {avisoLeitura} {garantirGov} {publicarGov} {gravarAgora} />
   {:else if aba === 'radar'}
     <Radar {dados} {semana} {cards} {hoje} {avisoLeitura} {garantirGov} {publicarGov} {gravarAgora} />
   {:else}
@@ -386,10 +509,16 @@
   }
   .formatar,
   .partes,
-  .texto
+  .texto,
+  .acoes-gaveta
   {
     display: grid;
     gap: var(--space-12);
+  }
+  .acoes-gaveta
+  {
+    gap: var(--space-8);
+    padding-top: var(--space-4);
   }
   .texto
   {

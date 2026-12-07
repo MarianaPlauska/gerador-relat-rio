@@ -209,6 +209,8 @@
     demandas: true,
     capacidade: true,
     graficos: true,
+    categorias: true,
+    movimentacoes: true,
   };
 
   function parteLigada(campo: keyof PartesPdf)
