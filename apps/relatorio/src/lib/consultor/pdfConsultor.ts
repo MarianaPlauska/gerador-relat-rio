@@ -8,6 +8,7 @@ import texto400 from '@fontsource/source-sans-3/files/source-sans-3-latin-400-no
 import texto400i from '@fontsource/source-sans-3/files/source-sans-3-latin-400-italic.woff?url';
 import texto600 from '@fontsource/source-sans-3/files/source-sans-3-latin-600-normal.woff?url';
 import { cores, svgBarrasComparadas, svgLinhas } from '../graficos.ts';
+import { higienizarDocumentoPdf } from '../pdfHigiene.ts';
 import type { AuditoriaSalva } from './tipos.ts';
 
 async function base64(url: string): Promise<string>
@@ -118,5 +119,5 @@ export async function baixarPdfConsultor(auditoria: AuditoriaSalva, historico: A
     },
   };
   const nome = `consultor-${auditoria.pessoaNome.replace(/[^\w-]+/g, '-')}-${auditoria.mes}.pdf`;
-  await pdfMake.createPdf(doc).download(nome);
+  await pdfMake.createPdf(higienizarDocumentoPdf(doc)).download(nome);
 }

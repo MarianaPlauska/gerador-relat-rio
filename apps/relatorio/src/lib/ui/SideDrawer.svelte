@@ -49,8 +49,11 @@
       right: 0;
       bottom: 0;
       width: min(420px, 100%);
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr);
+      height: 100dvh;
+      max-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
       border-left: 1px solid var(--color-line);
       border-radius: var(--radius-none);
       background: var(--color-surface);
@@ -96,6 +99,14 @@
       border-right: 1px solid var(--color-line);
     }
     header button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-    .corpo { overflow: auto; padding: var(--space-16); font-family: var(--font-ui); font-size: var(--font-size-ui); }
+    .corpo
+    {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: var(--space-16) var(--space-16) var(--space-32);
+      font-family: var(--font-ui);
+      font-size: var(--font-size-ui);
+    }
   }
 </style>

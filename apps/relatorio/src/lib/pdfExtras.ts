@@ -1,5 +1,6 @@
 import pdfMake from 'pdfmake/build/pdfmake';
 import type { Content, CustomTableLayout, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
+import { higienizarDocumentoPdf } from './pdfHigiene.ts';
 import
 {
   nomesQuadrante,
@@ -145,7 +146,7 @@ export async function baixarPdfAta(ata: Ata): Promise<void>
     }),
   };
 
-  pdfMake.createPdf(doc).download(`ata-${ata.data}-${slug(ata.titulo)}.pdf`);
+  pdfMake.createPdf(higienizarDocumentoPdf(doc)).download(`ata-${ata.data}-${slug(ata.titulo)}.pdf`);
 }
 
 export async function baixarPdfPriorizacao(matriz: MatrizPriorizacao): Promise<void>
@@ -198,5 +199,5 @@ export async function baixarPdfPriorizacao(matriz: MatrizPriorizacao): Promise<v
     }),
   };
 
-  pdfMake.createPdf(doc).download(`priorizacao-${slug(matriz.nome)}.pdf`);
+  pdfMake.createPdf(higienizarDocumentoPdf(doc)).download(`priorizacao-${slug(matriz.nome)}.pdf`);
 }

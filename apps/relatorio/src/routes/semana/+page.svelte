@@ -11,7 +11,9 @@
   import { retornosResumo } from '#lib/retornosResumo.svelte.ts';
   import { analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi } from '#lib/semana/analiseTempo.ts';
   import { analisarSemanaPorCategoria, fotoAnteriorDoProjeto } from '#lib/semana/classificacao.ts';
+  import { montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas } from '#lib/semana/impactoSemana.ts';
   import { chaveLinkVivo, desativarLinkVivo, publicarOuAtualizarLinkVivo } from '#lib/semana/linkVivo.ts';
+  import MapaDependencias from '#lib/semana/MapaDependencias.svelte';
   import { baixarXlsxSemana } from '#lib/semana/xlsxSemana.ts';
   import { lerSessao } from '#lib/sessao.ts';
   import { lerContextoBarra } from '#lib/shell/contexto.ts';
@@ -93,6 +95,36 @@
   const excedenteSemana = $derived(analisarExcedente(abertas, gov.extrato, dados.pessoas));
   const consumoTempo = $derived(analisarConsumoTempo(abertas, excedenteSemana.codigosExcedente));
   const pdiSemana = $derived(calcularProbabilidadePdi(historico, abertas, sle, metaDoMes(sexta), excedenteSemana.totalHoras, capacidadeTotal));
+  const cardsComEtapas = $derived(aplicarEtapas(cards, gov));
+  const excedentesImpacto = $derived(montarExcedentesImpacto(abertas, gov, dados.pessoas, excedenteSemana.codigosExcedente));
+  const cadeiasDependencia = $derived(montarCadeiasDependencia(cardsComEtapas, gov, dados.pessoas, hoje));
+  const quadroPessoas = $derived(montarQuadroPessoas(cardsComEtapas, gov, dados.pessoas, hoje, excedenteSemana.codigosExcedente));
+  const fmtHoras = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  const tabelaExcedentes = $derived(excedentesImpacto.map((item) => ({
+    id: item.codigo,
+    tone: 'warn' as const,
+    cells: {
+      codigo: item.codigo,
+      demanda: item.titulo,
+      pessoa: item.responsavel,
+      horas: item.horas ? `${fmtHoras(item.horas)}h` : '—',
+      motivo: item.motivo || 'Não informado',
+      impacto: item.resumoImpacto,
+    },
+  })));
+  const tabelaQuadroPessoas = $derived(quadroPessoas.map((p) => ({
+    id: p.pessoaId,
+    deviation: p.emAtraso > 0 || p.ocupacaoPct > 100,
+    cells: {
+      pessoa: p.nome,
+      planejado: `${p.planejadoQtd} (${fmtHoras(p.planejadoHoras)}h)`,
+      excedente: p.excedenteQtd ? `${p.excedenteQtd} (${fmtHoras(p.excedenteHoras)}h)` : '—',
+      concluidas: String(p.concluidas),
+      atraso: p.emAtraso ? `${p.emAtraso}${p.resumoAtrasos ? ` · ${p.resumoAtrasos}` : ''}` : '0',
+      prazo: p.pctNoPrazo === null ? '—' : `${p.pctNoPrazo}%`,
+      carga: p.capacidadeHoras > 0 ? `${fmtHoras(p.cargaHoras)}h / ${fmtHoras(p.capacidadeHoras)}h · ${p.ocupacaoPct}%` : `${fmtHoras(p.cargaHoras)}h`,
+    },
+  })));
   const temGraficos = $derived(
     (excedenteSemana.porPessoa.length ? 1 : 0)
     + (consumoTempo.palavrasChave.length ? 1 : 0)
@@ -587,16 +619,15 @@
       <p><span>Entradas</span><strong>{numero(linhaAtual?.entradas)}</strong></p>
       <p><span>Saídas</span><strong>{numero(linhaAtual?.saidas)}</strong></p>
       <p><span>Saldo</span><strong>{numero(linhaAtual?.saldo, true)}</strong></p>
-      <div class="selos">
-        <StatusLozenge tone={medidasFila.length === 0 ? 'neutral' : saidasNaMaioria ? 'brand' : 'warn'}>
+      <p class="resumo-saude">
+        <span class:positivo={medidasFila.length > 0 && saidasNaMaioria} class:atencao={medidasFila.length > 0 && !saidasNaMaioria}>
           Saídas ≥ Entradas na maioria das semanas{medidasFila.length ? ` (${medidasFila.filter((linha) => linha.saidasOk).length} de ${medidasFila.length})` : ''}
-        </StatusLozenge>
-        {#if cresceu}
-          <StatusLozenge tone="danger">Backlog cresceu por 2 semanas seguidas</StatusLozenge>
-        {:else}
-          <StatusLozenge tone="neutral">Backlog sem 2 semanas seguidas de crescimento</StatusLozenge>
-        {/if}
-      </div>
+        </span>
+        <span class="separador" aria-hidden="true">·</span>
+        <span class:perigo={cresceu}>
+          {cresceu ? 'Backlog cresceu por 2 semanas seguidas' : 'Backlog sem 2 semanas seguidas de crescimento'}
+        </span>
+      </p>
     </div>
   </section>
 
@@ -635,13 +666,56 @@
         />
       </div>
       {#if consumoTempo.porTipo.some((t) => t.quantidade > 0)}
-        <div class="selos">
-          {#each consumoTempo.porTipo.filter((t) => t.quantidade > 0) as tipo (tipo.id)}
-            <StatusLozenge tone={tipo.id === 'excedente' ? 'warn' : 'neutral'}>
-              {tipo.label}: {tipo.horas}h ({tipo.pctHoras}% · {tipo.quantidade})
-            </StatusLozenge>
+        {@const tiposAtivos = consumoTempo.porTipo.filter((t) => t.quantidade > 0)}
+        <p class="linha-tipos">
+          {#each tiposAtivos as tipo, indice (tipo.id)}
+            {#if indice > 0}<span class="separador" aria-hidden="true">·</span>{/if}
+            <span class="item-tipo" class:excedente={tipo.id === 'excedente'}>
+              <strong>{tipo.label}:</strong> {tipo.horas}h ({tipo.pctHoras}% · {tipo.quantidade})
+            </span>
           {/each}
-        </div>
+        </p>
+      {/if}
+      {#if quadroPessoas.length}
+        <section class="bloco-visao" aria-label="Números por pessoa">
+          <h2>Números por pessoa</h2>
+          <DataTable
+            columns={[
+              { id: 'pessoa', label: 'Pessoa', kind: 'text' },
+              { id: 'planejado', label: 'Planejado', kind: 'metric' },
+              { id: 'excedente', label: 'Excedente', kind: 'metric' },
+              { id: 'concluidas', label: 'Concluídas', kind: 'metric' },
+              { id: 'atraso', label: 'Em atraso', kind: 'text' },
+              { id: 'prazo', label: '% no prazo', kind: 'metric' },
+              { id: 'carga', label: 'Carga vs. Capacidade', kind: 'metric' },
+            ]}
+            rows={tabelaQuadroPessoas}
+            caption="Quadro individual de entregas, excedentes, atrasos e ocupação na semana"
+          />
+        </section>
+      {/if}
+      {#if excedentesImpacto.length}
+        <section class="bloco-visao" aria-label="Excedentes e impacto no plano">
+          <h2>Excedentes e Impacto no Plano</h2>
+          <DataTable
+            columns={[
+              { id: 'codigo', label: 'Card', kind: 'code' },
+              { id: 'demanda', label: 'Excedente', kind: 'text' },
+              { id: 'pessoa', label: 'Responsável', kind: 'text' },
+              { id: 'horas', label: 'Horas', kind: 'metric' },
+              { id: 'motivo', label: 'Por que entrou', kind: 'text' },
+              { id: 'impacto', label: 'O que atrasou', kind: 'text' },
+            ]}
+            rows={tabelaExcedentes}
+            caption="Demandas que entraram após o congelamento e entregas deslocadas"
+          />
+        </section>
+      {/if}
+      {#if cadeiasDependencia.length}
+        <section class="bloco-visao" aria-label="Mapa de dependências">
+          <h2>Mapa de Dependências</h2>
+          <MapaDependencias cadeias={cadeiasDependencia} />
+        </section>
       {/if}
       <div class="grade">
         {#if excedenteSemana.porPessoa.length}
@@ -736,8 +810,7 @@
   }
   .topo,
   .acoes,
-  .rito,
-  .selos
+  .rito
   {
     display: flex;
     flex-wrap: wrap;
@@ -872,6 +945,19 @@
     display: grid;
     gap: var(--space-16);
   }
+  .bloco-visao
+  {
+    display: grid;
+    gap: var(--space-8);
+  }
+  .bloco-visao h2
+  {
+    margin: 0;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: var(--font-size-md);
+    font-weight: 600;
+  }
   .painel-pdi
   {
     display: grid;
@@ -942,10 +1028,31 @@
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
-  .faixa .selos
+  .faixa .resumo-saude { flex-wrap: wrap; }
+  .resumo-saude .positivo { color: var(--color-ok); }
+  .resumo-saude .atencao { color: var(--color-warn); }
+  .resumo-saude .perigo { color: var(--color-danger); }
+  .separador { color: var(--color-faint); }
+  .linha-tipos
   {
-    padding-left: var(--space-16);
-    border-left: 1px solid var(--color-line);
-    border-radius: var(--radius-none);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-8);
+    margin: 0;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .item-tipo strong
+  {
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+  .item-tipo.excedente,
+  .item-tipo.excedente strong
+  {
+    color: var(--color-warn);
   }
 </style>

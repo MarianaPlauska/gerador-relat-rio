@@ -119,9 +119,18 @@ export interface GovernancaSemana
   // ritual da semana, por código do card: prazo assumido e fatiamento antes de congelar, renegociação de quarta e fechamento de sexta
   prazoAssumido?: Record<string, string> | undefined;
   causaPorItem?: Record<string, string> | undefined;
+  dependenciaPorItem?: Record<string, string> | undefined;
+  excedentePorItem?: Record<string, JustificativaExcedente> | undefined;
   fatiar?: Record<string, boolean> | undefined;
   renegociacoes?: Record<string, Renegociacao48h> | undefined;
   fechamento?: Record<string, FechamentoItem> | undefined;
+}
+
+export interface JustificativaExcedente
+{
+  motivo?: string | undefined;
+  impactados?: string[] | undefined;
+  impactoTexto?: string | undefined;
 }
 
 export type MotivoDesvio = 'suporte_critico' | 'escopo_subestimado' | 'bloqueio_externo' | 'wip_alto';

@@ -3,6 +3,7 @@
   import { page } from '$app/state';
   import { enviarResposta, ouvirPublicacao } from '#lib/links.ts';
   import { ehEspelhoSemana, type EspelhoSemanaPublico } from '#lib/semana/linkVivo.ts';
+  import MapaDependencias from '#lib/semana/MapaDependencias.svelte';
   import { baixarPdfEspelho } from '#lib/semana/pdfEspelho.ts';
   import
   {
@@ -285,9 +286,55 @@
     { id: 'demanda', label: 'Demanda', kind: 'text' as const },
     { id: 'prazo', label: 'Prazo', kind: 'date' as const },
     { id: 'dependencia', label: 'Dependência', kind: 'text' as const },
-    { id: 'causa', label: 'Causa', kind: 'text' as const },
+    { id: 'causa', label: 'Motivo do atraso / causa', kind: 'text' as const },
     { id: 'atraso', label: 'Atraso', kind: 'metric' as const },
   ];
+
+  const colunasExcedentes = [
+    { id: 'codigo', label: 'Card', kind: 'code' as const },
+    { id: 'demanda', label: 'Excedente', kind: 'text' as const },
+    { id: 'pessoa', label: 'Responsável', kind: 'text' as const },
+    { id: 'horas', label: 'Horas', kind: 'metric' as const },
+    { id: 'motivo', label: 'Por que entrou', kind: 'text' as const },
+    { id: 'impacto', label: 'O que atrasou', kind: 'text' as const },
+  ];
+
+  const linhasExcedentes = $derived((espelho?.excedentesImpacto ?? []).map((item) => ({
+    id: item.codigo,
+    tone: 'warn' as const,
+    cells: {
+      codigo: item.codigo,
+      demanda: item.titulo,
+      pessoa: item.responsavel,
+      horas: item.horas ? `${horas(item.horas)}h` : '—',
+      motivo: item.motivo || 'Não informado',
+      impacto: item.resumoImpacto,
+    },
+  })));
+
+  const colunasQuadroPessoas = [
+    { id: 'pessoa', label: 'Pessoa', kind: 'text' as const },
+    { id: 'planejado', label: 'Planejado', kind: 'metric' as const },
+    { id: 'excedente', label: 'Excedente', kind: 'metric' as const },
+    { id: 'concluidas', label: 'Concluídas', kind: 'metric' as const },
+    { id: 'atraso', label: 'Em atraso', kind: 'text' as const },
+    { id: 'prazo', label: '% no prazo', kind: 'metric' as const },
+    { id: 'carga', label: 'Carga vs. Capacidade', kind: 'metric' as const },
+  ];
+
+  const linhasQuadroPessoas = $derived((espelho?.quadroPessoas ?? []).map((p) => ({
+    id: p.pessoaId,
+    deviation: p.emAtraso > 0 || p.ocupacaoPct > 100,
+    cells: {
+      pessoa: p.nome,
+      planejado: `${p.planejadoQtd} (${horas(p.planejadoHoras)}h)`,
+      excedente: p.excedenteQtd ? `${p.excedenteQtd} (${horas(p.excedenteHoras)}h)` : '—',
+      concluidas: String(p.concluidas),
+      atraso: p.emAtraso ? `${p.emAtraso}${p.resumoAtrasos ? ` · ${p.resumoAtrasos}` : ''}` : '0',
+      prazo: p.pctNoPrazo === null ? '—' : `${p.pctNoPrazo}%`,
+      carga: p.capacidadeHoras > 0 ? `${horas(p.cargaHoras)}h / ${horas(p.capacidadeHoras)}h · ${p.ocupacaoPct}%` : `${horas(p.cargaHoras)}h`,
+    },
+  })));
 
   const linhasCompromissos = $derived((espelho?.compromissos ?? []).map((c) => ({
     id: c.codigo,
@@ -536,6 +583,38 @@
           tone={fr.cresceu2Seguidas ? 'danger' : 'brand'}
         />
       </section>
+
+      {#if linhasQuadroPessoas.length}
+        <section class="secao" aria-label="Números por pessoa">
+          <h2>Números por pessoa</h2>
+          <DataTable
+            columns={colunasQuadroPessoas}
+            rows={linhasQuadroPessoas}
+            caption="Quadro individual de entregas, excedentes, atrasos e ocupação na semana"
+          />
+          {@render barraFeedback('quadro-pessoas')}
+        </section>
+      {/if}
+
+      {#if linhasExcedentes.length}
+        <section class="secao" aria-label="Excedentes e impacto no plano">
+          <h2>Excedentes e Impacto no Plano</h2>
+          <DataTable
+            columns={colunasExcedentes}
+            rows={linhasExcedentes}
+            caption="Demandas que entraram após o congelamento e entregas deslocadas"
+          />
+          {@render barraFeedback('excedentes-impacto')}
+        </section>
+      {/if}
+
+      {#if espelho.dependencias?.length}
+        <section class="secao" aria-label="Mapa de dependências">
+          <h2>Mapa de Dependências</h2>
+          <MapaDependencias cadeias={espelho.dependencias} />
+          {@render barraFeedback('dependencias')}
+        </section>
+      {/if}
 
       {#if p.categorias && espelho.analise.pessoas.length}
         <section class="secao" aria-label="Distribuição Suporte, Ajustes e Sistema por pessoa">

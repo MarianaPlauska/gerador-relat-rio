@@ -14,6 +14,11 @@ import
   type AnaliseConsumoTempo, type AnaliseExcedente, type ProbabilidadePdi,
 } from './analiseTempo.ts';
 import { analisarSemanaPorCategoria, classificarDemanda, fotoAnteriorDoProjeto, type AnaliseSemanaCategoria } from './classificacao.ts';
+import
+{
+  dependenciaExplicita, montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas, resolverMotivoAtraso,
+  type CadeiaDependencia, type ItemExcedenteImpacto, type QuadroPessoa,
+} from './impactoSemana.ts';
 
 export type TomSituacao = 'brand' | 'warn' | 'danger' | 'neutral';
 
@@ -76,6 +81,9 @@ export interface EspelhoSemanaPublico extends RelatorioInterativo
   };
   analise: AnaliseSemanaCategoria;
   excedente?: AnaliseExcedente;
+  excedentesImpacto?: ItemExcedenteImpacto[];
+  dependencias?: CadeiaDependencia[];
+  quadroPessoas?: QuadroPessoa[];
   consumoTempo?: AnaliseConsumoTempo;
   pdi?: ProbabilidadePdi;
   compromissos: CompromissoPublico[];
@@ -140,25 +148,28 @@ export function montarEspelhoSemana(dados: Dados, cfg: ConfigLinkVivo): EspelhoS
   const saidasOkCount = medidasFila.filter((l) => l.saidasOk).length;
   const saidasNaMaioria = medidasFila.length > 0 && saidasOkCount * 2 > medidasFila.length;
 
-  const analise = analisarSemanaPorCategoria(aplicarEtapas(cards, gov), cardsAnteriores, dados.pessoas);
+  const cardsComEtapas = aplicarEtapas(cards, gov);
+  const analise = analisarSemanaPorCategoria(cardsComEtapas, cardsAnteriores, dados.pessoas);
   const excedente = analisarExcedente(abertas, gov.extrato, dados.pessoas);
   const consumoTempo = analisarConsumoTempo(abertas, excedente.codigosExcedente);
   const sle = slePorTipo(fotosDoProjeto(dados, projeto, true), configFluxo);
   const pdi = calcularProbabilidadePdi(historico, abertas, sle, metaDoMes(sexta), excedente.totalHoras, analise.totais.capacidade);
 
   const corte = agoraLocal().slice(0, 10);
+  const excedentesImpacto = montarExcedentesImpacto(abertas, gov, dados.pessoas, excedente.codigosExcedente);
+  const dependencias = montarCadeiasDependencia(cardsComEtapas, gov, dados.pessoas, corte);
+  const quadroPessoas = montarQuadroPessoas(cardsComEtapas, gov, dados.pessoas, corte, excedente.codigosExcedente);
   const auditoria = auditarFila(cards, cardsAnteriores, corte, dados.pessoas);
   const porCodigo = new Map(cards.map((c) => [c.codigo, c]));
   const compromissos: CompromissoPublico[] = auditoria.compromissos.map((item) =>
   {
-    const manual = gov.causaPorItem?.[item.codigo]?.trim();
     const card = porCodigo.get(item.codigo);
-    const relacionados = (card?.cardsRelacionados ?? []).map((c) => c.trim()).filter(Boolean);
-    let causa = manual || (item.causa ? ROTULO_CAUSA[item.causa] : '');
+    const motivoPrioritario = resolverMotivoAtraso(item.codigo, { cards: cardsComEtapas, gov, pessoas: dados.pessoas });
+    const depExplicita = dependenciaExplicita(item.codigo, cardsComEtapas, gov);
+    let causa = motivoPrioritario || (item.causa ? ROTULO_CAUSA[item.causa] : '');
     if (!causa)
     {
-      if (relacionados.length) causa = `Aguardando ${relacionados.join(', ')}`;
-      else if (item.dependencia?.trim()) causa = item.dependencia.replace(/^depende de\s+/i, 'Aguardando ');
+      if (item.dependencia?.trim()) causa = item.dependencia.replace(/^depende de\s+/i, 'Aguardando ');
       else if (card && classificarDemanda(card) === 'suporte') causa = 'Demanda de suporte';
       else if ((item.atrasoDias ?? 0) > 0 || card?.situacao === 'atrasado' || card?.ritmoPainel === 'atrasado') causa = 'Acima do prazo previsto';
       else if (card?.etapaAtualStatus === 'parada_na_fila' || /parad|bloquead|aguard/i.test(card?.statusCard ?? '')) causa = 'Parada na fila';
@@ -167,7 +178,7 @@ export function montarEspelhoSemana(dados: Dados, cfg: ConfigLinkVivo): EspelhoS
       codigo: item.codigo,
       titulo: item.titulo || item.codigo,
       prazo: item.prazo ? dataCurta(item.prazo) : '—',
-      dependencia: item.dependencia?.trim() || '—',
+      dependencia: depExplicita || item.dependencia?.trim() || '—',
       causa: causa || '—',
       atraso: item.atrasoDias ? `${item.atrasoDias} ${item.atrasoDias === 1 ? 'dia' : 'dias'}` : '—',
     };
@@ -232,6 +243,9 @@ export function montarEspelhoSemana(dados: Dados, cfg: ConfigLinkVivo): EspelhoS
     },
     analise,
     excedente,
+    excedentesImpacto,
+    dependencias,
+    quadroPessoas,
     consumoTempo,
     pdi,
     compromissos,
