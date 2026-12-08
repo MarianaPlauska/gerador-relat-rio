@@ -14,6 +14,7 @@
   import { montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas } from '#lib/semana/impactoSemana.ts';
   import { chaveLinkVivo, desativarLinkVivo, publicarOuAtualizarLinkVivo } from '#lib/semana/linkVivo.ts';
   import MapaDependencias from '#lib/semana/MapaDependencias.svelte';
+  import PrevisaoOndas from '#lib/semana/PrevisaoOndas.svelte';
   import { baixarXlsxSemana } from '#lib/semana/xlsxSemana.ts';
   import { lerSessao } from '#lib/sessao.ts';
   import { lerContextoBarra } from '#lib/shell/contexto.ts';
@@ -717,6 +718,15 @@
           <MapaDependencias cadeias={cadeiasDependencia} />
         </section>
       {/if}
+      <PrevisaoOndas
+        {semana}
+        {historico}
+        {capacidadeTotal}
+        numDevs={pessoas.length || 1}
+        bufferPct={config.bufferPct}
+        wipMax={config.wipMax}
+        wipAtualFila={abertas.length}
+      />
       <div class="grade">
         {#if excedenteSemana.porPessoa.length}
           <BarChart

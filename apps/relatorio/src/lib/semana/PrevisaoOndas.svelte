@@ -1,0 +1,408 @@
+<script lang="ts">
+  import type { LinhaHistorico } from '@supervisao/core';
+  import { montarPrevisaoOndas, type PontoLittle, type RegimeRecesso } from '#lib/fluxo/monteCarlo.ts';
+  import { Input, MetricCard, SegmentedControl } from '#lib/ui/index.ts';
+
+  let {
+    semana,
+    historico,
+    capacidadeTotal,
+    numDevs,
+    bufferPct,
+    wipMax,
+    wipAtualFila,
+  }: {
+    semana: string;
+    historico: LinhaHistorico[];
+    capacidadeTotal: number;
+    numDevs: number;
+    bufferPct: number;
+    wipMax: number;
+    wipAtualFila: number;
+  } = $props();
+
+  let escopoTexto = $state('10');
+  let regimeRecesso = $state<RegimeRecesso>('recesso_24_31');
+  let feriadoRj = $state<'sim' | 'nao'>('sim');
+
+  const escopoOnda = $derived.by(() =>
+  {
+    const n = Number(escopoTexto);
+    return Number.isFinite(n) && n >= 1 ? Math.min(60, Math.round(n)) : 10;
+  });
+
+  const previsao = $derived(montarPrevisaoOndas({
+    semana,
+    historico,
+    capacidadeTotal,
+    numDevs,
+    bufferPct,
+    wipMax,
+    wipAtualFila,
+    regimeRecesso,
+    incluirFeriadoRj: feriadoRj === 'sim',
+  }));
+
+  const maxMonteCarlo = $derived(Math.max(
+    20,
+    escopoOnda + 2,
+    ...previsao.cenarios.map((c) => Math.max(c.p15, c.p50, c.p85)),
+  ));
+
+  const fmt = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+
+  // Geometria do gráfico horizontal P85 / P50 / P15
+  const LARGURA_MC = 680;
+  const ESQ_MC = 192;
+  const DIR_MC = 34;
+  const TOPO_MC = 30;
+  const ALTURA_GRUPO = 56;
+  const BARRA_H = 11;
+  const LARGURA_BARRAS = LARGURA_MC - ESQ_MC - DIR_MC;
+  const ALTURA_MC = $derived(TOPO_MC + previsao.cenarios.length * ALTURA_GRUPO + 26);
+  const xEscala = (valor: number) => ESQ_MC + (Math.min(valor, maxMonteCarlo) / maxMonteCarlo) * LARGURA_BARRAS;
+  const xEscopo = $derived(xEscala(escopoOnda));
+  const ticksMc = $derived([0, Math.round(maxMonteCarlo * 0.25), Math.round(maxMonteCarlo * 0.5), Math.round(maxMonteCarlo * 0.75), maxMonteCarlo]);
+
+  // Geometria dos gráficos de Lei de Little
+  const LARGURA_LITTLE = 540;
+  const ALTURA_LITTLE = 168;
+  const BASE_Y = 126;
+  const TOPO_Y = 26;
+  const ALTURA_UTIL = BASE_Y - TOPO_Y;
+
+  function maxLittle(pontos: PontoLittle[]): number
+  {
+    return Math.max(10, ...pontos.map((p) => p.cicloDias)) * 1.15;
+  }
+</script>
+
+<section class="previsao" aria-label="Previsão de ondas e Lei de Little">
+  <header class="cabeca">
+    <div>
+      <h2>Previsão de Ondas (Monte Carlo & Lei de Little)</h2>
+      <p class="nota">
+        10.000 simulações diárias calibradas pela vazão {previsao.baseHistoricaSemanas >= 3 ? `das últimas ${previsao.baseHistoricaSemanas} semanas` : 'de referência da equipe'} (~{fmt(previsao.vazaoDiariaSistema)} evolução/d.u.).
+      </p>
+    </div>
+  </header>
+
+  <div class="kpis">
+    <MetricCard
+      label={`Capacidade planejável (${100 - bufferPct}%)`}
+      value={`${fmt(previsao.capacidadePlanejavel)}h / sem`}
+      detail={`De ${fmt(previsao.capacidadeTotal)}h totais (${previsao.numDevs} devs · ${fmt(previsao.margemSuporte)}h margem suporte)`}
+      tone="brand"
+    />
+    <MetricCard
+      label="Janela útil configurada"
+      value={`${previsao.cenarioAtivo.diasUteis} d.u.`}
+      detail={previsao.cenarioAtivo.rotulo}
+    />
+    <MetricCard
+      label="Teto seguro (P85)"
+      value={`${previsao.cenarioAtivo.p85} entregas`}
+      detail={`Mediana P50: ${previsao.cenarioAtivo.p50} · Escopo da onda: ${escopoOnda} itens`}
+      tone={previsao.cenarioAtivo.p85 >= escopoOnda ? 'success' : 'warning'}
+    />
+  </div>
+
+  <div class="controles">
+    <div class="campo-escopo">
+      <Input
+        label="Escopo da Onda (itens)"
+        type="number"
+        min="1"
+        max="60"
+        step="1"
+        bind:value={escopoTexto}
+      />
+    </div>
+    <div class="controle-grupo">
+      <span class="rotulo">Regime de fim de ano</span>
+      <SegmentedControl
+        label="Regime de fim de ano"
+        value={regimeRecesso}
+        options={[
+          { id: 'recesso_24_31', label: 'Recesso 24-31' },
+          { id: 'vesperas_24_31', label: 'Vésperas 24 e 31' },
+          { id: 'so_natal', label: 'Só feriado 25/12' },
+        ]}
+        onchange={(v) => (regimeRecesso = v as RegimeRecesso)}
+      />
+    </div>
+    <div class="controle-grupo">
+      <span class="rotulo">Feriado local RJ (20/01)</span>
+      <SegmentedControl
+        label="Feriado local RJ"
+        value={feriadoRj}
+        options={[
+          { id: 'sim', label: 'Com 20/01' },
+          { id: 'nao', label: 'Sem feriado local' },
+        ]}
+        onchange={(v) => (feriadoRj = v as 'sim' | 'nao')}
+      />
+    </div>
+  </div>
+
+  <div class="painel-grafico">
+    <div class="legenda-mc">
+      <span class="legenda-item"><i class="cor-p85"></i>P85 Seguro (85% chance)</span>
+      <span class="legenda-item"><i class="cor-p50"></i>P50 Mediana (50% chance)</span>
+      <span class="legenda-item"><i class="cor-p15"></i>P15 Otimista (15% chance)</span>
+      <span class="legenda-item"><i class="cor-escopo"></i>Escopo da Onda ({escopoOnda} itens)</span>
+    </div>
+    <svg
+      class="svg-grafico"
+      viewBox={`0 0 ${LARGURA_MC} ${ALTURA_MC}`}
+      role="img"
+      aria-label="Previsão probabilística Monte Carlo por cenário de calendário útil"
+    >
+      {#each ticksMc as tick (tick)}
+        {@const tx = xEscala(tick)}
+        <line class="grade-v" x1={tx} y1={TOPO_MC - 4} x2={tx} y2={ALTURA_MC - 22} />
+        <text class="eixo-txt" x={tx} y={ALTURA_MC - 8} text-anchor="middle">{tick}</text>
+      {/each}
+
+      {#each previsao.cenarios as c, idx (c.id)}
+        {@const yBase = TOPO_MC + idx * ALTURA_GRUPO}
+        <text class="rotulo-cenario" class:ativo={c.ativo} x={ESQ_MC - 12} y={yBase + 15} text-anchor="end">{c.rotulo}</text>
+        <text class="sub-cenario" x={ESQ_MC - 12} y={yBase + 30} text-anchor="end">{c.subtitulo}</text>
+
+        <rect class="barra-p85" x={ESQ_MC} y={yBase + 4} width={Math.max(2, xEscala(c.p85) - ESQ_MC)} height={BARRA_H} rx="2" />
+        <text class="valor-barra" x={xEscala(c.p85) + 6} y={yBase + 13}>{c.p85}</text>
+
+        <rect class="barra-p50" x={ESQ_MC} y={yBase + 18} width={Math.max(2, xEscala(c.p50) - ESQ_MC)} height={BARRA_H} rx="2" />
+        <text class="valor-barra" x={xEscala(c.p50) + 6} y={yBase + 27}>{c.p50}</text>
+
+        <rect class="barra-p15" x={ESQ_MC} y={yBase + 32} width={Math.max(2, xEscala(c.p15) - ESQ_MC)} height={BARRA_H} rx="2" />
+        <text class="valor-barra" x={xEscala(c.p15) + 6} y={yBase + 41}>{c.p15}</text>
+      {/each}
+
+      <line class="linha-escopo" x1={xEscopo} y1={TOPO_MC - 8} x2={xEscopo} y2={ALTURA_MC - 22} />
+      <text class="rotulo-escopo" x={xEscopo} y={TOPO_MC - 13} text-anchor="middle">Escopo ({escopoOnda})</text>
+    </svg>
+  </div>
+
+  <div class="grade-little">
+    {#each [
+      { titulo: `Evoluções do Sistema (~${fmt(previsao.vazaoDiariaSistema)} item/d.u.)`, pontos: previsao.littleSistema },
+      { titulo: `Fila Total com Suporte (~${fmt(previsao.vazaoDiariaTotal)} itens/d.u.)`, pontos: previsao.littleTotal },
+    ] as painel (painel.titulo)}
+      {@const maxVal = maxLittle(painel.pontos)}
+      {@const passoX = (LARGURA_LITTLE - 48) / Math.max(1, painel.pontos.length)}
+      <div class="painel-grafico">
+        <div class="topo-little">
+          <h3>{painel.titulo}</h3>
+          <span>Tempo médio de ciclo (dias úteis)</span>
+        </div>
+        <svg
+          class="svg-grafico"
+          viewBox={`0 0 ${LARGURA_LITTLE} ${ALTURA_LITTLE}`}
+          role="img"
+          aria-label={`Impacto do WIP no tempo médio de ciclo para ${painel.titulo}`}
+        >
+          <line class="grade-h" x1="24" y1={BASE_Y} x2={LARGURA_LITTLE - 24} y2={BASE_Y} />
+          {#each painel.pontos as ponto, idx (ponto.id)}
+            {@const cx = 24 + passoX * idx + passoX / 2}
+            {@const bw = Math.min(54, passoX * 0.56)}
+            {@const bh = Math.max(4, (ponto.cicloDias / maxVal) * ALTURA_UTIL)}
+            {@const by = BASE_Y - bh}
+            <rect
+              class="barra-little"
+              data-destaque={ponto.destaque}
+              x={cx - bw / 2}
+              y={by}
+              width={bw}
+              height={bh}
+              rx="3"
+            />
+            <text class="valor-little" data-destaque={ponto.destaque} x={cx} y={by - 6} text-anchor="middle">
+              {fmt(ponto.cicloDias)}d
+            </text>
+            <text class="rotulo-little" x={cx} y={BASE_Y + 15} text-anchor="middle">{ponto.rotulo}</text>
+            <text class="sub-little" data-destaque={ponto.destaque} x={cx} y={BASE_Y + 29} text-anchor="middle">
+              {ponto.subtitulo}
+            </text>
+          {/each}
+        </svg>
+      </div>
+    {/each}
+  </div>
+</section>
+
+<style>
+  .previsao
+  {
+    display: grid;
+    gap: var(--space-16);
+    padding-top: var(--space-16);
+    border-top: 1px solid var(--color-line);
+  }
+  .cabeca h2,
+  .topo-little h3
+  {
+    margin: 0;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: var(--font-size-md);
+    font-weight: 600;
+  }
+  .topo-little h3 { font-size: var(--font-size-ui); }
+  .nota
+  {
+    margin: var(--space-4) 0 0;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .kpis
+  {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--space-12);
+  }
+  .controles
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-16);
+  }
+  .campo-escopo { width: 150px; }
+  .controle-grupo
+  {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .rotulo
+  {
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-label);
+    font-weight: 600;
+  }
+  .painel-grafico
+  {
+    display: grid;
+    gap: var(--space-8);
+  }
+  .legenda-mc
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-16);
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+  }
+  .legenda-item
+  {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .legenda-item i
+  {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-xs);
+  }
+  .cor-p85 { background: var(--color-accent); }
+  .cor-p50 { background: var(--color-info); }
+  .cor-p15 { background: var(--color-muted); }
+  .cor-escopo
+  {
+    height: 2px;
+    background: var(--color-danger);
+  }
+  .svg-grafico
+  {
+    width: 100%;
+    height: auto;
+    display: block;
+    font-family: var(--font-ui);
+  }
+  .grade-v,
+  .grade-h
+  {
+    stroke: var(--color-line);
+    stroke-width: 1;
+  }
+  .eixo-txt,
+  .sub-cenario,
+  .sub-little
+  {
+    fill: var(--color-muted);
+    font-size: 10px;
+  }
+  .rotulo-cenario
+  {
+    fill: var(--color-ink);
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .rotulo-cenario.ativo { font-weight: 700; }
+  .barra-p85 { fill: var(--color-accent); }
+  .barra-p50 { fill: var(--color-info); }
+  .barra-p15 { fill: var(--color-muted); opacity: 0.72; }
+  .valor-barra,
+  .valor-little
+  {
+    fill: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .linha-escopo
+  {
+    stroke: var(--color-danger);
+    stroke-width: 1.5;
+    stroke-dasharray: 4 3;
+  }
+  .rotulo-escopo
+  {
+    fill: var(--color-danger);
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .grade-little
+  {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-16);
+  }
+  @media (width <= 900px)
+  {
+    .grade-little { grid-template-columns: 1fr; }
+  }
+  .topo-little
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-8);
+  }
+  .topo-little span
+  {
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+  }
+  .barra-little { fill: var(--color-muted); opacity: 0.55; }
+  .barra-little[data-destaque='meta'] { fill: var(--color-accent); opacity: 1; }
+  .barra-little[data-destaque='atual'] { fill: var(--color-danger); opacity: 0.92; }
+  .valor-little[data-destaque='meta'] { fill: var(--color-accent); }
+  .valor-little[data-destaque='atual'] { fill: var(--color-danger); }
+  .rotulo-little
+  {
+    fill: var(--color-ink);
+    font-size: 10.5px;
+    font-weight: 600;
+  }
+  .sub-little[data-destaque='meta'] { fill: var(--color-accent); }
+  .sub-little[data-destaque='atual'] { fill: var(--color-danger); }
+</style>
