@@ -479,15 +479,18 @@
     { id: 'prioridade', label: 'Prioridade', kind: 'text' as const },
     { id: 'horas', label: 'Horas', kind: 'metric' as const },
     { id: 'previsao', label: 'Previsão', kind: 'date' as const },
-    { id: 'tamanho', label: 'Tamanho', kind: 'text' as const },
+    { id: 'escopo', label: 'Escopo', kind: 'text' as const },
   ];
   const tabela = $derived(visiveis.map(({ card, sugerido, tamanho }) =>
   {
     const ehExc = codigosExcedente.has(card.codigo.toUpperCase());
+    const assumido = (gov.prazoAssumido?.[card.codigo] ?? prazoCsv(card) ?? '').slice(0, 10);
+    const prazoApertado = !!assumido && assumido < sugerido;
+    const escopoTexto = tamanho.fatiar ? 'Dividir tarefa' : prazoApertado ? 'Prazo apertado' : 'Dentro da semana';
     return {
       id: card.codigo,
       deviation: !ehExc && codigosRisco.has(card.codigo),
-      ...(ehExc ? { tone: 'warn' as const, badge: { column: 'tamanho', label: 'Excedente', tone: 'warn' as const } } : {}),
+      ...(ehExc ? { tone: 'warn' as const, badge: { column: 'escopo', label: 'Excedente', tone: 'warn' as const } } : {}),
       selected: card.codigo === aberta,
       cells: {
         codigo: card.codigo,
@@ -496,7 +499,7 @@
         prioridade: card.prioridadeCard || '—',
         horas: horasDaDemanda(card) ? `${horas(horasDaDemanda(card))}h` : '—',
         previsao: dataCurta(sugerido),
-        tamanho: ehExc ? (tamanho.fatiar ? 'Fatiar' : '') : tamanho.fatiar ? 'Fatiar' : 'Cabe',
+        escopo: ehExc ? (tamanho.fatiar ? 'Dividir tarefa' : '') : escopoTexto,
       },
     };
   }));
@@ -505,6 +508,7 @@
   {
     aberta = codigo;
     buscaDependencia = '';
+    buscaImpactados = '';
     gavetaDemanda = true;
   }
 
@@ -765,6 +769,32 @@
   ];
 
   let buscaDependencia = $state('');
+  let buscaImpactados = $state('');
+
+  function outrasDemandasOrdenadas(cardAtual: CardSnapshot, marcados: string[]): CardSnapshot[]
+  {
+    const termo = normalizarTexto(buscaImpactados);
+    const donoAtual = dono(cardAtual);
+    const moduloAtual = normalizarTexto(cardAtual.sistema);
+    const setMarcados = new Set(marcados);
+    return abertas
+      .filter((item) =>
+      {
+        if (item.codigo === cardAtual.codigo) return false;
+        if (!termo) return true;
+        return normalizarTexto(`${item.codigo} ${item.titulo ?? ''} ${item.assunto ?? ''} ${item.sistema ?? ''}`).includes(termo);
+      })
+      .sort((a, b) =>
+      {
+        const ma = setMarcados.has(a.codigo) ? 0 : 1;
+        const mb = setMarcados.has(b.codigo) ? 0 : 1;
+        if (ma !== mb) return ma - mb;
+        const pa = (donoAtual && dono(a) === donoAtual) || (moduloAtual && normalizarTexto(a.sistema) === moduloAtual) ? 0 : 1;
+        const pb = (donoAtual && dono(b) === donoAtual) || (moduloAtual && normalizarTexto(b.sistema) === moduloAtual) ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        return a.codigo.localeCompare(b.codigo, 'pt-BR');
+      });
+  }
 
   const todasDemandasProjeto = $derived.by(() =>
   {
@@ -1456,17 +1486,21 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
   {/if}
 
   {#if excedente.extratoCongelado && excedente.totalCards > 0}
+    {@const pessoasComExcedente = excedente.porPessoa.filter((p) => (excedente.totalHoras > 0 ? p.horasExcedente > 0 : p.cardsExcedente > 0))}
     <div class="impacto-excedente">
-      <div class="selos">
-        <StatusLozenge tone="warn">
-          Excedente pós-congelamento: {excedente.totalCards} {excedente.totalCards === 1 ? 'demanda' : 'demandas'} ({horas(excedente.totalHoras)}h)
-        </StatusLozenge>
-        {#each excedente.porPessoa.filter((p) => p.cardsExcedente > 0) as pessoa (pessoa.pessoaId)}
-          <StatusLozenge tone={pessoa.estouroHoras > 0 ? 'danger' : 'neutral'}>
-            {pessoa.nome.split(' ')[0]}: +{horas(pessoa.horasExcedente)}h{pessoa.estouroHoras > 0 ? ` (estouro de ${horas(pessoa.estouroHoras)}h)` : ''}
-          </StatusLozenge>
+      <p class="resumo-excedente">
+        <strong class="resumo-excedente-titulo">Fora do plano:</strong>
+        <span>{excedente.totalCards} {excedente.totalCards === 1 ? 'tarefa' : 'tarefas'}{excedente.totalHoras > 0 ? ` (${horas(excedente.totalHoras)}h)` : ' (0h estimadas)'}</span>
+        {#each pessoasComExcedente as pessoa (pessoa.pessoaId)}
+          <span class="separador" aria-hidden="true">·</span>
+          <span class:estouro={pessoa.estouroHoras > 0}>
+            {pessoa.nome.split(' ')[0]}
+            {pessoa.horasExcedente > 0
+              ? `+${horas(pessoa.horasExcedente)}h${pessoa.estouroHoras > 0 ? ` (estouro ${horas(pessoa.estouroHoras)}h)` : ''}`
+              : `+${pessoa.cardsExcedente} ${pessoa.cardsExcedente === 1 ? 'tarefa' : 'tarefas'}`}
+          </span>
         {/each}
-      </div>
+      </p>
       {#if linhasRepriorizar.length}
         <DataTable
           columns={colunasRepriorizar}
@@ -1507,18 +1541,65 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
     {@const sugerido = selecionada.sugerido}
     {@const tamanho = selecionada.tamanho}
     {@const assumido = (gov.prazoAssumido?.[card.codigo] ?? prazoCsv(card) ?? '').slice(0, 10)}
+    {@const ehExcedenteCard = codigosExcedente.has(card.codigo.toUpperCase())}
     {@const causaAtual = gov.causaPorItem?.[card.codigo] ?? ''}
     {@const causaSelect = !causaAtual ? '' : CAUSAS_RAPIDAS.includes(causaAtual) ? causaAtual : '__outro__'}
     {@const etapas = etapasVisiveis(card, gov)}
     <div class="miolo">
       <p class="titulo">{card.titulo || card.assunto || 'Sem título'}</p>
+      {#if ehExcedenteCard}
+        {@const infoExc = gov.excedentePorItem?.[card.codigo]}
+        {@const listaImpactados = outrasDemandasOrdenadas(card, infoExc?.impactados ?? [])}
+        <p class="faixa-pos-fechamento">Adicionada após o fechamento da semana</p>
+        <div class="bloco-excedente-topo">
+          <Input
+            label="Por que precisou entrar nesta semana?"
+            value={infoExc?.motivo ?? ''}
+            placeholder="Ex.: Urgência do cliente / bug crítico em produção"
+            aodigitar={(valor) => definirExcedenteCampo(card.codigo, 'motivo', valor)}
+          />
+          <div class="impacto-campo">
+            <p class="rotulo-campo">O que atrasou por causa disso?</p>
+            <Input
+              label="Buscar tarefa impactada"
+              bind:value={buscaImpactados}
+              placeholder="Buscar por código, assunto ou módulo..."
+            />
+            {#if listaImpactados.length}
+              <ul class="lista-impactados">
+                {#each listaImpactados as outro (outro.codigo)}
+                  <li>
+                    <label class="linha-impactado">
+                      <input
+                        type="checkbox"
+                        checked={(infoExc?.impactados ?? []).includes(outro.codigo)}
+                        onchange={() => alternarImpactadoExcedente(card.codigo, outro.codigo)}
+                      />
+                      <code>{outro.codigo}</code>
+                      <span title={outro.titulo || outro.assunto || 'Sem título'}>{outro.titulo || outro.assunto || 'Sem título'}</span>
+                    </label>
+                  </li>
+                {/each}
+              </ul>
+            {:else}
+              <p class="nota">Nenhuma tarefa encontrada para este filtro.</p>
+            {/if}
+            <Input
+              label="Outro impacto (texto livre)"
+              value={infoExc?.impactoTexto ?? ''}
+              placeholder="Ex.: Deslocou entregas previstas para sexta"
+              aodigitar={(valor) => definirExcedenteCampo(card.codigo, 'impactoTexto', valor)}
+            />
+          </div>
+        </div>
+      {/if}
       <dl class="ficha">
         <dt>Quem</dt><dd>{nome(dono(card))}</dd>
         <dt>Prioridade</dt><dd>{card.prioridadeCard || '—'}</dd>
         <dt>Horas</dt><dd>{horasDaDemanda(card) ? `${horas(horasDaDemanda(card))}h` : 'sem hora'}</dd>
         <dt>Previsão</dt><dd>{dataCurta(sugerido)}</dd>
         <dt>Prazo do painel</dt><dd>{dataCurta(prazoCsv(card))}</dd>
-        <dt>Tamanho</dt><dd>{tamanho.fatiar ? 'Fatiar' : 'Cabe'}</dd>
+        <dt>Escopo</dt><dd>{tamanho.fatiar ? 'Dividir tarefa' : assumido && assumido < sugerido ? 'Prazo apertado' : 'Dentro da semana'}</dd>
       </dl>
       {#if tamanho.fatiar}
         <p class="nota">{tamanho.motivos.join(' ')} {RECOMENDACAO_FATIAR}.</p>
@@ -1571,45 +1652,6 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
           aomudar={(valor) => definirDependencia(card.codigo, valor)}
         />
       </div>
-      {#if codigosExcedente.has(card.codigo.toUpperCase())}
-        {@const infoExc = gov.excedentePorItem?.[card.codigo]}
-        {@const outrasSemana = abertas.filter((c) => c.codigo !== card.codigo)}
-        <div class="bloco-gaveta">
-          <h3>Justificativa do excedente</h3>
-          <Input
-            label="Por que precisou entrar?"
-            value={infoExc?.motivo ?? ''}
-            placeholder="Ex.: Urgência do cliente / bug crítico em produção"
-            aodigitar={(valor) => definirExcedenteCampo(card.codigo, 'motivo', valor)}
-          />
-          <div class="impacto-campo">
-            <p class="rotulo-campo">O que atrasou por causa disso?</p>
-            {#if outrasSemana.length}
-              <ul class="lista-impactados">
-                {#each outrasSemana as outro (outro.codigo)}
-                  <li>
-                    <label class="linha-impactado">
-                      <input
-                        type="checkbox"
-                        checked={(infoExc?.impactados ?? []).includes(outro.codigo)}
-                        onchange={() => alternarImpactadoExcedente(card.codigo, outro.codigo)}
-                      />
-                      <code>{outro.codigo}</code>
-                      <span title={outro.titulo || outro.assunto || 'Sem título'}>{outro.titulo || outro.assunto || 'Sem título'}</span>
-                    </label>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-            <Input
-              label="Outro impacto (texto livre)"
-              value={infoExc?.impactoTexto ?? ''}
-              placeholder="Ex.: Deslocou entregas previstas para sexta"
-              aodigitar={(valor) => definirExcedenteCampo(card.codigo, 'impactoTexto', valor)}
-            />
-          </div>
-        </div>
-      {/if}
       <h3>Quebra em etapas</h3>
       {#each etapas as etapa, indice (`${card.codigo}-${indice}`)}
         <div class="etapa">
@@ -1640,13 +1682,14 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
       {:else}
         <p class="nota">Sem etapas lidas no painel.</p>
       {/each}
-      <Button
-        variant="ghost"
-        size="compact"
-        onclick={() => gravarEtapas(card.codigo, [...etapas, { texto: 'Nova etapa', feita: false }])}
-      >
-        Incluir etapa
-      </Button>
+      <div class="rodape-etapas">
+        <Button
+          variant="secondary"
+          onclick={() => gravarEtapas(card.codigo, [...etapas, { texto: 'Nova etapa', feita: false }])}
+        >
+          Adicionar etapa
+        </Button>
+      </div>
     </div>
   {/if}
 </SideDrawer>
@@ -1815,18 +1858,57 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
     font-family: var(--font-ui);
     font-size: var(--font-size-xs);
   }
-  .miolo,
-  .impacto-excedente
+  .miolo
   {
     display: grid;
     gap: var(--space-12);
   }
   .impacto-excedente
   {
-    padding: var(--space-12);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-panel);
-    background: var(--color-surface);
+    display: grid;
+    gap: var(--space-8);
+  }
+  .resumo-excedente
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-8);
+    margin: 0;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .resumo-excedente-titulo
+  {
+    color: var(--color-warn);
+    font-weight: 600;
+  }
+  .resumo-excedente .separador { color: var(--color-faint); }
+  .resumo-excedente .estouro { color: var(--color-danger); }
+  .faixa-pos-fechamento
+  {
+    margin: 0;
+    padding: var(--space-8) var(--space-12);
+    border-left: 3px solid var(--color-warn);
+    background: var(--alerta-fundo);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+  }
+  .bloco-excedente-topo
+  {
+    display: grid;
+    gap: var(--space-12);
+    padding-bottom: var(--space-12);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .rodape-etapas
+  {
+    display: flex;
+    padding: var(--space-4) 0 var(--space-16);
   }
   .faixa-fechada
   {
@@ -1865,7 +1947,7 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
   {
     display: grid;
     gap: 0;
-    max-height: 168px;
+    max-height: 180px;
     overflow: auto;
     margin: 0;
     padding: 0;

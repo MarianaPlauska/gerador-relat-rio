@@ -1,6 +1,7 @@
 <script lang="ts">
   import pdfMake from 'pdfmake/build/pdfmake';
   import type { Content } from 'pdfmake/interfaces';
+  import { higienizarDocumentoPdf, higienizarTextoPdf } from '#lib/pdfHigiene.ts';
   import type { CardSnapshot } from '@supervisao/core';
   import { estaConcluido, segundaDaSemana, somarDias } from '@supervisao/core';
   import { BarChart, Button, Field, Input, LineChart } from '#lib/ui/index.ts';
@@ -156,7 +157,7 @@
     const blocos = (titulo: string, lista: { codigo: string; nota?: string }[]) =>
     {
       const encontrados = vinculadas(lista);
-      return encontrados.length ? `${titulo}\n${encontrados.map((c) => `• ${c.codigo} — ${c.titulo ?? 'Sem título'} | ${c.responsavelEtapaAtual ?? c.responsaveis[0] ?? 'Sem responsável'} | ${formatarDias(c)}${lista.find((x) => x.codigo === c.codigo)?.nota ? `\n  ${lista.find((x) => x.codigo === c.codigo)?.nota}` : ''}`).join('\n')}` : '';
+      return encontrados.length ? `${titulo}\n${encontrados.map((c) => `• ${c.codigo}: ${higienizarTextoPdf(c.titulo ?? 'Sem título')} | ${c.responsavelEtapaAtual ?? c.responsaveis[0] ?? 'Sem responsável'} | ${formatarDias(c)}${lista.find((x) => x.codigo === c.codigo)?.nota ? `\n  ${higienizarTextoPdf(lista.find((x) => x.codigo === c.codigo)?.nota ?? '')}` : ''}`).join('\n')}` : '';
     };
     const m = [resumo.incluirFila && `Fila: ${metricas.fila}`, resumo.incluirPrazo && `Entregas no prazo: ${metricas.prazo === undefined ? 'sem leitura' : `${metricas.prazo}%`}`, resumo.incluirCarga && `Carga planejada: ${metricas.carga}h / ${metricas.capacidade}h`, resumo.incluirExcedente && `Excedente: ${metricas.excedente}h`].filter(Boolean);
     return [`${projeto} · Semana de ${semana}`, resumo.objetivo, resumo.necessidade && `Necessidade / por quê?\n${resumo.necessidade}`, resumo.prerequisitosTexto && `O que precisa ser feito antes\n${resumo.prerequisitosTexto}`, blocos('Pré-requisitos vinculados', resumo.prerequisitos), blocos('Bloqueios', resumo.bloqueios), resumo.bloqueiosTexto, blocos('Tarefas vinculadas à meta', resumo.vinculadas), resumo.previsao && `Semana seguinte e ganhos\n${resumo.previsao}`, resumo.resultadoSemana, m.length && `Métricas da semana\n${m.join('\n')}`].filter(Boolean).join('\n\n');
@@ -172,7 +173,7 @@
     const blocos: Content[] = [{ text: resumo.objetivo || 'Resumo da semana', style: 'titulo' }, { text: `${projeto} · Semana de ${semana}`, style: 'subtitulo' }, { text: texto, style: 'corpo' }];
     if (resumo.incluirGraficoFila && anteriores.length) blocos.push({ svg: svgGrafico('Fila por leitura', seriesFila[0]!.values, false), width: 500 });
     if (resumo.incluirGraficoPrazo && anteriores.length) blocos.push({ svg: svgGrafico('Entregas no prazo', seriesPrazo[0]!.values, true), width: 500 });
-    pdfMake.createPdf({ content: blocos, styles: { titulo: { fontSize: 18, bold: true, color: '#202a32', margin: [0, 0, 0, 8] }, subtitulo: { fontSize: 10, color: '#59666f', margin: [0, 0, 0, 16] }, corpo: { fontSize: 10, lineHeight: 1.4 } }, defaultStyle: { font: 'Roboto' }, pageMargins: [42, 48, 42, 48] }).download(`resumo-${projeto}-${semana}.pdf`);
+    pdfMake.createPdf(higienizarDocumentoPdf({ content: blocos, styles: { titulo: { fontSize: 18, bold: true, color: '#202a32', margin: [0, 0, 0, 8] }, subtitulo: { fontSize: 10, color: '#59666f', margin: [0, 0, 0, 16] }, corpo: { fontSize: 10, lineHeight: 1.4 } }, defaultStyle: { font: 'Roboto' }, pageMargins: [42, 48, 42, 48] })).download(`resumo-${projeto}-${semana}.pdf`);
   }
   function baixarPng()
   {

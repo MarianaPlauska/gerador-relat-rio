@@ -24,6 +24,7 @@ import { NOMES_NO_PRAZO, calibracao, configDe, fechamentoDaSemana, slePorTipo, w
 import { fotosDoProjeto } from './visao.ts';
 import { explicarSituacao, formatarEmissao } from './situacao.ts';
 import { MODELOS_EXECUTIVOS, painelExecutivo } from './textosExecutivo.ts';
+import { higienizarDocumentoPdf } from './pdfHigiene.ts';
 import { analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi } from './semana/analiseTempo.ts';
 import { analisarSemanaPorCategoria, classificarDemanda, fotoAnteriorDoProjeto } from './semana/classificacao.ts';
 import { dependenciaExplicita, montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas, resolverMotivoAtraso, svgMapaDependencias } from './semana/impactoSemana.ts';
@@ -1992,7 +1993,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
 export async function gerarPdf(entrada: EntradaPdf): Promise<Blob>
 {
   await prepararFontes();
-  return pdfMake.createPdf(montarDocumento(entrada)).getBlob();
+  return pdfMake.createPdf(higienizarDocumentoPdf(montarDocumento(entrada))).getBlob();
 }
 
 function limparParteArquivo(texto: string): string
@@ -2021,5 +2022,5 @@ export async function baixarPdf(entrada: EntradaPdf): Promise<void>
 {
   await prepararFontes();
   const nome = nomeArquivoPdf(entrada);
-  await pdfMake.createPdf(montarDocumento(entrada)).download(`${nome}.pdf`);
+  await pdfMake.createPdf(higienizarDocumentoPdf(montarDocumento(entrada))).download(`${nome}.pdf`);
 }

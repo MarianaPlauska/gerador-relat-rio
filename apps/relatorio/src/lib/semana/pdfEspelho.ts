@@ -8,6 +8,7 @@ import texto400 from '@fontsource/source-sans-3/files/source-sans-3-latin-400-no
 import texto400i from '@fontsource/source-sans-3/files/source-sans-3-latin-400-italic.woff?url';
 import texto600 from '@fontsource/source-sans-3/files/source-sans-3-latin-600-normal.woff?url';
 import { cores, svgBarrasComparadas, svgBarrasEmpilhadas, svgLinhas } from '../graficos.ts';
+import { higienizarDocumentoPdf } from '../pdfHigiene.ts';
 import { svgMapaDependencias } from './impactoSemana.ts';
 import type { EspelhoSemanaPublico } from './linkVivo.ts';
 
@@ -350,5 +351,5 @@ export async function baixarPdfEspelho(espelho: EspelhoSemanaPublico): Promise<v
 
   const projetoSlug = espelho.projeto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toUpperCase() || 'PROJETO';
   const nome = `Acompanhamento-${projetoSlug}-${dataParaArquivo(espelho.semana)}-a-${dataParaArquivo(espelho.sexta)}.pdf`;
-  await pdfMake.createPdf(doc).download(nome);
+  await pdfMake.createPdf(higienizarDocumentoPdf(doc)).download(nome);
 }
