@@ -7,6 +7,7 @@
   import { metaDoMes } from '#lib/governanca.ts';
   import { montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas } from '#lib/governanca/impactoSemana.ts';
   import { analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi } from '#lib/previsao/analiseTempo.ts';
+  import { consolidarMemoriaProjeto } from '#lib/previsao/memoriaHistorica.ts';
   import PrevisaoOndas from '#lib/previsao/PrevisaoOndas.svelte';
   import { retornosResumo } from '#lib/retornosResumo.svelte.ts';
   import { dataCurta } from '#lib/semana.ts';
@@ -78,6 +79,7 @@
   const capacidades = $derived(pessoas.map((pessoa) => capacidadeComBuffer(pessoa, abertas, config)));
   const capacidadeTotal = $derived(capacidades.reduce((soma, p) => soma + p.capacidade, 0));
   const excedenteSemana = $derived(analisarExcedente(abertas, gov.extrato, dados.pessoas));
+  const memoriaProjeto = $derived(consolidarMemoriaProjeto(dados, projeto));
   const consumoTempo = $derived(analisarConsumoTempo(abertas, excedenteSemana.codigosExcedente));
   const pdiSemana = $derived(calcularProbabilidadePdi(historico, abertas, sle, metaDoMes(sexta), excedenteSemana.totalHoras, capacidadeTotal));
   const cardsComEtapas = $derived(aplicarEtapas(cards, gov));
@@ -316,6 +318,7 @@
         {semana}
         {historico}
         cardsAbertos={abertas}
+        memoria={memoriaProjeto}
         {capacidadeTotal}
         numDevs={pessoas.length || 1}
         bufferPct={config.bufferPct}

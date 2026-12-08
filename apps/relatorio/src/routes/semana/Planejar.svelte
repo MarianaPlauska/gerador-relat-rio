@@ -17,6 +17,7 @@
     type ConfigFluxo, type MapaSle,
   } from '#lib/fluxo/motorFluxo.ts';
   import { analisarExcedente } from '#lib/previsao/analiseTempo.ts';
+  import { consolidarMemoriaProjeto, registrarMemoriaSemana, resumirMemoriaAcumulada } from '#lib/previsao/memoriaHistorica.ts';
   import { calcularMarkovAtraso, estimarRiscoMarkovCard } from '#lib/previsao/motorProbabilistico.ts';
   import { carregarGitMd, correlacionarDemanda, parseMarkdownGit, salvarGitMd, type ItemGitMd } from '#lib/correlacao/motorCorrelacao.ts';
   import BlocoCorrelacao from './BlocoCorrelacao.svelte';
@@ -85,6 +86,8 @@
   const excedente = $derived(analisarExcedente(abertas, gov.extrato, dados.pessoas));
   const codigosExcedente = $derived(new Set(excedente.codigosExcedente.map((c) => c.toUpperCase())));
   const cardsExcedentes = $derived(abertas.filter((card) => codigosExcedente.has(card.codigo.trim().toUpperCase())));
+  const memoriaProjeto = $derived(consolidarMemoriaProjeto(dados, projeto));
+  const memoriaResumo = $derived(resumirMemoriaAcumulada(memoriaProjeto));
   const markovProjeto = $derived(calcularMarkovAtraso({
     historico,
     cardsAbertos: abertas,
@@ -93,6 +96,7 @@
     excedenteHoras: excedente.totalHoras,
     excedenteCards: excedente.totalCards,
     capacidadeTotal,
+    memoriaResumo,
   }));
   let filtroPessoa = $state('todos');
   let filtroRisco = $state('todas');
@@ -819,6 +823,15 @@
     if (sim) g.extratoApresentadoEm = agoraLocal();
     else delete g.extratoApresentadoEm;
     publicarGov();
+    registrarMemoriaSemana({
+      dados: $state.snapshot(dados) as Dados,
+      semana,
+      projeto,
+      cards,
+      gov: g,
+      evento: 'congelamento',
+      gitMd,
+    });
     await gravarAgora();
   }
 
@@ -840,6 +853,15 @@
       }),
     };
     publicarGov();
+    registrarMemoriaSemana({
+      dados: $state.snapshot(dados) as Dados,
+      semana,
+      projeto,
+      cards,
+      gov: g,
+      evento: 'congelamento',
+      gitMd,
+    });
     await gravarAgora();
   }
 
@@ -1495,11 +1517,20 @@
         />
       </div>
       {#if correlacaoSelecionada}
+        {@const depCodigo = (gov.dependenciaPorItem?.[card.codigo] ?? '').trim().toUpperCase()}
+        {@const depCard = depCodigo ? cards.find((c) => c.codigo.trim().toUpperCase() === depCodigo) : undefined}
+        {@const dependenciaAberta = !!depCodigo && (!depCard || !estaConcluido(depCard))}
+        {@const diasFolgaPrazo = assumido ? Math.round((Date.parse(`${assumido}T12:00:00Z`) - Date.parse(`${hoje}T12:00:00Z`)) / 86_400_000) : undefined}
         {@const riscoMarkov = estimarRiscoMarkovCard(card, {
           markovProjeto,
           ehExcedente: ehExcedenteCard,
           prazoApertado: !!assumido && assumido < sugerido,
           precisaFatiar: tamanho.fatiar,
+          dependenciaAberta,
+          responsavelNome: nome(dono(card)),
+          diasFolgaPrazo,
+          memoriaResumo,
+          excedentesSemana: excedente.totalCards,
         })}
         <BlocoCorrelacao
           {card}

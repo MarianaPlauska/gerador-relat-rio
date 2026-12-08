@@ -4,6 +4,7 @@
   import { metaDoMes } from '#lib/governanca.ts';
   import { acharModelo, blocosDoRelatorio, chaveDoRelatorio } from '#lib/modelos.ts';
   import { baixarPdf } from '#lib/pdf.ts';
+  import { registrarMemoriaSemana } from '#lib/previsao/memoriaHistorica.ts';
   import { contextoDoRelatorio, periodoDaSemana } from '#lib/semana.ts';
   import { painelExecutivo } from '#lib/textosExecutivo.ts';
   import { Button, DataTable, EmptyState, Icon, MetricCard, SegmentedControl, Select, StatusLozenge } from '#lib/ui/index.ts';
@@ -113,8 +114,17 @@
     erro = '';
     try
     {
-      garantirGov().revisaoSextaFeita = true;
+      const g = garantirGov();
+      g.revisaoSextaFeita = true;
       publicarGov();
+      registrarMemoriaSemana({
+        dados: $state.snapshot(dados) as Dados,
+        semana,
+        projeto,
+        cards,
+        gov: g,
+        evento: 'fechamento',
+      });
       gravarAgora();
       await baixarFechamento();
     }
