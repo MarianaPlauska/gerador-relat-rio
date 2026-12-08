@@ -504,6 +504,7 @@
   function abrirDemanda(codigo: string)
   {
     aberta = codigo;
+    buscaDependencia = '';
     gavetaDemanda = true;
   }
 
@@ -762,6 +763,86 @@
     ...CAUSAS_RAPIDAS.map((c) => ({ id: c, label: c })),
     { id: '__outro__', label: 'Outro (escrever)' },
   ];
+
+  let buscaDependencia = $state('');
+
+  const todasDemandasProjeto = $derived.by(() =>
+  {
+    const mapa = new Map<string, { codigo: string; titulo: string }>();
+    const registrar = (c: CardSnapshot) =>
+    {
+      const cod = c.codigo.trim().toUpperCase();
+      if (!cod || mapa.has(cod)) return;
+      mapa.set(cod, { codigo: cod, titulo: (c.titulo || c.assunto || 'Sem título').trim() });
+    };
+    for (const c of cards) registrar(c);
+    for (const c of foto?.cards ?? []) registrar(c);
+    for (const item of fotosDoProjeto(dados, projeto, true))
+    {
+      for (const c of item.cards ?? []) registrar(c);
+    }
+    return [...mapa.values()].sort((a, b) => a.codigo.localeCompare(b.codigo, 'pt-BR'));
+  });
+
+  function opcoesDependencia(codigoAtual: string): { id: string; label: string }[]
+  {
+    const atualNorm = codigoAtual.trim().toUpperCase();
+    const selecionadaDep = (gov.dependenciaPorItem?.[codigoAtual] ?? '').trim().toUpperCase();
+    const termo = normalizarTexto(buscaDependencia);
+    const filtradas = todasDemandasProjeto.filter((item) =>
+    {
+      if (item.codigo === atualNorm) return false;
+      if (item.codigo === selecionadaDep) return true;
+      if (!termo) return true;
+      return normalizarTexto(`${item.codigo} ${item.titulo}`).includes(termo);
+    });
+    return [
+      { id: '', label: 'Nenhuma dependência' },
+      ...filtradas.slice(0, 60).map((item) => ({ id: item.codigo, label: `${item.codigo} · ${item.titulo}` })),
+    ];
+  }
+
+  function definirDependencia(codigo: string, dependeDe: string)
+  {
+    const g = garantirGov();
+    g.dependenciaPorItem = { ...g.dependenciaPorItem };
+    const limpo = dependeDe.trim().toUpperCase();
+    if (limpo && limpo !== codigo.trim().toUpperCase()) g.dependenciaPorItem[codigo] = limpo;
+    else delete g.dependenciaPorItem[codigo];
+    publicarGov();
+    gravarAgora();
+  }
+
+  function definirExcedenteCampo(codigo: string, campo: 'motivo' | 'impactoTexto', valor: string)
+  {
+    const g = garantirGov();
+    const atual = { ...(g.excedentePorItem?.[codigo] ?? {}) };
+    const limpo = valor.trim();
+    if (limpo) atual[campo] = valor;
+    else delete atual[campo];
+    g.excedentePorItem = { ...g.excedentePorItem };
+    if (atual.motivo?.trim() || atual.impactoTexto?.trim() || atual.impactados?.length) g.excedentePorItem[codigo] = atual;
+    else delete g.excedentePorItem[codigo];
+    publicarGov();
+    gravarAgora();
+  }
+
+  function alternarImpactadoExcedente(codigoExc: string, codigoImpactado: string)
+  {
+    const g = garantirGov();
+    const atual = { ...(g.excedentePorItem?.[codigoExc] ?? {}) };
+    const lista = atual.impactados ?? [];
+    const prox = lista.includes(codigoImpactado)
+      ? lista.filter((c) => c !== codigoImpactado)
+      : [...lista, codigoImpactado];
+    if (prox.length) atual.impactados = prox;
+    else delete atual.impactados;
+    g.excedentePorItem = { ...g.excedentePorItem };
+    if (atual.motivo?.trim() || atual.impactoTexto?.trim() || atual.impactados?.length) g.excedentePorItem[codigoExc] = atual;
+    else delete g.excedentePorItem[codigoExc];
+    publicarGov();
+    gravarAgora();
+  }
 
   function definirCausa(codigo: string, valor: string)
   {
@@ -1477,6 +1558,58 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
           aodigitar={(valor) => definirCausa(card.codigo, valor)}
         />
       {/if}
+      <div class="bloco-gaveta">
+        <Input
+          label="Filtrar dependência (código ou título)"
+          bind:value={buscaDependencia}
+          placeholder="Ex.: DEV-042 ou CAT"
+        />
+        <Select
+          label="Depende de"
+          value={gov.dependenciaPorItem?.[card.codigo] ?? ''}
+          options={opcoesDependencia(card.codigo)}
+          aomudar={(valor) => definirDependencia(card.codigo, valor)}
+        />
+      </div>
+      {#if codigosExcedente.has(card.codigo.toUpperCase())}
+        {@const infoExc = gov.excedentePorItem?.[card.codigo]}
+        {@const outrasSemana = abertas.filter((c) => c.codigo !== card.codigo)}
+        <div class="bloco-gaveta">
+          <h3>Justificativa do excedente</h3>
+          <Input
+            label="Por que precisou entrar?"
+            value={infoExc?.motivo ?? ''}
+            placeholder="Ex.: Urgência do cliente / bug crítico em produção"
+            aodigitar={(valor) => definirExcedenteCampo(card.codigo, 'motivo', valor)}
+          />
+          <div class="impacto-campo">
+            <p class="rotulo-campo">O que atrasou por causa disso?</p>
+            {#if outrasSemana.length}
+              <ul class="lista-impactados">
+                {#each outrasSemana as outro (outro.codigo)}
+                  <li>
+                    <label class="linha-impactado">
+                      <input
+                        type="checkbox"
+                        checked={(infoExc?.impactados ?? []).includes(outro.codigo)}
+                        onchange={() => alternarImpactadoExcedente(card.codigo, outro.codigo)}
+                      />
+                      <code>{outro.codigo}</code>
+                      <span title={outro.titulo || outro.assunto || 'Sem título'}>{outro.titulo || outro.assunto || 'Sem título'}</span>
+                    </label>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            <Input
+              label="Outro impacto (texto livre)"
+              value={infoExc?.impactoTexto ?? ''}
+              placeholder="Ex.: Deslocou entregas previstas para sexta"
+              aodigitar={(valor) => definirExcedenteCampo(card.codigo, 'impactoTexto', valor)}
+            />
+          </div>
+        </div>
+      {/if}
       <h3>Quebra em etapas</h3>
       {#each etapas as etapa, indice (`${card.codigo}-${indice}`)}
         <div class="etapa">
@@ -1707,12 +1840,70 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
     border-radius: var(--radius-control);
     background: var(--color-surface);
   }
-  .grupo-pessoa
+  .grupo-pessoa,
+  .bloco-gaveta
   {
     display: grid;
     gap: var(--space-8);
     padding-top: var(--space-12);
     border-top: 1px solid var(--color-line);
+  }
+  .impacto-campo
+  {
+    display: grid;
+    gap: var(--space-8);
+  }
+  .rotulo-campo
+  {
+    margin: 0;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-label);
+    font-weight: 600;
+  }
+  .lista-impactados
+  {
+    display: grid;
+    gap: 0;
+    max-height: 168px;
+    overflow: auto;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--color-line);
+    list-style: none;
+  }
+  .lista-impactados li
+  {
+    border-bottom: 1px solid var(--color-line);
+    font-size: var(--font-size-sm);
+  }
+  .linha-impactado
+  {
+    display: grid;
+    grid-template-columns: auto 5.2rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-8);
+    padding: var(--space-4) 0;
+    cursor: pointer;
+  }
+  .linha-impactado input
+  {
+    margin: 0;
+    accent-color: var(--color-accent);
+    cursor: pointer;
+  }
+  .linha-impactado code
+  {
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+  }
+  .linha-impactado span
+  {
+    overflow: hidden;
+    color: var(--color-ink);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .dropzone
   {

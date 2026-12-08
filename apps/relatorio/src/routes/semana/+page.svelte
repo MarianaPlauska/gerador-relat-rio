@@ -11,7 +11,9 @@
   import { retornosResumo } from '#lib/retornosResumo.svelte.ts';
   import { analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi } from '#lib/semana/analiseTempo.ts';
   import { analisarSemanaPorCategoria, fotoAnteriorDoProjeto } from '#lib/semana/classificacao.ts';
+  import { montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas } from '#lib/semana/impactoSemana.ts';
   import { chaveLinkVivo, desativarLinkVivo, publicarOuAtualizarLinkVivo } from '#lib/semana/linkVivo.ts';
+  import MapaDependencias from '#lib/semana/MapaDependencias.svelte';
   import { baixarXlsxSemana } from '#lib/semana/xlsxSemana.ts';
   import { lerSessao } from '#lib/sessao.ts';
   import { lerContextoBarra } from '#lib/shell/contexto.ts';
@@ -93,6 +95,36 @@
   const excedenteSemana = $derived(analisarExcedente(abertas, gov.extrato, dados.pessoas));
   const consumoTempo = $derived(analisarConsumoTempo(abertas, excedenteSemana.codigosExcedente));
   const pdiSemana = $derived(calcularProbabilidadePdi(historico, abertas, sle, metaDoMes(sexta), excedenteSemana.totalHoras, capacidadeTotal));
+  const cardsComEtapas = $derived(aplicarEtapas(cards, gov));
+  const excedentesImpacto = $derived(montarExcedentesImpacto(abertas, gov, dados.pessoas, excedenteSemana.codigosExcedente));
+  const cadeiasDependencia = $derived(montarCadeiasDependencia(cardsComEtapas, gov, dados.pessoas, hoje));
+  const quadroPessoas = $derived(montarQuadroPessoas(cardsComEtapas, gov, dados.pessoas, hoje, excedenteSemana.codigosExcedente));
+  const fmtHoras = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  const tabelaExcedentes = $derived(excedentesImpacto.map((item) => ({
+    id: item.codigo,
+    tone: 'warn' as const,
+    cells: {
+      codigo: item.codigo,
+      demanda: item.titulo,
+      pessoa: item.responsavel,
+      horas: item.horas ? `${fmtHoras(item.horas)}h` : '—',
+      motivo: item.motivo || 'Não informado',
+      impacto: item.resumoImpacto,
+    },
+  })));
+  const tabelaQuadroPessoas = $derived(quadroPessoas.map((p) => ({
+    id: p.pessoaId,
+    deviation: p.emAtraso > 0 || p.ocupacaoPct > 100,
+    cells: {
+      pessoa: p.nome,
+      planejado: `${p.planejadoQtd} (${fmtHoras(p.planejadoHoras)}h)`,
+      excedente: p.excedenteQtd ? `${p.excedenteQtd} (${fmtHoras(p.excedenteHoras)}h)` : '—',
+      concluidas: String(p.concluidas),
+      atraso: p.emAtraso ? `${p.emAtraso}${p.resumoAtrasos ? ` · ${p.resumoAtrasos}` : ''}` : '0',
+      prazo: p.pctNoPrazo === null ? '—' : `${p.pctNoPrazo}%`,
+      carga: p.capacidadeHoras > 0 ? `${fmtHoras(p.cargaHoras)}h / ${fmtHoras(p.capacidadeHoras)}h · ${p.ocupacaoPct}%` : `${fmtHoras(p.cargaHoras)}h`,
+    },
+  })));
   const temGraficos = $derived(
     (excedenteSemana.porPessoa.length ? 1 : 0)
     + (consumoTempo.palavrasChave.length ? 1 : 0)
@@ -644,6 +676,47 @@
           {/each}
         </p>
       {/if}
+      {#if quadroPessoas.length}
+        <section class="bloco-visao" aria-label="Números por pessoa">
+          <h2>Números por pessoa</h2>
+          <DataTable
+            columns={[
+              { id: 'pessoa', label: 'Pessoa', kind: 'text' },
+              { id: 'planejado', label: 'Planejado', kind: 'metric' },
+              { id: 'excedente', label: 'Excedente', kind: 'metric' },
+              { id: 'concluidas', label: 'Concluídas', kind: 'metric' },
+              { id: 'atraso', label: 'Em atraso', kind: 'text' },
+              { id: 'prazo', label: '% no prazo', kind: 'metric' },
+              { id: 'carga', label: 'Carga vs. Capacidade', kind: 'metric' },
+            ]}
+            rows={tabelaQuadroPessoas}
+            caption="Quadro individual de entregas, excedentes, atrasos e ocupação na semana"
+          />
+        </section>
+      {/if}
+      {#if excedentesImpacto.length}
+        <section class="bloco-visao" aria-label="Excedentes e impacto no plano">
+          <h2>Excedentes e Impacto no Plano</h2>
+          <DataTable
+            columns={[
+              { id: 'codigo', label: 'Card', kind: 'code' },
+              { id: 'demanda', label: 'Excedente', kind: 'text' },
+              { id: 'pessoa', label: 'Responsável', kind: 'text' },
+              { id: 'horas', label: 'Horas', kind: 'metric' },
+              { id: 'motivo', label: 'Por que entrou', kind: 'text' },
+              { id: 'impacto', label: 'O que atrasou', kind: 'text' },
+            ]}
+            rows={tabelaExcedentes}
+            caption="Demandas que entraram após o congelamento e entregas deslocadas"
+          />
+        </section>
+      {/if}
+      {#if cadeiasDependencia.length}
+        <section class="bloco-visao" aria-label="Mapa de dependências">
+          <h2>Mapa de Dependências</h2>
+          <MapaDependencias cadeias={cadeiasDependencia} />
+        </section>
+      {/if}
       <div class="grade">
         {#if excedenteSemana.porPessoa.length}
           <BarChart
@@ -871,6 +944,19 @@
   {
     display: grid;
     gap: var(--space-16);
+  }
+  .bloco-visao
+  {
+    display: grid;
+    gap: var(--space-8);
+  }
+  .bloco-visao h2
+  {
+    margin: 0;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: var(--font-size-md);
+    font-weight: 600;
   }
   .painel-pdi
   {

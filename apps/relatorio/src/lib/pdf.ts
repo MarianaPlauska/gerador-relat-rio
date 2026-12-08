@@ -26,6 +26,7 @@ import { explicarSituacao, formatarEmissao } from './situacao.ts';
 import { MODELOS_EXECUTIVOS, painelExecutivo } from './textosExecutivo.ts';
 import { analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi } from './semana/analiseTempo.ts';
 import { analisarSemanaPorCategoria, classificarDemanda, fotoAnteriorDoProjeto } from './semana/classificacao.ts';
+import { dependenciaExplicita, montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas, resolverMotivoAtraso, svgMapaDependencias } from './semana/impactoSemana.ts';
 
 const LARGURA = 515;
 const corTendencia: Record<Tendencia, string> = { melhorou: cores.verde, piorou: cores.vermelho, igual: cores.suave, neutra: cores.suave };
@@ -751,34 +752,84 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       if (notas.redacao?.fila?.trim()) conteudo.push(p(tx(notas.redacao.fila)));
     }
     const govSemana = dados.governancaSemanal?.[atual.inicio] ?? {};
+    const abertasSemanaPdf = cards.filter((c) => !estaConcluido(c));
+    const excedenteSemanaPdf = analisarExcedente(abertasSemanaPdf, govSemana.extrato, dados.pessoas);
+    const excedentesImpactoPdf = montarExcedentesImpacto(abertasSemanaPdf, govSemana, dados.pessoas, excedenteSemanaPdf.codigosExcedente);
+    const cadeiasDepPdf = montarCadeiasDependencia(cards, govSemana, dados.pessoas, corte);
+    const quadroPessoasPdf = montarQuadroPessoas(cards, govSemana, dados.pessoas, corte, excedenteSemanaPdf.codigosExcedente);
     if (comDemandas && auditoria.compromissos.length)
     {
       const traco = { text: '—', fontSize: 8, color: cores.suave, alignment: 'center' as const };
       const causaDeItem = (item: (typeof auditoria.compromissos)[number]): string =>
       {
-        const manual = govSemana.causaPorItem?.[item.codigo]?.trim();
-        if (manual) return manual;
+        const prioritario = resolverMotivoAtraso(item.codigo, { cards, gov: govSemana, pessoas: dados.pessoas });
+        if (prioritario) return prioritario;
         if (item.causa) return ROTULO_CAUSA[item.causa];
         const card = porCodigo.get(item.codigo);
-        const relacionados = (card?.cardsRelacionados ?? []).map((c) => c.trim()).filter(Boolean);
-        if (relacionados.length) return `Aguardando ${relacionados.join(', ')}`;
         if (item.dependencia?.trim()) return tx(item.dependencia.replace(/^depende de\s+/i, 'Aguardando '));
         if (card && classificarDemanda(card) === 'suporte') return 'Demanda de suporte';
         if ((item.atrasoDias ?? 0) > 0 || card?.situacao === 'atrasado' || card?.ritmoPainel === 'atrasado') return 'Acima do prazo previsto';
         if (card?.etapaAtualStatus === 'parada_na_fila' || /parad|bloquead|aguard/i.test(card?.statusCard ?? '')) return 'Parada na fila';
         return '';
       };
-      conteudo.push(tabela('Compromissos com prazo ou dependência', ['Demanda', 'Prazo', 'Dependência', 'Causa', 'Atraso'], auditoria.compromissos.map((item) =>
+      conteudo.push(tabela('Compromissos com prazo ou dependência', ['Demanda', 'Prazo', 'Dependência', 'Motivo do atraso / causa', 'Atraso'], auditoria.compromissos.map((item) =>
       {
         const causa = causaDeItem(item);
+        const dep = dependenciaExplicita(item.codigo, cards, govSemana) || item.dependencia?.trim() || '';
         return [
           { text: item.titulo ? `${item.codigo}: ${tx(item.titulo)}` : item.codigo, fontSize: 8 },
           item.prazo ? { text: dataCurta(item.prazo), font: 'Maquina', fontSize: 8 } : traco,
-          item.dependencia?.trim() ? { text: tx(item.dependencia), fontSize: 8 } : traco,
+          dep ? { text: tx(dep), fontSize: 8 } : traco,
           causa ? { text: tx(causa), fontSize: 8 } : traco,
           item.atrasoDias ? { text: `${item.atrasoDias} ${item.atrasoDias === 1 ? 'dia' : 'dias'}`, font: 'Maquina', fontSize: 8 } : traco,
         ];
       }), ['*', 52, 84, 96, 44], 'descrição da demanda e governança da semana'));
+    }
+    if (excedentesImpactoPdf.length)
+    {
+      conteudo.push(h1('Excedentes e Impacto no Plano'));
+      conteudo.push(tabela(
+        'Demandas excedentes pós-congelamento e impacto nas entregas da semana',
+        ['Card', 'Excedente', 'Resp.', 'Horas', 'Por que entrou', 'O que atrasou'],
+        excedentesImpactoPdf.map((item) => [
+          { text: item.codigo, font: 'Maquina', bold: true, fontSize: 7.5 },
+          { text: tx(item.titulo), fontSize: 7.5 },
+          { text: item.responsavel.split(' ')[0] ?? item.responsavel, fontSize: 7.5 },
+          direita(item.horas ? `${casa(item.horas)}h` : '—', { font: 'Maquina', fontSize: 7.5 }),
+          { text: tx(item.motivo || 'Não informado'), fontSize: 7.5 },
+          { text: tx(item.resumoImpacto), fontSize: 7.5 },
+        ]),
+        [46, '*', 50, 34, 88, 92],
+        'governança semanal e extrato congelado',
+      ));
+    }
+    if (cadeiasDepPdf.length)
+    {
+      const svgDep = svgMapaDependencias(cadeiasDepPdf, 450);
+      if (svgDep)
+      {
+        conteudo.push(h1('Mapa de Dependências'));
+        conteudo.push(figura('Cadeias de dependência ativas na semana', svgDep, 450, 'dependências registradas e status das tarefas'));
+      }
+    }
+    if (quadroPessoasPdf.length)
+    {
+      conteudo.push(h1('Números por pessoa'));
+      conteudo.push(tabela(
+        'Quadro individual de entregas, excedentes, atrasos e ocupação na semana',
+        ['Pessoa', 'Planejado', 'Excedente', 'Concl.', 'Em atraso', '% prazo', 'Carga vs. Cap.'],
+        quadroPessoasPdf.map((p) => [
+          { text: p.nome, fontSize: 7.5 },
+          direita(`${p.planejadoQtd} (${casa(p.planejadoHoras)}h)`, { font: 'Maquina', fontSize: 7.5 }),
+          direita(p.excedenteQtd ? `${p.excedenteQtd} (${casa(p.excedenteHoras)}h)` : '—', { font: 'Maquina', fontSize: 7.5 }),
+          direita(String(p.concluidas), { font: 'Maquina', fontSize: 7.5 }),
+          { text: p.emAtraso ? tx(`${p.emAtraso}${p.resumoAtrasos ? ` · ${p.resumoAtrasos}` : ''}`) : '0', fontSize: 7.5, color: p.emAtraso ? cores.vermelho : cores.suave },
+          direita(p.pctNoPrazo === null ? '—' : `${p.pctNoPrazo}%`, { font: 'Maquina', fontSize: 7.5 }),
+          direita(p.capacidadeHoras > 0 ? `${casa(p.cargaHoras)}h / ${casa(p.capacidadeHoras)}h · ${p.ocupacaoPct}%` : `${casa(p.cargaHoras)}h`, { font: 'Maquina', fontSize: 7.5, color: p.ocupacaoPct > 100 ? cores.vermelho : cores.tinta }),
+        ]),
+        [68, 52, 52, 30, '*', 36, 78],
+        'leitura da semana e capacidade cadastrada',
+      ));
     }
     if (comCategorias && (analiseCategorias.pessoas.length || analiseCategorias.demandas.length))
     {
