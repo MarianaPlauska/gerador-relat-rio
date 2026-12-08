@@ -7,7 +7,7 @@
   import { nuvem } from '#lib/nuvem.svelte.ts';
   import { retornosResumo } from '#lib/retornosResumo.svelte.ts';
   import { dataCurta, semanasDisponiveis } from '#lib/semana.ts';
-  import { chaveLinkVivo, desativarLinkVivo, publicarOuAtualizarLinkVivo } from '#lib/semana/linkVivo.ts';
+  import { chaveLinkVivo, desativarLinkVivo, publicarOuAtualizarLinkVivo } from '#lib/exportacao/linkVivo.ts';
   import { lerSessao } from '#lib/sessao.ts';
   import { lerContextoBarra, listarProjetos } from '#lib/shell/contexto.ts';
   import { Button, EmptyState, Icon, Input, Select, SideDrawer, StatusLozenge } from '#lib/ui/index.ts';
@@ -70,7 +70,7 @@
   let aviso = $state('');
   let erro = $state('');
 
-  const hora = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 16)}` : '—');
+  const hora = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 16)}` : '-');
   const textoSemana = (segunda: string) => `${dataCurta(segunda)} a ${dataCurta(somarDias(segunda, 4))}`;
 
   function sugerirElaboradoPor(): string
@@ -250,7 +250,7 @@
   <header class="topo">
     <div>
       <h1>Links ao vivo</h1>
-      <p class="nota">Links públicos que atualizam sozinhos sempre que você edita o Diário ou a Semana — a gestão acompanha sem precisar de login.</p>
+      <p class="nota">Links públicos que atualizam sozinhos quando você edita o Diário ou a Semana, sem precisar de login.</p>
     </div>
     <div class="acoes">
       <Button variant={retornosResumo.duvidas > 0 ? 'danger' : 'secondary'} onclick={() => goto('/retornos')}>

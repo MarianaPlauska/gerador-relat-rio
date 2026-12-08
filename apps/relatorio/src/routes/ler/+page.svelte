@@ -2,9 +2,9 @@
   import { agoraLocal, codigoValido, nomesMarca, type MarcaInterativa, type Publicacao } from '@supervisao/core';
   import { page } from '$app/state';
   import { enviarResposta, ouvirPublicacao } from '#lib/links.ts';
-  import { ehEspelhoSemana, type EspelhoSemanaPublico } from '#lib/semana/linkVivo.ts';
+  import { ehEspelhoSemana, type EspelhoSemanaPublico } from '#lib/exportacao/linkVivo.ts';
   import MapaDependencias from '#lib/semana/MapaDependencias.svelte';
-  import { baixarPdfEspelho } from '#lib/semana/pdfEspelho.ts';
+  import { baixarPdfEspelho } from '#lib/exportacao/pdfEspelho.ts';
   import
   {
     BarChart, Button, DataTable, EmptyState, Icon, IconButton, Input, LineChart, MetricBar, MetricCard, SegmentedControl, StatusLozenge,
@@ -208,8 +208,8 @@
   });
 
   const horas = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-  const hora = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 16)}` : '—');
-  const num = (v?: number, sinal = false) => (v === undefined ? '—' : sinal && v > 0 ? `+${v}` : String(v));
+  const hora = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 16)}` : '-');
+  const num = (v?: number, sinal = false) => (v === undefined ? '-' : sinal && v > 0 ? `+${v}` : String(v));
 
   const colunasDemandas = [
     { id: 'codigo', label: 'Card', kind: 'code' as const },
@@ -233,7 +233,7 @@
         categoria: ehExc ? `${d.categoriaLabel} · Excedente` : d.categoriaLabel,
         pessoa: d.responsavel,
         prioridade: d.prioridade,
-        horas: d.horas ? `${horas(d.horas)}h` : '—',
+        horas: d.horas ? `${horas(d.horas)}h` : '-',
         prazo: d.prazo,
       },
     };
@@ -306,7 +306,7 @@
       codigo: item.codigo,
       demanda: item.titulo,
       pessoa: item.responsavel,
-      horas: item.horas ? `${horas(item.horas)}h` : '—',
+      horas: item.horas ? `${horas(item.horas)}h` : '-',
       motivo: item.motivo || 'Não informado',
       impacto: item.resumoImpacto,
     },
@@ -328,17 +328,17 @@
     cells: {
       pessoa: p.nome,
       planejado: `${p.planejadoQtd} (${horas(p.planejadoHoras)}h)`,
-      excedente: p.excedenteQtd ? `${p.excedenteQtd} (${horas(p.excedenteHoras)}h)` : '—',
+      excedente: p.excedenteQtd ? `${p.excedenteQtd} (${horas(p.excedenteHoras)}h)` : '-',
       concluidas: String(p.concluidas),
       atraso: p.emAtraso ? `${p.emAtraso}${p.resumoAtrasos ? ` · ${p.resumoAtrasos}` : ''}` : '0',
-      prazo: p.pctNoPrazo === null ? '—' : `${p.pctNoPrazo}%`,
+      prazo: p.pctNoPrazo === null ? '-' : `${p.pctNoPrazo}%`,
       carga: p.capacidadeHoras > 0 ? `${horas(p.cargaHoras)}h / ${horas(p.capacidadeHoras)}h · ${p.ocupacaoPct}%` : `${horas(p.cargaHoras)}h`,
     },
   })));
 
   const linhasCompromissos = $derived((espelho?.compromissos ?? []).map((c) => ({
     id: c.codigo,
-    deviation: c.atraso !== '—',
+    deviation: c.atraso !== '-' && c.atraso !== '\u2014',
     cells: {
       codigo: c.codigo,
       demanda: c.titulo,
@@ -852,7 +852,7 @@
             {#if secao.intro}<p class="nota">{secao.intro}</p>{/if}
             <ul class="destaques">
               {#each secao.itens as item (item.id)}
-                <li>{item.texto}{item.detalhe ? ` — ${item.detalhe}` : ''}</li>
+                <li>{item.texto}{item.detalhe ? `: ${item.detalhe}` : ''}</li>
               {/each}
             </ul>
           {/if}

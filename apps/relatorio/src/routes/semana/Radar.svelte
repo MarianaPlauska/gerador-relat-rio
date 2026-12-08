@@ -3,13 +3,7 @@
   import type { Dados, GovernancaSemana } from '#lib/armazenamento.ts';
   import { copiar } from '#lib/saidas.ts';
   import { dataCurta } from '#lib/semana.ts';
-  import Button from '#lib/ui/Button.svelte';
-  import DataTable from '#lib/ui/DataTable.svelte';
-  import EmptyState from '#lib/ui/EmptyState.svelte';
-  import Input from '#lib/ui/Input.svelte';
-  import Select from '#lib/ui/Select.svelte';
-  import SideDrawer from '#lib/ui/SideDrawer.svelte';
-  import StatusLozenge from '#lib/ui/StatusLozenge.svelte';
+  import { Button, DataTable, EmptyState, Input, Select, SideDrawer, StatusLozenge } from '#lib/ui/index.ts';
   import
   {
     cardParaPausar, categoriaDoTipo, novoPrazoSugerido, progressoDe, radar48h, scriptRenegociacao,
@@ -82,7 +76,7 @@
     id: codigo,
     cells: {
       codigo,
-      de: reneg.prazoOriginal ? dataCurta(reneg.prazoOriginal) : '—',
+      de: reneg.prazoOriginal ? dataCurta(reneg.prazoOriginal) : '-',
       para: dataCurta(reneg.prazoNovo),
       em: `${dataCurta(reneg.em.slice(0, 10))} ${reneg.em.slice(11, 16)}`,
     },

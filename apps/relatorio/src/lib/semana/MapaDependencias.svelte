@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { CadeiaDependencia } from './impactoSemana.ts';
+  import type { CadeiaDependencia } from '#lib/governanca/impactoSemana.ts';
 
   let {
     cadeias,

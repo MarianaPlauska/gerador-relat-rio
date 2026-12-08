@@ -1,5 +1,5 @@
 import type { CardSnapshot } from '@supervisao/core';
-import { higienizarTextoPdf } from '../pdfHigiene.ts';
+import { higienizarTextoPdf } from '../exportacao/pdfHigiene.ts';
 import type { ResultadoCorrelacao } from './motorCorrelacao.ts';
 
 // Remove PII (e-mails, CNPJs, CPFs, telefones e nomes após rótulos de paciente/colaborador) antes de copiar ou enviar

@@ -1,4 +1,5 @@
-import { higienizarTextoPdf } from '../pdfHigiene.ts';
+import { higienizarTextoPdf } from '../exportacao/pdfHigiene.ts';
+import { anonimizarTexto } from './dossie.ts';
 
 export type ProvedorIaGratuita = 'cloudflare' | 'groq';
 
@@ -11,6 +12,9 @@ export interface ConfigIaOpcional
 }
 
 const CHAVE_CFG = 'orbis-ia-correlacao-cfg';
+
+export const DESCRICAO_MOTOR_LOCAL = 'O motor principal do OrbisOS roda 100% local (Monte Carlo, Lei de Little, Markov e busca local).';
+export const AVISO_IA_OPCIONAL = 'Apoio opcional: chave salva só neste navegador, com dados sensíveis anonimizados antes do envio (ZDR).';
 
 export const MODELO_PADRAO: Record<ProvedorIaGratuita, string> = {
   cloudflare: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
@@ -58,11 +62,12 @@ export function salvarConfigIa(cfg: ConfigIaOpcional): void
   }
 }
 
-export async function sintetizarComIaGratuita(dossieAnonimizado: string, cfg: ConfigIaOpcional): Promise<string>
+export async function sintetizarComIaGratuita(dossie: string, cfg: ConfigIaOpcional): Promise<string>
 {
   const token = cfg.token.trim();
-  if (!token) throw new Error('Informe o token da API gratuita (salvo apenas neste navegador).');
+  if (!token) throw new Error('Informe o token da API gratuita (salvo só neste navegador).');
 
+  const dossieAnonimizado = anonimizarTexto(dossie);
   const modelo = cfg.modelo.trim() || MODELO_PADRAO[cfg.provedor];
   let url = '';
   if (cfg.provedor === 'cloudflare')
@@ -89,7 +94,7 @@ export async function sintetizarComIaGratuita(dossieAnonimizado: string, cfg: Co
       messages: [
         {
           role: 'system',
-          content: 'Você analisa correlações técnicas entre tarefas e histórico de engenharia. Nunca invente dados e nunca use travessões.',
+          content: 'Você resume correlações técnicas com base apenas nos fatos enviados. Use português simples e direto. Nunca invente dados e nunca use travessões.',
         },
         {
           role: 'user',
