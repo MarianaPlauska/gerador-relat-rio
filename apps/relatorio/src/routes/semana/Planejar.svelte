@@ -13,11 +13,20 @@
   import { fotosDoProjeto, horasDaDemanda } from '#lib/visao.ts';
   import
   {
-    RECOMENDACAO_FATIAR, bufferPeloHistorico, calibracao, capacidadeComBuffer, emAndamento, rightSizing, sugerirPrazoSLE, wipPorPessoa,
+    RECOMENDACAO_FATIAR, bufferPeloHistorico, calibracao, capacidadeComBuffer, rightSizing, sugerirPrazoSLE, wipPorPessoa,
     type ConfigFluxo, type MapaSle,
   } from '#lib/fluxo/motorFluxo.ts';
-  import { analisarExcedente, calcularProbabilidadePdi } from '#lib/semana/analiseTempo.ts';
+  import { analisarExcedente } from '#lib/previsao/analiseTempo.ts';
+  import { calcularMarkovAtraso, estimarRiscoMarkovCard } from '#lib/previsao/motorProbabilistico.ts';
+  import { carregarGitMd, correlacionarDemanda, parseMarkdownGit, salvarGitMd, type ItemGitMd } from '#lib/correlacao/motorCorrelacao.ts';
+  import BlocoCorrelacao from './BlocoCorrelacao.svelte';
   import { aplicarEtapas, etapasVisiveis } from './etapas.ts';
+  import GavetaSimulador from './GavetaSimulador.svelte';
+  import
+  {
+    CAUSAS_RAPIDAS, OPCOES_CAUSA, OPCOES_CATEGORIA, OPCOES_PRIORIDADE, chaveDoCard, chaveUnicaCard, compararPrioridadeEPrazo,
+    donoDoCard, formatarHoras, normalizarTexto, numeroDe, prazoCsvDoCard,
+  } from './planejarHelpers.ts';
 
   let {
     dados,
@@ -59,42 +68,32 @@
   const capacidades = $derived(pessoas.map((pessoa) => capacidadeComBuffer(pessoa, abertas, config)));
   const wips = $derived(new Map(wipPorPessoa(cards, pessoas, config.wipMax).map((wip) => [wip.pessoaId, wip])));
   const calibrar = $derived(calibracao(dados.governancaSemanal, somarDias(semana, -7), config));
-  const dono = (card: CardSnapshot) => card.responsavelEtapaAtual ?? card.responsaveis[0];
+  const dono = donoDoCard;
   const nome = (id?: string) => dados.pessoas.find((pessoa) => pessoa.id === id)?.nome ?? id ?? 'Sem responsável';
-  const prazoCsv = (card: CardSnapshot) => card.vencimento ?? card.previsao;
+  const prazoCsv = prazoCsvDoCard;
   const prazoSle = (card: CardSnapshot) => sugerirPrazoSLE(card.sistema, card.abertura && card.abertura > semana ? card.abertura : semana, sle);
-  const pesoPrioridade = (prioridade?: string): number =>
-  {
-    const p = (prioridade ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    if (/critica|urgent/.test(p)) return 0;
-    if (/\balta\b/.test(p)) return 1;
-    if (/normal|media/.test(p)) return 2;
-    if (/baixa/.test(p)) return 3;
-    return 4;
-  };
-  const compararPrioridadeEPrazo = (a: CardSnapshot, b: CardSnapshot): number =>
-  {
-    const pa = pesoPrioridade(a.prioridadeCard);
-    const pb = pesoPrioridade(b.prioridadeCard);
-    if (pa !== pb) return pa - pb;
-    const da = (gov.prazoAssumido?.[a.codigo] ?? prazoCsv(a) ?? '9999-99-99').slice(0, 10);
-    const db = (gov.prazoAssumido?.[b.codigo] ?? prazoCsv(b) ?? '9999-99-99').slice(0, 10);
-    if (da !== db) return da.localeCompare(db);
-    return a.codigo.localeCompare(b.codigo, 'pt-BR');
-  };
   const linhas = $derived([...abertas]
-    .sort(compararPrioridadeEPrazo)
+    .sort((a, b) => compararPrioridadeEPrazo(a, b, gov))
     .map((card) => ({ card, sugerido: prazoSle(card), tamanho: rightSizing(card, sle, config) })));
   const riscos = $derived(linhas.filter(({ card, sugerido, tamanho }) =>
   {
     const assumido = (gov.prazoAssumido?.[card.codigo] ?? prazoCsv(card) ?? '').slice(0, 10);
     return tamanho.fatiar || (!!assumido && assumido < sugerido);
   }));
-  const horas = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  const horas = formatarHoras;
   const codigosRisco = $derived(new Set(riscos.map(({ card }) => card.codigo)));
   const excedente = $derived(analisarExcedente(abertas, gov.extrato, dados.pessoas));
   const codigosExcedente = $derived(new Set(excedente.codigosExcedente.map((c) => c.toUpperCase())));
   const cardsExcedentes = $derived(abertas.filter((card) => codigosExcedente.has(card.codigo.trim().toUpperCase())));
+  const markovProjeto = $derived(calcularMarkovAtraso({
+    historico,
+    cardsAbertos: abertas,
+    wipAtual: abertas.length,
+    wipMeta: Math.max(1, pessoas.length) * Math.max(1, config.wipMax),
+    excedenteHoras: excedente.totalHoras,
+    excedenteCards: excedente.totalCards,
+    capacidadeTotal,
+  }));
   let filtroPessoa = $state('todos');
   let filtroRisco = $state('todas');
   const opcoesPessoa = $derived([
@@ -130,7 +129,7 @@
       codigo: item.codigo,
       demanda: item.titulo,
       pessoa: item.responsavel,
-      horas: item.horas ? `${horas(item.horas)}h` : '—',
+      horas: item.horas ? `${horas(item.horas)}h` : '-',
       motivo: item.motivo,
     },
   })));
@@ -139,12 +138,6 @@
   let gavetaCapacidade = $state(false);
   let gavetaAdicionar = $state(false);
   let simuladorAberto = $state(false);
-  let simuladorPessoa = $state('');
-  let urgenciaSelecionada = $state('__nova__');
-  let nomeUrgencia = $state('');
-  let horasUrgencia = $state('6');
-  let cardsAdiados = $state<string[]>([]);
-  let feedbackSimulador = $state('');
   let gavetaAjuda = $state(false);
   let pessoaAbertaId = $state('');
   let gavetaPessoa = $state(false);
@@ -197,15 +190,6 @@
     mudancas: string[];
   };
 
-  const normalizarTexto = (texto?: string) => (texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g, ' ').trim();
-  const chaveUnicaCard = (codigo?: string, titulo?: string): string =>
-  {
-    const match = (codigo ?? '').match(/\d+/);
-    if (match) return `num:${String(parseInt(match[0], 10))}`;
-    const texto = normalizarTexto(titulo);
-    return texto ? `titulo:${texto}` : '';
-  };
-  const chaveDoCard = (card: CardSnapshot) => chaveUnicaCard(card.codigo, card.titulo ?? card.assunto);
   const demandasNoPlano = $derived.by(() =>
   {
     const ids = new Set<string>();
@@ -275,7 +259,7 @@
     }
     return [...lidosImportacao]
       .filter((card) => !estaConcluido(card))
-      .sort(compararPrioridadeEPrazo)
+      .sort((a, b) => compararPrioridadeEPrazo(a, b, gov))
       .map((card) =>
       {
         const chave = chaveDoCard(card);
@@ -299,7 +283,7 @@
         const prioNova = card.prioridadeCard ?? '';
         if (prioNova && prioNova !== prioAtual)
         {
-          mudancas.push(`Prioridade ${prioAtual || '—'} → ${prioNova}`);
+          mudancas.push(`Prioridade ${prioAtual || '-'} → ${prioNova}`);
         }
         const donoAtual = dono(atual) ?? '';
         const donoNovo = dono(card) ?? '';
@@ -311,7 +295,7 @@
         const horasNova = horasDaDemanda(card);
         if (horasNova > 0 && horasNova !== horasAtual)
         {
-          mudancas.push(`Horas ${horasAtual ? `${horas(horasAtual)}h` : '—'} → ${horas(horasNova)}h`);
+          mudancas.push(`Horas ${horasAtual ? `${horas(horasAtual)}h` : '-'} → ${horas(horasNova)}h`);
         }
         return { card, tipo: mudancas.length ? 'alterado' as const : 'igual' as const, mudancas };
       });
@@ -339,137 +323,10 @@
       : [...marcadosAnteriores, chave];
   }
 
-  const opcoesUrgencia = $derived([
-    { id: '__nova__', label: 'Nova urgência' },
-    ...cardsExcedentes.map((card) => ({ id: card.codigo, label: `${card.codigo} · ${card.titulo || card.assunto || 'Sem título'}` })),
-  ]);
-  const opcoesPessoaSimulador = $derived(pessoas.map((pessoa) => ({ id: pessoa.id, label: pessoa.nome })));
-  const cardUrgencia = $derived(cardsExcedentes.find((card) => card.codigo === urgenciaSelecionada));
-  const horasSimuladas = $derived(cardUrgencia ? horasDaDemanda(cardUrgencia) : (numeroDe(horasUrgencia) ?? 0));
-  const tituloUrgencia = $derived(cardUrgencia?.titulo || cardUrgencia?.assunto || nomeUrgencia.trim() || 'Nova urgência');
-  const cargaPessoaAtual = $derived(excedente.porPessoa.find((pessoa) => pessoa.pessoaId === simuladorPessoa));
-  const capacidadePessoa = $derived(capacidades.find((pessoa) => pessoa.pessoaId === simuladorPessoa));
-  const cargaBasePessoa = $derived((cargaPessoaAtual?.horasPlanejado ?? capacidadePessoa?.planejado ?? 0) + (cargaPessoaAtual?.horasExcedente ?? 0));
-  const pessoaRecebeCard = $derived(!!cardUrgencia && dono(cardUrgencia) !== simuladorPessoa);
-  const incrementoCarga = $derived(urgenciaSelecionada === '__nova__' || pessoaRecebeCard ? horasSimuladas : 0);
-  const cargaProjetada = $derived(cargaBasePessoa + incrementoCarga);
-  const capacidadePlanejavel = $derived(capacidadePessoa?.planejavel ?? 0);
-  const horasParaTroca = $derived(Math.max(0, cargaProjetada - capacidadePlanejavel));
-  const cardsCandidatosTroca = $derived(abertas.filter((card) => dono(card) === simuladorPessoa
-    && card.codigo !== urgenciaSelecionada
-    && horasDaDemanda(card) > 0).sort((a, b) =>
-  {
-    const prioridade = pesoPrioridade(b.prioridadeCard) - pesoPrioridade(a.prioridadeCard);
-    if (prioridade) return prioridade;
-    const prazoA = (gov.prazoAssumido?.[a.codigo] ?? prazoCsv(a) ?? '9999-99-99').slice(0, 10);
-    const prazoB = (gov.prazoAssumido?.[b.codigo] ?? prazoCsv(b) ?? '9999-99-99').slice(0, 10);
-    if (prazoA !== prazoB) return prazoB.localeCompare(prazoA);
-    return horasDaDemanda(b) - horasDaDemanda(a);
-  }));
-  const sugestoesTroca = $derived.by(() =>
-  {
-    if (!simuladorPessoa || horasParaTroca <= 0) return [] as CardSnapshot[];
-    const selecionadas: CardSnapshot[] = [];
-    let acumulado = 0;
-    for (const card of cardsCandidatosTroca)
-    {
-      if (acumulado >= horasParaTroca) break;
-      selecionadas.push(card);
-      acumulado += horasDaDemanda(card);
-    }
-    return selecionadas;
-  });
-  const horasAdiadas = $derived(abertas.filter((card) => cardsAdiados.includes(card.codigo)).reduce((total, card) => total + horasDaDemanda(card), 0));
-  const cargaLiquida = $derived(Math.max(0, cargaProjetada - horasAdiadas));
-  const wipProjetado = $derived((wips.get(simuladorPessoa)?.wip ?? 0)
-    + (urgenciaSelecionada === '__nova__' ? 1 : pessoaRecebeCard && cardUrgencia && emAndamento(cardUrgencia) ? 1 : 0)
-    - abertas.filter((card) => cardsAdiados.includes(card.codigo) && dono(card) === simuladorPessoa && emAndamento(card)).length);
-  const totalParalelo = $derived(Math.max(0, [...wips.values()].reduce((total, item) => total + item.wip, 0)
-    + (urgenciaSelecionada === '__nova__' ? 1 : 0)
-    - abertas.filter((card) => cardsAdiados.includes(card.codigo) && emAndamento(card)).length));
-  const excedenteProjetado = $derived(Math.max(0, excedente.totalHoras
-    + (urgenciaSelecionada === '__nova__' ? horasSimuladas : pessoaRecebeCard ? horasSimuladas : 0)
-    - horasAdiadas));
-  const pdiProjetado = $derived(calcularProbabilidadePdi(
-    historico,
-    abertas.filter((card) => !cardsAdiados.includes(card.codigo)).map((card) => cardUrgencia?.codigo === card.codigo ? { ...card, responsaveis: simuladorPessoa ? [simuladorPessoa] : [], responsavelEtapaAtual: simuladorPessoa } : card)
-      .concat(urgenciaSelecionada === '__nova__' && horasSimuladas > 0 ? [{ codigo: 'SIM-URGENCIA', sistema: 'Sistema', titulo: tituloUrgencia, responsaveis: simuladorPessoa ? [simuladorPessoa] : [], ...(simuladorPessoa ? { responsavelEtapaAtual: simuladorPessoa } : {}), horasEstimadas: horasSimuladas, origens: ['demandas'] }] : []),
-    sle,
-    metaPdi,
-    excedenteProjetado,
-    capacidadeTotal,
-  ));
-
-  function abrirSimulador()
-  {
-    simuladorPessoa = excedente.porPessoa[0]?.pessoaId ?? pessoas[0]?.id ?? '';
-    urgenciaSelecionada = '__nova__';
-    nomeUrgencia = '';
-    horasUrgencia = '6';
-    cardsAdiados = [];
-    feedbackSimulador = '';
-    simuladorAberto = true;
-  }
-
-  function selecionarUrgencia(codigo: string)
-  {
-    urgenciaSelecionada = codigo;
-    const card = cardsExcedentes.find((item) => item.codigo === codigo);
-    if (card)
-    {
-      nomeUrgencia = card.titulo || card.assunto || card.codigo;
-      horasUrgencia = String(horasDaDemanda(card));
-      if (dono(card)) simuladorPessoa = dono(card)!;
-    }
-    cardsAdiados = [];
-    feedbackSimulador = '';
-  }
-
-  $effect(() =>
-  {
-    if (simuladorAberto) cardsAdiados = sugestoesTroca.map((card) => card.codigo);
-  });
-
-  function alternarAdiar(codigo: string)
-  {
-    cardsAdiados = cardsAdiados.includes(codigo) ? cardsAdiados.filter((item) => item !== codigo) : [...cardsAdiados, codigo];
-    feedbackSimulador = '';
-  }
-
-  async function copiarJustificativa()
-  {
-    const trocas = cardsAdiados.length ? cardsAdiados.join(' e ') : 'nenhum card';
-    const justificativa = [
-      `Para absorver ${tituloUrgencia} (${horas(horasSimuladas)}h) com ${nome(simuladorPessoa)} esta semana, precisamos mover ${trocas} para a próxima semana.`,
-      `A carga projetada fica em ${horas(cargaProjetada)}h; após a troca, ${horas(cargaLiquida)}h de ${horas(capacidadePlanejavel)}h planejáveis, com ${wipProjetado} card(s) em paralelo.`,
-      `A probabilidade estimada do PDI passa para ${pdiProjetado.probabilidadePct}% (${pdiProjetado.resumo}).`,
-    ].join('\n');
-    try
-    {
-      await navigator.clipboard.writeText(justificativa);
-      feedbackSimulador = 'Justificativa copiada.';
-    }
-    catch
-    {
-      feedbackSimulador = 'Não foi possível copiar. Selecione e copie o texto abaixo.';
-    }
-  }
-
   const opcoesResponsavel = $derived([
     { id: '', label: 'Sem responsável' },
     ...pessoas.map((p) => ({ id: p.id, label: p.nome })),
   ]);
-  const opcoesCategoria = [
-    { id: 'Suporte', label: 'Suporte' },
-    { id: 'Ajustes', label: 'Ajustes' },
-    { id: 'Sistema', label: 'Sistema' },
-  ];
-  const opcoesPrioridade = [
-    { id: 'Crítica', label: 'Crítica' },
-    { id: 'Alta', label: 'Alta' },
-    { id: 'Normal', label: 'Normal' },
-    { id: 'Baixa', label: 'Baixa' },
-  ];
 
   const selecionada = $derived(linhas.find(({ card }) => card.codigo === aberta));
   const colunas = [
@@ -496,8 +353,8 @@
         codigo: card.codigo,
         demanda: card.titulo || card.assunto || 'Sem título',
         pessoa: nome(dono(card)),
-        prioridade: card.prioridadeCard || '—',
-        horas: horasDaDemanda(card) ? `${horas(horasDaDemanda(card))}h` : '—',
+        prioridade: card.prioridadeCard || '-',
+        horas: horasDaDemanda(card) ? `${horas(horasDaDemanda(card))}h` : '-',
         previsao: dataCurta(sugerido),
         escopo: ehExc ? (tamanho.fatiar ? 'Dividir tarefa' : '') : escopoTexto,
       },
@@ -735,13 +592,6 @@
   let emitindo = $state(false);
   let erro = $state('');
 
-  function numeroDe(texto: string): number | undefined
-  {
-    if (texto.trim() === '') return undefined;
-    const n = Number(texto.replace(',', '.'));
-    return Number.isFinite(n) ? Math.max(0, n) : undefined;
-  }
-
   function gravarEtapas(codigo: string, lista: EtapaItem[])
   {
     const g = garantirGov();
@@ -755,28 +605,60 @@
     gravarEtapas(card.codigo, base.map((etapa, i) => (i === indice ? { ...etapa, ...patch } : etapa)));
   }
 
-  const CAUSAS_RAPIDAS = [
-    'Suporte crítico',
-    'Dependência externa',
-    'Escopo maior que o previsto',
-    'Aguardando cliente',
-    'Bloqueio técnico',
-  ];
-  const opcoesCausa = [
-    { id: '', label: 'Não informado' },
-    ...CAUSAS_RAPIDAS.map((c) => ({ id: c, label: c })),
-    { id: '__outro__', label: 'Outro (escrever)' },
-  ];
-
   let buscaDependencia = $state('');
   let buscaImpactados = $state('');
+  let gitMd = $state<ItemGitMd[]>([]);
 
-  function outrasDemandasOrdenadas(cardAtual: CardSnapshot, marcados: string[]): CardSnapshot[]
+  $effect(() =>
+  {
+    gitMd = carregarGitMd(projeto);
+  });
+
+  const correlacaoSelecionada = $derived.by(() =>
+  {
+    if (!selecionada) return undefined;
+    const card = selecionada.card;
+    return correlacionarDemanda(card, {
+      cardsSemana: cards,
+      fotosProjeto: fotosDoProjeto(dados, projeto, true),
+      gitMd,
+      pessoas: dados.pessoas,
+      hoje,
+      motivoExcedente: gov.excedentePorItem?.[card.codigo]?.motivo,
+    });
+  });
+
+  async function importarMarkdownGit(arquivos: File[]): Promise<string>
+  {
+    if (!arquivos.length) return '';
+    const novos: ItemGitMd[] = [];
+    for (const arquivo of arquivos)
+    {
+      const texto = await arquivo.text();
+      novos.push(...parseMarkdownGit(texto, arquivo.name));
+    }
+    if (!novos.length) return 'Nenhum bloco reconhecido no arquivo .md.';
+    const mapa = new Map<string, ItemGitMd>();
+    for (const item of [...gitMd, ...novos]) mapa.set(`${item.origem}:${item.titulo}`, item);
+    gitMd = [...mapa.values()];
+    salvarGitMd(projeto, gitMd);
+    return `${novos.length} ${novos.length === 1 ? 'registro lido' : 'registros lidos'} do Git (.md).`;
+  }
+
+  function limparGitMd(): string
+  {
+    gitMd = [];
+    salvarGitMd(projeto, []);
+    return 'Histórico .md do Git limpo.';
+  }
+
+  function outrasDemandasOrdenadas(cardAtual: CardSnapshot, marcados: string[], scores?: Map<string, number>): CardSnapshot[]
   {
     const termo = normalizarTexto(buscaImpactados);
     const donoAtual = dono(cardAtual);
     const moduloAtual = normalizarTexto(cardAtual.sistema);
     const setMarcados = new Set(marcados);
+    const scoreDe = (codigo: string) => scores?.get(codigo.trim().toUpperCase().replace(/\s+/g, '')) ?? 0;
     return abertas
       .filter((item) =>
       {
@@ -789,6 +671,9 @@
         const ma = setMarcados.has(a.codigo) ? 0 : 1;
         const mb = setMarcados.has(b.codigo) ? 0 : 1;
         if (ma !== mb) return ma - mb;
+        const sa = scoreDe(a.codigo);
+        const sb = scoreDe(b.codigo);
+        if (Math.abs(sb - sa) >= 0.05) return sb - sa;
         const pa = (donoAtual && dono(a) === donoAtual) || (moduloAtual && normalizarTexto(a.sistema) === moduloAtual) ? 0 : 1;
         const pb = (donoAtual && dono(b) === donoAtual) || (moduloAtual && normalizarTexto(b.sistema) === moduloAtual) ? 0 : 1;
         if (pa !== pb) return pa - pb;
@@ -1121,29 +1006,20 @@
 <SideDrawer bind:open={gavetaAjuda} title="Como ler estes números">
   <div class="miolo">
     <div class="ajuda-bloco">
-      <h3>Excedente pós-congelamento</h3>
-      <p class="nota">
-        Tudo o que entra na semana depois que você congela o extrato de segunda (manual, por print ou por CSV) recebe o selo <strong>Excedente</strong> em âmbar.
-        Essas horas entram na conta de carga por pessoa e disparam automaticamente a tabela de sugestões de repriorização para proteger o prazo do plano original.
-      </p>
+      <h3>Excedente</h3>
+      <p class="nota">Tudo o que entra após congelar a segunda aparece como <strong>Excedente</strong> e gera sugestões de troca para proteger o prazo.</p>
     </div>
     <div class="ajuda-bloco">
-      <h3>Em paralelo (limite WIP)</h3>
-      <p class="nota">
-        Conta quantas demandas da pessoa estão <strong>em andamento</strong> ao mesmo tempo. Acima do limite configurado (padrão 2), o risco de troca de contexto e atraso aumenta. Clique na barra da pessoa para ver exatamente quais cards estão contando.
-      </p>
+      <h3>Em paralelo (WIP)</h3>
+      <p class="nota">Conta quantas tarefas a pessoa toca ao mesmo tempo. Clique na barra para ver quais cards estão contando.</p>
     </div>
     <div class="ajuda-bloco">
       <h3>Horas planejáveis</h3>
-      <p class="nota">
-        É a carga horária semanal da pessoa descontando o buffer reservado para suporte e urgências. Quando o somatório de planejado + suporte passa desse teto, a barra sinaliza <em>Acima do planejável</em>.
-      </p>
+      <p class="nota">Carga semanal menos a reserva de suporte e urgências.</p>
     </div>
     <div class="ajuda-bloco">
       <h3>Probabilidade do PDI</h3>
-      <p class="nota">
-        Estimativa de fechar o mês dentro da meta de entregas no prazo (<strong>≥ 75% nov · ≥ 80% dez · ≥ 85% jan</strong>), combinando o ritmo recente das semanas, o tempo típico por tipo (SLE P50/P85) e o peso do excedente na semana.
-      </p>
+      <p class="nota">Chance estimada de fechar o mês dentro da meta (75% nov, 80% dez, 85% jan), usando histórico recente, tempo típico e excedentes.</p>
     </div>
   </div>
 </SideDrawer>
@@ -1209,7 +1085,7 @@
   <header class="cabeca">
     <h2>O que entra na semana · {linhas.length}</h2>
     <div class="acoes-cabeca">
-      <Button variant="ghost" size="compact" onclick={abrirSimulador}>Simular impacto</Button>
+      <Button variant="ghost" size="compact" onclick={() => (simuladorAberto = true)}>Simular impacto</Button>
       <Button variant={gov.extrato ? 'secondary' : 'primary'} size="compact" onclick={abrirAdicionarDemanda}>
         + Adicionar demanda
       </Button>
@@ -1236,54 +1112,20 @@
     </div>
   </header>
 
-<SideDrawer bind:open={simuladorAberto} title="Simular impacto">
-  <div class="miolo">
-    <p class="nota">Teste a entrada de uma urgência e veja a carga, o trabalho em paralelo e a estimativa do PDI antes de mudar o plano.</p>
-    <Select label="Urgência" value={urgenciaSelecionada} options={opcoesUrgencia} aomudar={selecionarUrgencia} />
-    {#if urgenciaSelecionada === '__nova__'}
-      <Input label="Nome da urgência" bind:value={nomeUrgencia} placeholder="Ex.: Ajuste crítico de staging" />
-      <Input label="Horas estimadas" type="number" min="0" step="0.5" bind:value={horasUrgencia} placeholder="Ex.: 6" />
-    {/if}
-    <Select label="Quem vai absorver" value={simuladorPessoa} options={opcoesPessoaSimulador} aomudar={(valor) =>
-    {
-      simuladorPessoa = valor;
-      cardsAdiados = [];
-      feedbackSimulador = '';
-    }} />
-
-    <div class="sim-metricas" aria-live="polite">
-      <p><strong>Nova carga</strong><span>{horas(cargaBasePessoa)}h + {horas(incrementoCarga)}h = {horas(cargaProjetada)}h / {horas(capacidadePessoa?.capacidade ?? 0)}h · planejável {horas(capacidadePlanejavel)}h{cargaProjetada > capacidadePlanejavel ? ` · estoura em ${horas(horasParaTroca)}h` : ' · cabe na capacidade'}</span></p>
-      <p><strong>Em paralelo</strong><span>{[...wips.values()].reduce((total, item) => total + item.wip, 0)} → {totalParalelo} cards · {nome(simuladorPessoa)}: {wipProjetado}</span></p>
-      <p><strong>Probabilidade do PDI</strong><span>{pdiProjetado.probabilidadePct}% · {pdiProjetado.resumo}</span></p>
-    </div>
-
-    <section class="sim-trocas" aria-label="Trocas sugeridas">
-      <div class="sim-trocas-topo"><h3>Troca sugerida</h3><span>{horasAdiadas ? `${horas(horasAdiadas)}h adiadas` : `${horas(horasParaTroca)}h para compensar`}</span></div>
-      {#if sugestoesTroca.length}
-        <ul class="sim-lista">
-          {#each sugestoesTroca as card (card.codigo)}
-            <li>
-              <code>{card.codigo}</code><span>{card.titulo || card.assunto || 'Sem título'} · {horas(horasDaDemanda(card))}h</span>
-              <Button variant={cardsAdiados.includes(card.codigo) ? 'primary' : 'secondary'} size="compact" onclick={() => alternarAdiar(card.codigo)}>{cardsAdiados.includes(card.codigo) ? 'Adiar' : 'Manter'}</Button>
-            </li>
-          {/each}
-        </ul>
-      {:else if horasParaTroca > 0}
-        <p class="nota">Não há cards suficientes dessa pessoa para cobrir o excedente estimado.</p>
-      {:else}
-        <p class="nota">A carga projetada cabe no planejável; nenhuma troca é necessária.</p>
-      {/if}
-    </section>
-
-    <Button variant="primary" onclick={copiarJustificativa}>Copiar justificativa para a gestão</Button>
-    {#if feedbackSimulador}<p class="nota" role="status">{feedbackSimulador}</p>{/if}
-    {#if feedbackSimulador.startsWith('Não foi possível')}
-      <pre class="texto-justificativa">Para absorver {tituloUrgencia} ({horas(horasSimuladas)}h) com {nome(simuladorPessoa)} esta semana, precisamos mover {cardsAdiados.length ? cardsAdiados.join(' e ') : 'nenhum card'} para a próxima semana.
-A carga projetada fica em {horas(cargaProjetada)}h; após a troca, {horas(cargaLiquida)}h de {horas(capacidadePlanejavel)}h planejáveis, com {wipProjetado} card(s) em paralelo.
-A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pdiProjetado.resumo}).</pre>
-    {/if}
-  </div>
-</SideDrawer>
+<GavetaSimulador
+  bind:open={simuladorAberto}
+  {pessoas}
+  {abertas}
+  {cardsExcedentes}
+  {excedente}
+  {capacidades}
+  {wips}
+  {gov}
+  {historico}
+  {sle}
+  {metaPdi}
+  {capacidadeTotal}
+/>
 
 <SideDrawer bind:open={gavetaAdicionar} title="Adicionar demanda">
   <div class="miolo">
@@ -1318,13 +1160,13 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
       <Select
         label="Categoria"
         value={novaCategoria}
-        options={opcoesCategoria}
+        options={OPCOES_CATEGORIA}
         aomudar={(valor) => (novaCategoria = valor as 'Suporte' | 'Ajustes' | 'Sistema')}
       />
       <Select
         label="Prioridade"
         value={novaPrioridade}
-        options={opcoesPrioridade}
+        options={OPCOES_PRIORIDADE}
         aomudar={(valor) => (novaPrioridade = valor)}
       />
       <Input label="Horas estimadas" type="number" min="0" step="0.5" bind:value={novaHoras} placeholder="Ex.: 4" />
@@ -1398,7 +1240,7 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
                     checked={!desmarcadosImportacao.includes(chave)}
                     onchange={() => alternarImportacao(chave)}
                   />
-                  <code>{item.card.codigo.trim().toUpperCase() || '—'}</code>
+                  <code>{item.card.codigo.trim().toUpperCase() || '-'}</code>
                   <span class="texto-diff">
                     <span class="titulo-diff" title={item.card.titulo || item.card.assunto || 'Sem título'}>{item.card.titulo || item.card.assunto || 'Sem título'}</span>
                     {#if item.tipo === 'alterado'}
@@ -1431,7 +1273,7 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
                       checked={marcadosAnteriores.includes(chave)}
                       onchange={() => alternarAnterior(chave)}
                     />
-                    <code>{item.card.codigo.trim().toUpperCase() || '—'}</code>
+                    <code>{item.card.codigo.trim().toUpperCase() || '-'}</code>
                     <span class="texto-diff">
                       <span class="titulo-diff" title={item.card.titulo || item.card.assunto || 'Sem título'}>{item.card.titulo || item.card.assunto || 'Sem título'}</span>
                     </span>
@@ -1463,7 +1305,7 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
               ? `Apresentado em ${dataCurta(gov.extratoApresentadoEm.slice(0, 10))} ${gov.extratoApresentadoEm.slice(11, 16)}`
               : 'Extrato apresentado'}
         </StatusLozenge>
-        <p class="nota">Planejamento fechado — novas demandas adicionadas agora entram marcadas como Excedente.</p>
+        <p class="nota">Planejamento fechado. Novas demandas entram marcadas como Excedente.</p>
       </div>
       {#if gov.extratoSegundaApresentado}
         <Button variant="ghost" size="compact" onclick={() => marcarApresentado(false)}>Desfazer</Button>
@@ -1549,7 +1391,7 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
       <p class="titulo">{card.titulo || card.assunto || 'Sem título'}</p>
       {#if ehExcedenteCard}
         {@const infoExc = gov.excedentePorItem?.[card.codigo]}
-        {@const listaImpactados = outrasDemandasOrdenadas(card, infoExc?.impactados ?? [])}
+        {@const listaImpactados = outrasDemandasOrdenadas(card, infoExc?.impactados ?? [], correlacaoSelecionada?.scoresPorCodigo)}
         <p class="faixa-pos-fechamento">Adicionada após o fechamento da semana</p>
         <div class="bloco-excedente-topo">
           <Input
@@ -1595,7 +1437,7 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
       {/if}
       <dl class="ficha">
         <dt>Quem</dt><dd>{nome(dono(card))}</dd>
-        <dt>Prioridade</dt><dd>{card.prioridadeCard || '—'}</dd>
+        <dt>Prioridade</dt><dd>{card.prioridadeCard || '-'}</dd>
         <dt>Horas</dt><dd>{horasDaDemanda(card) ? `${horas(horasDaDemanda(card))}h` : 'sem hora'}</dd>
         <dt>Previsão</dt><dd>{dataCurta(sugerido)}</dd>
         <dt>Prazo do painel</dt><dd>{dataCurta(prazoCsv(card))}</dd>
@@ -1624,7 +1466,7 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
       <Select
         label="Causa / Motivo do atraso"
         value={causaSelect}
-        options={opcoesCausa}
+        options={OPCOES_CAUSA}
         aomudar={(valor) =>
         {
           if (valor === '__outro__') definirCausa(card.codigo, causaAtual && !CAUSAS_RAPIDAS.includes(causaAtual) ? causaAtual : 'Outro motivo');
@@ -1652,6 +1494,28 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
           aomudar={(valor) => definirDependencia(card.codigo, valor)}
         />
       </div>
+      {#if correlacaoSelecionada}
+        {@const riscoMarkov = estimarRiscoMarkovCard(card, {
+          markovProjeto,
+          ehExcedente: ehExcedenteCard,
+          prazoApertado: !!assumido && assumido < sugerido,
+          precisaFatiar: tamanho.fatiar,
+        })}
+        <BlocoCorrelacao
+          {card}
+          responsavel={nome(dono(card))}
+          ehExcedente={ehExcedenteCard}
+          {gov}
+          {abertas}
+          correlacao={correlacaoSelecionada}
+          {riscoMarkov}
+          {gitMd}
+          onImportarGitMd={importarMarkdownGit}
+          onLimparGitMd={limparGitMd}
+          onAlternarImpacto={alternarImpactadoExcedente}
+          onDefinirDependencia={definirDependencia}
+        />
+      {/if}
       <h3>Quebra em etapas</h3>
       {#each etapas as etapa, indice (`${card.codigo}-${indice}`)}
         <div class="etapa">
@@ -1890,10 +1754,7 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
   .faixa-pos-fechamento
   {
     margin: 0;
-    padding: var(--space-8) var(--space-12);
-    border-left: 3px solid var(--color-warn);
-    background: var(--alerta-fundo);
-    color: var(--color-ink);
+    color: var(--color-warn);
     font-family: var(--font-ui);
     font-size: var(--font-size-sm);
     font-weight: 600;
@@ -1917,10 +1778,9 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
     align-items: center;
     justify-content: space-between;
     gap: var(--space-8) var(--space-12);
-    padding: var(--space-8) var(--space-12);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-control);
-    background: var(--color-surface);
+    padding: var(--space-8) 0;
+    border-top: 1px solid var(--color-line);
+    border-bottom: 1px solid var(--color-line);
   }
   .grupo-pessoa,
   .bloco-gaveta
@@ -2103,68 +1963,10 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
     outline-offset: 2px;
   }
   .resumo-importacao { margin: 0; color: var(--color-muted); font-size: var(--font-size-sm); }
-  .sim-metricas,
-  .sim-trocas
-  {
-    display: grid;
-    gap: var(--space-8);
-  }
-  .sim-metricas p
-  {
-    display: grid;
-    gap: var(--space-4);
-    margin: 0;
-    padding-bottom: var(--space-8);
-    border-bottom: 1px solid var(--color-line);
-    font-size: var(--font-size-sm);
-  }
-  .sim-metricas strong { color: var(--color-ink); font-weight: 600; }
-  .sim-metricas span { color: var(--color-muted); font-variant-numeric: tabular-nums; }
-  .sim-trocas-topo
-  {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-8);
-  }
-  .sim-trocas-topo span { color: var(--color-muted); font-size: var(--font-size-sm); }
-  .sim-lista
-  {
-    display: grid;
-    margin: 0;
-    padding: 0;
-    border-top: 1px solid var(--color-line);
-    list-style: none;
-  }
-  .sim-lista li
-  {
-    display: grid;
-    grid-template-columns: 5rem minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-8);
-    padding: var(--space-8) 0;
-    border-bottom: 1px solid var(--color-line);
-  }
-  .sim-lista code { color: var(--color-ink); font-family: var(--font-mono); font-size: var(--font-size-xs); }
-  .sim-lista li > span { overflow: hidden; color: var(--color-muted); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
-  .texto-justificativa
-  {
-    width: 100%;
-    padding: var(--space-8);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-control);
-    color: var(--color-ink);
-    background: var(--color-surface);
-    font: inherit;
-    white-space: pre-wrap;
-  }
   progress { width: 100%; }
   .etapa > :global(label) { flex: 1; min-width: 8rem; }
   @media (width <= 800px)
   {
     .etapa { display: grid; }
-    .sim-lista li { grid-template-columns: 4rem minmax(0, 1fr); }
-    .sim-lista li > :global(button) { grid-column: 2; justify-self: start; }
   }
 </style>

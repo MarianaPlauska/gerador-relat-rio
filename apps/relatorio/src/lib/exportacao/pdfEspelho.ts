@@ -8,8 +8,8 @@ import texto400 from '@fontsource/source-sans-3/files/source-sans-3-latin-400-no
 import texto400i from '@fontsource/source-sans-3/files/source-sans-3-latin-400-italic.woff?url';
 import texto600 from '@fontsource/source-sans-3/files/source-sans-3-latin-600-normal.woff?url';
 import { cores, svgBarrasComparadas, svgBarrasEmpilhadas, svgLinhas } from '../graficos.ts';
-import { higienizarDocumentoPdf } from '../pdfHigiene.ts';
-import { svgMapaDependencias } from './impactoSemana.ts';
+import { higienizarDocumentoPdf } from './pdfHigiene.ts';
+import { svgMapaDependencias } from '../governanca/impactoSemana.ts';
 import type { EspelhoSemanaPublico } from './linkVivo.ts';
 
 let fontesProntas: Promise<void> | undefined;
@@ -143,10 +143,10 @@ export async function baixarPdfEspelho(espelho: EspelhoSemanaPublico): Promise<v
       espelho.quadroPessoas.map((p) => [
         { text: p.nome, fontSize: 8 },
         direita(`${p.planejadoQtd} (${casa(p.planejadoHoras)}h)`, { font: 'Maquina', fontSize: 7.5 }),
-        direita(p.excedenteQtd ? `${p.excedenteQtd} (${casa(p.excedenteHoras)}h)` : '—', { font: 'Maquina', fontSize: 7.5 }),
+        direita(p.excedenteQtd ? `${p.excedenteQtd} (${casa(p.excedenteHoras)}h)` : '-', { font: 'Maquina', fontSize: 7.5 }),
         direita(String(p.concluidas), { font: 'Maquina', fontSize: 7.5 }),
         { text: p.emAtraso ? `${p.emAtraso}${p.resumoAtrasos ? ` · ${p.resumoAtrasos}` : ''}` : '0', fontSize: 7.5, color: p.emAtraso ? cores.vermelho : cores.suave },
-        direita(p.pctNoPrazo === null ? '—' : `${p.pctNoPrazo}%`, { font: 'Maquina', fontSize: 7.5 }),
+        direita(p.pctNoPrazo === null ? '-' : `${p.pctNoPrazo}%`, { font: 'Maquina', fontSize: 7.5 }),
         direita(p.capacidadeHoras > 0 ? `${casa(p.cargaHoras)}h / ${casa(p.capacidadeHoras)}h · ${p.ocupacaoPct}%` : `${casa(p.cargaHoras)}h`, { font: 'Maquina', fontSize: 7.5, color: p.ocupacaoPct > 100 ? cores.vermelho : cores.tinta }),
       ]),
       [68, 52, 52, 30, '*', 36, 78],
@@ -162,7 +162,7 @@ export async function baixarPdfEspelho(espelho: EspelhoSemanaPublico): Promise<v
         { text: item.codigo, font: 'Maquina', bold: true, fontSize: 7.5 },
         { text: item.titulo, fontSize: 7.5 },
         { text: item.responsavel.split(' ')[0] ?? item.responsavel, fontSize: 7.5 },
-        direita(item.horas ? `${casa(item.horas)}h` : '—', { font: 'Maquina', fontSize: 7.5 }),
+        direita(item.horas ? `${casa(item.horas)}h` : '-', { font: 'Maquina', fontSize: 7.5 }),
         { text: item.motivo || 'Não informado', fontSize: 7.5 },
         { text: item.resumoImpacto, fontSize: 7.5 },
       ]),

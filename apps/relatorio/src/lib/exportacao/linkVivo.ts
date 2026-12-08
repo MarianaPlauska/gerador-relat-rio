@@ -12,13 +12,13 @@ import
 {
   analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi,
   type AnaliseConsumoTempo, type AnaliseExcedente, type ProbabilidadePdi,
-} from './analiseTempo.ts';
-import { analisarSemanaPorCategoria, classificarDemanda, fotoAnteriorDoProjeto, type AnaliseSemanaCategoria } from './classificacao.ts';
+} from '../previsao/analiseTempo.ts';
+import { analisarSemanaPorCategoria, classificarDemanda, fotoAnteriorDoProjeto, type AnaliseSemanaCategoria } from '../governanca/classificacao.ts';
 import
 {
   dependenciaExplicita, montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas, resolverMotivoAtraso,
   type CadeiaDependencia, type ItemExcedenteImpacto, type QuadroPessoa,
-} from './impactoSemana.ts';
+} from '../governanca/impactoSemana.ts';
 
 export type TomSituacao = 'brand' | 'warn' | 'danger' | 'neutral';
 
@@ -120,7 +120,7 @@ function tomDaSituacao(situacao: ConfigLinkVivo['situacao']): TomSituacao
 
 const numeroTexto = (valor: number | undefined, sinal = false): string =>
 {
-  if (valor === undefined) return '—';
+  if (valor === undefined) return '-';
   if (!sinal) return String(valor);
   return `${valor > 0 ? '+' : ''}${valor}`;
 };
@@ -177,10 +177,10 @@ export function montarEspelhoSemana(dados: Dados, cfg: ConfigLinkVivo): EspelhoS
     return {
       codigo: item.codigo,
       titulo: item.titulo || item.codigo,
-      prazo: item.prazo ? dataCurta(item.prazo) : '—',
-      dependencia: depExplicita || item.dependencia?.trim() || '—',
-      causa: causa || '—',
-      atraso: item.atrasoDias ? `${item.atrasoDias} ${item.atrasoDias === 1 ? 'dia' : 'dias'}` : '—',
+      prazo: item.prazo ? dataCurta(item.prazo) : '-',
+      dependencia: depExplicita || item.dependencia?.trim() || '-',
+      causa: causa || '-',
+      atraso: item.atrasoDias ? `${item.atrasoDias} ${item.atrasoDias === 1 ? 'dia' : 'dias'}` : '-',
     };
   });
 

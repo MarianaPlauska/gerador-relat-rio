@@ -6,14 +6,7 @@
   import { baixarPdf } from '#lib/pdf.ts';
   import { contextoDoRelatorio, periodoDaSemana } from '#lib/semana.ts';
   import { painelExecutivo } from '#lib/textosExecutivo.ts';
-  import Button from '#lib/ui/Button.svelte';
-  import Icon from '#lib/ui/Icon.svelte';
-  import DataTable from '#lib/ui/DataTable.svelte';
-  import EmptyState from '#lib/ui/EmptyState.svelte';
-  import MetricCard from '#lib/ui/MetricCard.svelte';
-  import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
-  import Select from '#lib/ui/Select.svelte';
-  import StatusLozenge from '#lib/ui/StatusLozenge.svelte';
+  import { Button, DataTable, EmptyState, Icon, MetricCard, SegmentedControl, Select, StatusLozenge } from '#lib/ui/index.ts';
   import { NOMES_MOTIVO, NOMES_NO_PRAZO, calibracao, fechamentoDaSemana, type ConfigFluxo, type NoPrazo } from '#lib/fluxo/motorFluxo.ts';
 
   let {
@@ -156,21 +149,21 @@
   <section class="faixa" aria-label="Metas da semana">
     <MetricCard
       label="Entregas no prazo"
-      value={kpis.prazoPct !== undefined ? `${kpis.prazoPct}%` : '—'}
-      detail={`Meta do mês vigente: ≥ ${meta}%. Escala: ≥ 75% nov · ≥ 80% dez · ≥ 85% jan.`}
+      value={kpis.prazoPct !== undefined ? `${kpis.prazoPct}%` : '-'}
+      detail={`Meta do mês vigente: >= ${meta}%. Escala: >= 75% nov · >= 80% dez · >= 85% jan.`}
       progress={kpis.prazoPct}
       tone={tomPrazo}
     />
     <MetricCard
       label="Qualidade do painel"
-      value={kpis.qualidadeAparente !== undefined ? `${kpis.qualidadeAparente}%` : '—'}
+      value={kpis.qualidadeAparente !== undefined ? `${kpis.qualidadeAparente}%` : '-'}
       detail="Qualidade aparente no CSV da semana."
       progress={kpis.qualidadeAparente}
       tone={kpis.qualidadeAparente === undefined ? 'brand' : kpis.qualidadeAparente >= 95 ? 'success' : 'warning'}
     />
     <MetricCard
       label="Qualidade real"
-      value={kpis.qualidadeReal !== undefined ? `${kpis.qualidadeReal}%` : '—'}
+      value={kpis.qualidadeReal !== undefined ? `${kpis.qualidadeReal}%` : '-'}
       detail="Meta ≥ 95%. O toggle Voltou em PR? desconta o retorno."
       progress={kpis.qualidadeReal}
       tone={tomQualidade}

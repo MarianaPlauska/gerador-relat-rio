@@ -15,7 +15,7 @@
   import { segundaDaSemana, somarDias } from '@supervisao/core';
   import { aoSalvar, carregar, type Dados } from '#lib/armazenamento.ts';
   import { iniciarMonitorRetornos } from '#lib/retornosResumo.svelte.ts';
-  import { sincronizarLinksVivosEmSegundoPlano } from '#lib/semana/linkVivo.ts';
+  import { sincronizarLinksVivosEmSegundoPlano } from '#lib/exportacao/linkVivo.ts';
   import AppShell from '#lib/shell/AppShell.svelte';
   import { lembrarContexto, lerContextoBarra, listarProjetos, publicarContexto, type ContextoBarra } from '#lib/shell/contexto.ts';
   import { dataCurta, hoje, semanasDisponiveis } from '#lib/semana.ts';

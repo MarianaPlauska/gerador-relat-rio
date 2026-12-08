@@ -11,9 +11,9 @@
   import { baixarPdf, gerarPdf, numeroDoRelatorio } from '#lib/pdf.ts';
   import { baixarTexto, copiar, textoPacote, textoTeams } from '#lib/saidas.ts';
   import { contextoDoRelatorio, dataCurta, dataMedia, hoje, periodoDaSemana, semaforoDoRelatorio, semanasDisponiveis, type Periodo } from '#lib/semana.ts';
-  import { analisarSemanaPorCategoria, fotoAnteriorDoProjeto } from '#lib/semana/classificacao.ts';
-  import { chaveLinkVivo, desativarLinkVivo, publicarOuAtualizarLinkVivo } from '#lib/semana/linkVivo.ts';
-  import { baixarXlsxSemana } from '#lib/semana/xlsxSemana.ts';
+  import { analisarSemanaPorCategoria, fotoAnteriorDoProjeto } from '#lib/governanca/classificacao.ts';
+  import { chaveLinkVivo, desativarLinkVivo, publicarOuAtualizarLinkVivo } from '#lib/exportacao/linkVivo.ts';
+  import { baixarXlsxSemana } from '#lib/exportacao/xlsxSemana.ts';
   import { lerSessao } from '#lib/sessao.ts';
   import { explicarSituacao, NOMES_SITUACAO } from '#lib/situacao.ts';
   import type { CapaRelatorio, PartesPdf, RedacaoDiretoria } from '#lib/armazenamento.ts';

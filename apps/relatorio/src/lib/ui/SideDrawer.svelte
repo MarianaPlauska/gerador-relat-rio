@@ -48,7 +48,8 @@
       top: 0;
       right: 0;
       bottom: 0;
-      width: min(420px, 100%);
+      box-sizing: border-box;
+      width: min(440px, 100vw);
       height: 100dvh;
       max-height: 100dvh;
       display: flex;
@@ -63,6 +64,7 @@
     header
     {
       display: flex;
+      flex-shrink: 0;
       align-items: center;
       justify-content: space-between;
       gap: var(--space-12);
@@ -72,10 +74,14 @@
     }
     h2
     {
+      min-width: 0;
+      overflow: hidden;
       margin: 0;
       font-family: var(--font-display);
       font-size: var(--font-size-md);
       font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     header button
     {
@@ -101,10 +107,12 @@
     header button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
     .corpo
     {
+      box-sizing: border-box;
       flex: 1 1 auto;
       min-height: 0;
-      overflow-y: auto;
-      padding: var(--space-16) var(--space-16) var(--space-32);
+      overflow: hidden auto;
+      overscroll-behavior: contain;
+      padding: var(--space-16) var(--space-16) var(--space-48);
       font-family: var(--font-ui);
       font-size: var(--font-size-ui);
     }

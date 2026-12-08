@@ -1,6 +1,6 @@
 import pdfMake from 'pdfmake/build/pdfmake';
 import type { Content, CustomTableLayout, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
-import { higienizarDocumentoPdf } from './pdfHigiene.ts';
+import { higienizarDocumentoPdf } from './exportacao/pdfHigiene.ts';
 import
 {
   nomesQuadrante,
@@ -55,7 +55,7 @@ const layoutTabela: CustomTableLayout = {
   paddingBottom: () => 4,
 };
 
-const dataBr = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
+const dataBr = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10).split('-').reverse().join('/') : '-');
 const slug = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'documento';
 
 export async function baixarPdfAta(ata: Ata): Promise<void>

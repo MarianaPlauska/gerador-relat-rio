@@ -1,5 +1,5 @@
 import type { Workbook, Worksheet } from 'exceljs';
-import type { AnaliseSemanaCategoria } from './classificacao.ts';
+import type { AnaliseSemanaCategoria } from '../governanca/classificacao.ts';
 
 const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 

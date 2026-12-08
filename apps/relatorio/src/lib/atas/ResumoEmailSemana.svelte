@@ -1,13 +1,13 @@
 <script lang="ts">
   import pdfMake from 'pdfmake/build/pdfmake';
   import type { Content } from 'pdfmake/interfaces';
-  import { higienizarDocumentoPdf, higienizarTextoPdf } from '#lib/pdfHigiene.ts';
+  import { higienizarDocumentoPdf, higienizarTextoPdf } from '#lib/exportacao/pdfHigiene.ts';
   import type { CardSnapshot } from '@supervisao/core';
   import { estaConcluido, segundaDaSemana, somarDias } from '@supervisao/core';
   import { BarChart, Button, Field, Input, LineChart } from '#lib/ui/index.ts';
   import { carregar, salvar, type Dados, type ResumoEmailSemana } from '#lib/armazenamento.ts';
   import { contextoDoRelatorio, hoje, periodoDaSemana } from '#lib/semana.ts';
-  import { analisarExcedente } from '#lib/semana/analiseTempo.ts';
+  import { analisarExcedente } from '#lib/previsao/analiseTempo.ts';
   import { leituraParaPlanejar } from '#lib/visao.ts';
   import { lerContextoBarra } from '#lib/shell/contexto.ts';
   import SeletorDemandas from './SeletorDemandas.svelte';
@@ -134,7 +134,7 @@
         card.motivosRisco?.find((motivo) => /depend|bloque/i.test(motivo)) ?? '',
         codigosExcedentes.has(card.codigo.trim().toUpperCase()) ? 'excedente da semana' : '',
       ].filter(Boolean);
-      return `${card.codigo} — ${card.titulo ?? 'Sem título'} · ${card.responsavelEtapaAtual ?? card.responsaveis[0] ?? 'Sem responsável'} · ${diasEmAberto(card) ?? '—'} dias em aberto · ${causas.join(', ')}`;
+      return `${card.codigo}: ${card.titulo ?? 'Sem título'} · ${card.responsavelEtapaAtual ?? card.responsaveis[0] ?? 'Sem responsável'} · ${diasEmAberto(card) ?? '-'} dias em aberto · ${causas.join(', ')}`;
     }).join('\n');
     resumo.resultadoSemana = [`Fila: ${metricas.fila}`, `Entregas no prazo: ${metricas.prazo === undefined ? 'sem leitura' : `${metricas.prazo}%`}`, `Carga da equipe: ${metricas.carga}h / ${metricas.capacidade}h`, `Excedente: ${metricas.excedente}h`].join('\n');
     resumo.incluirGraficoFila = anteriores.length > 0;
@@ -217,7 +217,7 @@
         {#if grupo.lista.length}<h4>{grupo.titulo}</h4><ul>{#each vinculadas(grupo.lista) as card (card.codigo)}<li><b>{card.codigo}</b> · {card.titulo ?? 'Sem título'}<small>{card.responsavelEtapaAtual ?? card.responsaveis[0] ?? 'Sem responsável'} · {formatarDias(card)}{grupo.lista.find((x) => x.codigo === card.codigo)?.nota ? ` · ${grupo.lista.find((x) => x.codigo === card.codigo)?.nota}` : ''}</small></li>{/each}</ul>{/if}
       {/each}
       {#if resumo.bloqueiosTexto}<p>{resumo.bloqueiosTexto}</p>{/if}{#if resumo.previsao}<h4>Semana seguinte e ganhos</h4><p>{resumo.previsao}</p>{/if}
-      {#if resumo.resultadoSemana}<h4>Resultado da semana</h4><p>{resumo.resultadoSemana}</p>{/if}<div class="metricas">{#if resumo.incluirFila}<div><small>Fila</small><strong>{metricas.fila}</strong></div>{/if}{#if resumo.incluirPrazo}<div><small>No prazo</small><strong>{metricas.prazo === undefined ? '—' : `${metricas.prazo}%`}</strong></div>{/if}{#if resumo.incluirCarga}<div><small>Carga</small><strong>{metricas.carga}h / {metricas.capacidade}h</strong></div>{/if}{#if resumo.incluirExcedente}<div><small>Excedente</small><strong>{metricas.excedente}h</strong></div>{/if}</div>
+      {#if resumo.resultadoSemana}<h4>Resultado da semana</h4><p>{resumo.resultadoSemana}</p>{/if}<div class="metricas">{#if resumo.incluirFila}<div><small>Fila</small><strong>{metricas.fila}</strong></div>{/if}{#if resumo.incluirPrazo}<div><small>No prazo</small><strong>{metricas.prazo === undefined ? '-' : `${metricas.prazo}%`}</strong></div>{/if}{#if resumo.incluirCarga}<div><small>Carga</small><strong>{metricas.carga}h / {metricas.capacidade}h</strong></div>{/if}{#if resumo.incluirExcedente}<div><small>Excedente</small><strong>{metricas.excedente}h</strong></div>{/if}</div>
       {#if resumo.incluirGraficoFila}<BarChart label="Fila por leitura" categories={categorias} series={seriesFila} />{/if}{#if resumo.incluirGraficoPrazo}<LineChart label="Entregas no prazo" categories={categorias} series={seriesPrazo} unit="%" />{/if}
     </article></aside>
   </div>
