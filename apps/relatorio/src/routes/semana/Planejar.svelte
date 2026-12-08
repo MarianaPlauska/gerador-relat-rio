@@ -197,55 +197,56 @@
     mudancas: string[];
   };
 
-  const normalizarCodigo = (codigo?: string) => (codigo ?? '').trim().toUpperCase().replace(/\s+/g, '');
   const normalizarTexto = (texto?: string) => (texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g, ' ').trim();
-  const normalizarTitulo = (card: CardSnapshot) => normalizarTexto(card.titulo ?? card.assunto);
-  const chaveImportacao = (card: CardSnapshot) => normalizarCodigo(card.codigo) || `titulo:${normalizarTitulo(card)}`;
+  const chaveUnicaCard = (codigo?: string, titulo?: string): string =>
+  {
+    const match = (codigo ?? '').match(/\d+/);
+    if (match) return `num:${String(parseInt(match[0], 10))}`;
+    const texto = normalizarTexto(titulo);
+    return texto ? `titulo:${texto}` : '';
+  };
+  const chaveDoCard = (card: CardSnapshot) => chaveUnicaCard(card.codigo, card.titulo ?? card.assunto);
   const demandasNoPlano = $derived.by(() =>
   {
     const ids = new Set<string>();
     for (const card of [...(foto?.cards ?? []), ...cards])
     {
-      ids.add(normalizarCodigo(card.codigo) ? `codigo:${normalizarCodigo(card.codigo)}` : `titulo:${normalizarTitulo(card)}`);
+      const chave = chaveDoCard(card);
+      if (chave) ids.add(chave);
     }
-    for (const linha of gov.extrato?.linhas ?? []) ids.add(normalizarCodigo(linha.codigo) ? `codigo:${normalizarCodigo(linha.codigo)}` : `titulo:${normalizarTexto(linha.titulo)}`);
+    for (const linha of gov.extrato?.linhas ?? [])
+    {
+      const chave = chaveUnicaCard(linha.codigo, linha.titulo);
+      if (chave) ids.add(chave);
+    }
     return ids.size;
   });
 
   const historicoAnteriorProjeto = $derived.by(() =>
   {
-    const codigos = new Set<string>();
-    const titulos = new Set<string>();
-    const registrarCard = (card: CardSnapshot) =>
+    const chaves = new Set<string>();
+    const registrar = (codigo?: string, titulo?: string) =>
     {
-      const codigo = normalizarCodigo(card.codigo);
-      const titulo = normalizarTitulo(card);
-      if (codigo) codigos.add(codigo);
-      if (titulo) titulos.add(titulo);
+      const chave = chaveUnicaCard(codigo, titulo);
+      if (chave) chaves.add(chave);
     };
     const projetoAlvo = (projeto || dados.prefixo || 'DEV').toUpperCase();
     for (const item of fotosDoProjeto(dados, projeto, true))
     {
-      if (item === foto || item.data >= semana) continue;
-      for (const card of item.cards ?? []) registrarCard(card);
+      if (item === foto) continue;
+      for (const card of item.cards ?? []) registrar(card.codigo, card.titulo ?? card.assunto);
     }
     for (const registro of dados.registros)
     {
-      if ((registro.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() !== projetoAlvo || registro.data >= semana) continue;
-      for (const card of registro.snapshots ?? []) registrarCard(card);
+      if ((registro.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() !== projetoAlvo) continue;
+      for (const card of registro.snapshots ?? []) registrar(card.codigo, card.titulo ?? card.assunto);
     }
     for (const [sem, g] of Object.entries(dados.governancaSemanal ?? {}))
     {
-      if (sem >= semana) continue;
-      for (const linha of g.extrato?.linhas ?? [])
-      {
-        const codigo = normalizarCodigo(linha.codigo);
-        const titulo = normalizarTexto(linha.titulo);
-        if (codigo) codigos.add(codigo);
-        if (titulo) titulos.add(titulo);
-      }
+      if (sem === semana) continue;
+      for (const linha of g.extrato?.linhas ?? []) registrar(linha.codigo, linha.titulo);
     }
-    return { codigos, titulos };
+    return chaves;
   });
 
   const diffImportacao = $derived.by<DiffImportacao[]>(() =>
@@ -263,33 +264,25 @@
         ...(linha.prazo ? { vencimento: linha.prazo } : {}),
         ...(linha.horas ? { horasEstimadas: linha.horas } : {}),
       };
-      const codigo = normalizarCodigo(linha.codigo);
-      const titulo = normalizarTexto(linha.titulo);
-      if (codigo) existentes.set(`codigo:${codigo}`, card);
-      if (titulo) existentes.set(`titulo:${titulo}`, card);
+      const chave = chaveUnicaCard(linha.codigo, linha.titulo);
+      if (chave) existentes.set(chave, card);
     }
     // A leitura corrente vence o snapshot de segunda para os campos que mudaram depois do congelamento.
     for (const card of [...(foto?.cards ?? []), ...cards])
     {
-      const codigo = normalizarCodigo(card.codigo);
-      const titulo = normalizarTitulo(card);
-      existentes.set(codigo ? `codigo:${codigo}` : `titulo:${titulo}`, card);
-      if (titulo) existentes.set(`titulo:${titulo}`, card);
+      const chave = chaveDoCard(card);
+      if (chave) existentes.set(chave, card);
     }
     return [...lidosImportacao]
       .filter((card) => !estaConcluido(card))
       .sort(compararPrioridadeEPrazo)
       .map((card) =>
       {
-        const codigo = normalizarCodigo(card.codigo);
-        const titulo = normalizarTitulo(card);
-        const atual = (codigo ? existentes.get(`codigo:${codigo}`) : undefined) ?? (titulo ? existentes.get(`titulo:${titulo}`) : undefined);
+        const chave = chaveDoCard(card);
+        const atual = chave ? existentes.get(chave) : undefined;
         if (!atual)
         {
-          const existiaAntes = (codigo && historicoAnteriorProjeto.codigos.has(codigo))
-            || (titulo && historicoAnteriorProjeto.titulos.has(titulo));
-          const abertoAposCongelamento = !!gov.extrato?.em && !!card.abertura && card.abertura > gov.extrato.em;
-          if (existiaAntes && !abertoAposCongelamento)
+          if (chave && historicoAnteriorProjeto.has(chave))
           {
             return { card, tipo: 'anterior' as const, mudancas: ['Semana anterior'] };
           }
@@ -300,25 +293,25 @@
         const prazoNovo = (prazoCsv(card) ?? '').slice(0, 10);
         if (prazoNovo && prazoNovo !== prazoAtual)
         {
-          mudancas.push(`Prazo: ${prazoAtual ? dataCurta(prazoAtual) : 'sem prazo'} → ${dataCurta(prazoNovo)}`);
+          mudancas.push(`Prazo ${prazoAtual ? dataCurta(prazoAtual) : 'sem prazo'} → ${dataCurta(prazoNovo)}`);
         }
         const prioAtual = atual.prioridadeCard ?? '';
         const prioNova = card.prioridadeCard ?? '';
         if (prioNova && prioNova !== prioAtual)
         {
-          mudancas.push(`Prioridade: ${prioAtual || '—'} → ${prioNova}`);
+          mudancas.push(`Prioridade ${prioAtual || '—'} → ${prioNova}`);
         }
         const donoAtual = dono(atual) ?? '';
         const donoNovo = dono(card) ?? '';
         if (donoNovo && nome(donoNovo).trim().toLocaleLowerCase('pt-BR') !== nome(donoAtual).trim().toLocaleLowerCase('pt-BR'))
         {
-          mudancas.push(`Responsável: ${nome(donoAtual)} → ${nome(donoNovo)}`);
+          mudancas.push(`Responsável ${nome(donoAtual)} → ${nome(donoNovo)}`);
         }
         const horasAtual = horasDaDemanda(atual);
         const horasNova = horasDaDemanda(card);
         if (horasNova > 0 && horasNova !== horasAtual)
         {
-          mudancas.push(`Horas: ${horasAtual ? `${horas(horasAtual)}h` : '—'} → ${horas(horasNova)}h`);
+          mudancas.push(`Horas ${horasAtual ? `${horas(horasAtual)}h` : '—'} → ${horas(horasNova)}h`);
         }
         return { card, tipo: mudancas.length ? 'alterado' as const : 'igual' as const, mudancas };
       });
@@ -328,8 +321,8 @@
   const itensAnteriores = $derived(diffImportacao.filter((d) => d.tipo === 'anterior'));
   const iguaisImportacao = $derived(diffImportacao.filter((d) => d.tipo === 'igual'));
   const selecionadasParaAdicionar = $derived([
-    ...novosEAlterados.filter((item) => !desmarcadosImportacao.includes(chaveImportacao(item.card))),
-    ...itensAnteriores.filter((item) => marcadosAnteriores.includes(chaveImportacao(item.card))),
+    ...novosEAlterados.filter((item) => !desmarcadosImportacao.includes(chaveDoCard(item.card))),
+    ...itensAnteriores.filter((item) => marcadosAnteriores.includes(chaveDoCard(item.card))),
   ]);
 
   function alternarImportacao(chave: string)
@@ -602,7 +595,11 @@
       return;
     }
     const mapa = new Map<string, CardSnapshot>();
-    for (const item of [...lidosImportacao, ...encontrados]) mapa.set(chaveImportacao(item), item);
+    for (const item of [...lidosImportacao, ...encontrados])
+    {
+      const chave = chaveDoCard(item);
+      if (chave) mapa.set(chave, item);
+    }
     lidosImportacao = [...mapa.values()];
     avisoImportacao = `${lidosImportacao.length} ${lidosImportacao.length === 1 ? 'demanda lida' : 'demandas lidas'}. Confira as diferenças abaixo antes de adicionar.`;
   }
@@ -1281,8 +1278,8 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
         </p>
         {#if novosEAlterados.length}
           <ul class="lista-lidos">
-            {#each novosEAlterados as item (chaveImportacao(item.card))}
-              {@const chave = chaveImportacao(item.card)}
+            {#each novosEAlterados as item (chaveDoCard(item.card))}
+              {@const chave = chaveDoCard(item.card)}
               <li>
                 <label class="linha-diff">
                   <input
@@ -1291,8 +1288,13 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
                     onchange={() => alternarImportacao(chave)}
                   />
                   <code>{item.card.codigo.trim().toUpperCase() || '—'}</code>
-                  <span title={item.card.titulo || item.card.assunto || 'Sem título'}>{item.card.titulo || item.card.assunto || 'Sem título'}</span>
-                  <small>{item.tipo === 'novo' ? 'Novo' : item.mudancas[0]?.startsWith('Prazo:') ? 'Prazo alterado' : item.mudancas[0]?.split(':')[0] ?? 'Alterada'}</small>
+                  <span class="texto-diff">
+                    <span class="titulo-diff" title={item.card.titulo || item.card.assunto || 'Sem título'}>{item.card.titulo || item.card.assunto || 'Sem título'}</span>
+                    {#if item.tipo === 'alterado'}
+                      <span class="detalhe-mudanca">{item.mudancas.join(' · ')}</span>
+                    {/if}
+                  </span>
+                  <small>{item.tipo === 'novo' ? 'Novo' : 'Alterado'}</small>
                 </label>
               </li>
             {/each}
@@ -1309,8 +1311,8 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
           </button>
           {#if mostrarAnteriores}
             <ul class="lista-lidos">
-              {#each itensAnteriores as item (chaveImportacao(item.card))}
-                {@const chave = chaveImportacao(item.card)}
+              {#each itensAnteriores as item (chaveDoCard(item.card))}
+                {@const chave = chaveDoCard(item.card)}
                 <li>
                   <label class="linha-diff">
                     <input
@@ -1319,7 +1321,9 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
                       onchange={() => alternarAnterior(chave)}
                     />
                     <code>{item.card.codigo.trim().toUpperCase() || '—'}</code>
-                    <span title={item.card.titulo || item.card.assunto || 'Sem título'}>{item.card.titulo || item.card.assunto || 'Sem título'}</span>
+                    <span class="texto-diff">
+                      <span class="titulo-diff" title={item.card.titulo || item.card.assunto || 'Sem título'}>{item.card.titulo || item.card.assunto || 'Sem título'}</span>
+                    </span>
                     <small>Anterior</small>
                   </label>
                 </li>
@@ -1787,7 +1791,24 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
     font-family: var(--font-mono);
     font-size: var(--font-size-xs);
   }
-  .lista-lidos span { overflow: hidden; color: var(--color-ink); text-overflow: ellipsis; white-space: nowrap; }
+  .texto-diff
+  {
+    display: grid;
+    min-width: 0;
+    gap: var(--space-4);
+  }
+  .titulo-diff
+  {
+    overflow: hidden;
+    color: var(--color-ink);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .detalhe-mudanca
+  {
+    color: var(--color-muted);
+    font-size: var(--font-size-xs);
+  }
   .lista-lidos small { color: var(--color-muted); font-size: var(--font-size-xs); }
   .link-anteriores
   {
