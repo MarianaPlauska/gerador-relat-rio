@@ -17,6 +17,9 @@
     type ConfigFluxo, type MapaSle,
   } from '#lib/fluxo/motorFluxo.ts';
   import { analisarExcedente, calcularProbabilidadePdi } from '#lib/semana/analiseTempo.ts';
+  import { gerarDossieExterno } from '#lib/correlacao/dossie.ts';
+  import { carregarConfigIa, MODELO_PADRAO, salvarConfigIa, sintetizarComIaGratuita, type ConfigIaOpcional, type ProvedorIaGratuita } from '#lib/correlacao/iaOpcional.ts';
+  import { carregarGitMd, correlacionarDemanda, parseMarkdownGit, salvarGitMd, type ItemGitMd } from '#lib/correlacao/motorCorrelacao.ts';
   import { aplicarEtapas, etapasVisiveis } from './etapas.ts';
 
   let {
@@ -509,6 +512,9 @@
     aberta = codigo;
     buscaDependencia = '';
     buscaImpactados = '';
+    feedbackCorrelacao = '';
+    respostaIa = '';
+    erroIa = '';
     gavetaDemanda = true;
   }
 
@@ -770,13 +776,142 @@
 
   let buscaDependencia = $state('');
   let buscaImpactados = $state('');
+  let gitMd = $state<ItemGitMd[]>([]);
+  let inputArquivoMd = $state<HTMLInputElement>();
+  let feedbackCorrelacao = $state('');
+  let iaAberta = $state(false);
+  let cfgIa = $state<ConfigIaOpcional>(carregarConfigIa());
+  let rodandoIa = $state(false);
+  let respostaIa = $state('');
+  let erroIa = $state('');
 
-  function outrasDemandasOrdenadas(cardAtual: CardSnapshot, marcados: string[]): CardSnapshot[]
+  $effect(() =>
+  {
+    gitMd = carregarGitMd(projeto);
+  });
+
+  const correlacaoSelecionada = $derived.by(() =>
+  {
+    if (!selecionada) return undefined;
+    const card = selecionada.card;
+    return correlacionarDemanda(card, {
+      cardsSemana: cards,
+      fotosProjeto: fotosDoProjeto(dados, projeto, true),
+      gitMd,
+      pessoas: dados.pessoas,
+      hoje,
+      motivoExcedente: gov.excedentePorItem?.[card.codigo]?.motivo,
+    });
+  });
+
+  async function importarMarkdownGit(arquivos: File[])
+  {
+    if (!arquivos.length) return;
+    feedbackCorrelacao = '';
+    const novos: ItemGitMd[] = [];
+    for (const arquivo of arquivos)
+    {
+      const texto = await arquivo.text();
+      novos.push(...parseMarkdownGit(texto, arquivo.name));
+    }
+    if (!novos.length)
+    {
+      feedbackCorrelacao = 'Nenhum bloco reconhecido no arquivo .md.';
+      return;
+    }
+    const mapa = new Map<string, ItemGitMd>();
+    for (const item of [...gitMd, ...novos]) mapa.set(`${item.origem}:${item.titulo}`, item);
+    gitMd = [...mapa.values()];
+    salvarGitMd(projeto, gitMd);
+    feedbackCorrelacao = `${novos.length} ${novos.length === 1 ? 'registro lido' : 'registros lidos'} do Git (.md).`;
+  }
+
+  function limparGitMd()
+  {
+    gitMd = [];
+    salvarGitMd(projeto, []);
+    feedbackCorrelacao = 'Histórico .md do Git limpo.';
+  }
+
+  function montarDossieAtual(): string
+  {
+    if (!selecionada || !correlacaoSelecionada) return '';
+    const card = selecionada.card;
+    const infoExc = gov.excedentePorItem?.[card.codigo];
+    return gerarDossieExterno({
+      card,
+      responsavel: nome(dono(card)),
+      horas: horasDaDemanda(card),
+      ehExcedente: codigosExcedente.has(card.codigo.toUpperCase()),
+      motivoEntrada: infoExc?.motivo,
+      impactados: infoExc?.impactados,
+      correlacao: correlacaoSelecionada,
+    });
+  }
+
+  async function copiarDossieCard()
+  {
+    const texto = montarDossieAtual();
+    if (!texto) return;
+    try
+    {
+      await navigator.clipboard.writeText(texto);
+      feedbackCorrelacao = 'Dossiê anonimizado copiado (< 8K tokens).';
+    }
+    catch
+    {
+      feedbackCorrelacao = 'Não consegui copiar automaticamente.';
+    }
+  }
+
+  function atualizarCfgIa(patch: Partial<ConfigIaOpcional>)
+  {
+    cfgIa = { ...cfgIa, ...patch };
+    salvarConfigIa(cfgIa);
+  }
+
+  async function rodarSinteseIa()
+  {
+    const dossie = montarDossieAtual();
+    if (!dossie) return;
+    rodandoIa = true;
+    erroIa = '';
+    respostaIa = '';
+    try
+    {
+      respostaIa = await sintetizarComIaGratuita(dossie, cfgIa);
+    }
+    catch (falha)
+    {
+      erroIa = falha instanceof Error ? falha.message : String(falha);
+    }
+    finally
+    {
+      rodandoIa = false;
+    }
+  }
+
+  async function copiarRespostaIa()
+  {
+    if (!respostaIa) return;
+    try
+    {
+      await navigator.clipboard.writeText(respostaIa);
+      feedbackCorrelacao = 'Síntese copiada.';
+    }
+    catch
+    {
+      feedbackCorrelacao = 'Não consegui copiar a síntese.';
+    }
+  }
+
+  function outrasDemandasOrdenadas(cardAtual: CardSnapshot, marcados: string[], scores?: Map<string, number>): CardSnapshot[]
   {
     const termo = normalizarTexto(buscaImpactados);
     const donoAtual = dono(cardAtual);
     const moduloAtual = normalizarTexto(cardAtual.sistema);
     const setMarcados = new Set(marcados);
+    const scoreDe = (codigo: string) => scores?.get(codigo.trim().toUpperCase().replace(/\s+/g, '')) ?? 0;
     return abertas
       .filter((item) =>
       {
@@ -789,6 +924,9 @@
         const ma = setMarcados.has(a.codigo) ? 0 : 1;
         const mb = setMarcados.has(b.codigo) ? 0 : 1;
         if (ma !== mb) return ma - mb;
+        const sa = scoreDe(a.codigo);
+        const sb = scoreDe(b.codigo);
+        if (Math.abs(sb - sa) >= 0.05) return sb - sa;
         const pa = (donoAtual && dono(a) === donoAtual) || (moduloAtual && normalizarTexto(a.sistema) === moduloAtual) ? 0 : 1;
         const pb = (donoAtual && dono(b) === donoAtual) || (moduloAtual && normalizarTexto(b.sistema) === moduloAtual) ? 0 : 1;
         if (pa !== pb) return pa - pb;
@@ -1549,7 +1687,7 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
       <p class="titulo">{card.titulo || card.assunto || 'Sem título'}</p>
       {#if ehExcedenteCard}
         {@const infoExc = gov.excedentePorItem?.[card.codigo]}
-        {@const listaImpactados = outrasDemandasOrdenadas(card, infoExc?.impactados ?? [])}
+        {@const listaImpactados = outrasDemandasOrdenadas(card, infoExc?.impactados ?? [], correlacaoSelecionada?.scoresPorCodigo)}
         <p class="faixa-pos-fechamento">Adicionada após o fechamento da semana</p>
         <div class="bloco-excedente-topo">
           <Input
@@ -1652,6 +1790,130 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
           aomudar={(valor) => definirDependencia(card.codigo, valor)}
         />
       </div>
+      {#if correlacaoSelecionada}
+        <div class="bloco-gaveta">
+          <h3>Correlação local (AVANT × Git)</h3>
+          {#if correlacaoSelecionada.recorrencia}
+            <p class="faixa-pos-fechamento">{correlacaoSelecionada.recorrencia.resumo}</p>
+          {/if}
+          {#if correlacaoSelecionada.evidencias.length}
+            <ul class="lista-correlacao">
+              {#each correlacaoSelecionada.evidencias as ev (ev.id)}
+                {@const codigoEv = ev.codigo?.trim().toUpperCase()}
+                {@const existeNaSemana = !!codigoEv && abertas.some((c) => c.codigo.trim().toUpperCase() === codigoEv)}
+                {@const jaImpactada = !!codigoEv && (gov.excedentePorItem?.[card.codigo]?.impactados ?? []).includes(codigoEv)}
+                {@const jaDep = !!codigoEv && (gov.dependenciaPorItem?.[card.codigo] ?? '').trim().toUpperCase() === codigoEv}
+                <li>
+                  <div class="correlacao-info">
+                    <code>{codigoEv || (ev.fonte === 'git' ? 'GIT' : '—')}</code>
+                    <span class="titulo-diff" title={ev.titulo}>{ev.titulo}</span>
+                    {#if ev.motivos.length}
+                      <span class="detalhe-mudanca">{ev.motivos.join(' · ')}</span>
+                    {/if}
+                  </div>
+                  {#if codigoEv && codigoEv !== card.codigo.trim().toUpperCase()}
+                    {#if ehExcedenteCard && existeNaSemana}
+                      <Button
+                        variant={jaImpactada ? 'secondary' : 'ghost'}
+                        size="compact"
+                        onclick={() => alternarImpactadoExcedente(card.codigo, codigoEv)}
+                      >
+                        {jaImpactada ? 'Impactada' : 'Marcar impacto'}
+                      </Button>
+                    {:else}
+                      <Button
+                        variant={jaDep ? 'secondary' : 'ghost'}
+                        size="compact"
+                        onclick={() => definirDependencia(card.codigo, jaDep ? '' : codigoEv)}
+                      >
+                        {jaDep ? 'Vinculada' : 'Vincular dep.'}
+                      </Button>
+                    {/if}
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="nota">Sem correlação forte encontrada no histórico atual. Importe um .md do Git para cruzar PRs e arquivos.</p>
+          {/if}
+          <div class="acoes-correlacao">
+            <Button variant="secondary" size="compact" onclick={copiarDossieCard}>
+              Copiar dossiê para análise externa
+            </Button>
+            <Button variant="ghost" size="compact" onclick={() => inputArquivoMd?.click()}>
+              Importar .md do Git{gitMd.length ? ` (${gitMd.length})` : ''}
+            </Button>
+            {#if gitMd.length}
+              <Button variant="ghost" size="compact" onclick={limparGitMd}>Limpar .md</Button>
+            {/if}
+            <Button variant="ghost" size="compact" onclick={() => (iaAberta = !iaAberta)}>
+              {iaAberta ? 'Ocultar API gratuita' : 'Síntese API gratuita (ZDR)'}
+            </Button>
+          </div>
+          <input
+            bind:this={inputArquivoMd}
+            type="file"
+            accept=".md,.txt,text/markdown"
+            multiple
+            hidden
+            aria-label="Importar arquivo Markdown do Git"
+            onchange={(evento) =>
+            {
+              const input = evento.currentTarget;
+              const arquivos = [...(input.files ?? [])];
+              input.value = '';
+              if (arquivos.length) void importarMarkdownGit(arquivos);
+            }}
+          />
+          {#if feedbackCorrelacao}<p class="nota" role="status">{feedbackCorrelacao}</p>{/if}
+          {#if iaAberta}
+            <div class="painel-ia-zdr">
+              <p class="nota">Chave salva apenas neste navegador. O dossiê é anonimizado antes do envio (ZDR).</p>
+              <Select
+                label="Provedor gratuito (ZDR)"
+                value={cfgIa.provedor}
+                options={[
+                  { id: 'cloudflare', label: 'Cloudflare Workers AI (ZDR)' },
+                  { id: 'groq', label: 'Groq API (ativar ZDR no painel)' },
+                ]}
+                aomudar={(valor) =>
+                {
+                  const prov = valor as ProvedorIaGratuita;
+                  atualizarCfgIa({ provedor: prov, modelo: MODELO_PADRAO[prov] });
+                }}
+              />
+              {#if cfgIa.provedor === 'cloudflare'}
+                <Input
+                  label="Cloudflare Account ID"
+                  value={cfgIa.accountId}
+                  placeholder="Ex.: a1b2c3d4..."
+                  aodigitar={(valor) => atualizarCfgIa({ accountId: valor })}
+                />
+              {/if}
+              <Input
+                label="Token da API"
+                type="password"
+                value={cfgIa.token}
+                placeholder="Cole sua chave gratuita"
+                aodigitar={(valor) => atualizarCfgIa({ token: valor })}
+              />
+              <Input
+                label="Modelo"
+                value={cfgIa.modelo}
+                aodigitar={(valor) => atualizarCfgIa({ modelo: valor })}
+              />
+              <Button variant="secondary" size="compact" loading={rodandoIa} onclick={rodarSinteseIa}>
+                Gerar síntese anonimizada
+              </Button>
+              {#if erroIa}<p class="erro">{erroIa}</p>{/if}
+              {#if respostaIa}
+                <pre class="texto-justificativa">{respostaIa}</pre>
+                <Button variant="ghost" size="compact" onclick={copiarRespostaIa}>Copiar síntese</Button>
+              {/if}
+            </div>
+          {/if}
+        </div>
+      {/if}
       <h3>Quebra em etapas</h3>
       {#each etapas as etapa, indice (`${card.codigo}-${indice}`)}
         <div class="etapa">
@@ -1909,6 +2171,49 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
   {
     display: flex;
     padding: var(--space-4) 0 var(--space-16);
+  }
+  .lista-correlacao
+  {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--color-line);
+    list-style: none;
+  }
+  .lista-correlacao li
+  {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-8);
+    padding: var(--space-8) 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .correlacao-info
+  {
+    display: grid;
+    min-width: 0;
+    gap: var(--space-4);
+  }
+  .correlacao-info code
+  {
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+  }
+  .acoes-correlacao
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+  }
+  .painel-ia-zdr
+  {
+    display: grid;
+    gap: var(--space-8);
+    padding-top: var(--space-8);
+    border-top: 1px solid var(--color-line);
   }
   .faixa-fechada
   {
