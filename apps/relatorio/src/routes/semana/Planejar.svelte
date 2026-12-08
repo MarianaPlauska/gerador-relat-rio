@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { agoraLocal, estaConcluido, fotoVazia, lerCards, lerCsvDemandas, mesclarNaFoto, somarDias, type CardSnapshot, type Snapshot } from '@supervisao/core';
+  import { agoraLocal, estaConcluido, fotoVazia, lerCards, lerCsvDemandas, mesclarNaFoto, somarDias, type CardSnapshot, type LinhaHistorico, type Snapshot } from '@supervisao/core';
   import type { Dados, GovernancaSemana } from '#lib/armazenamento.ts';
   import { lerColagem } from '#lib/colagem.ts';
   import type { EtapaItem } from '#lib/governanca.ts';
@@ -13,10 +13,10 @@
   import { horasDaDemanda } from '#lib/visao.ts';
   import
   {
-    RECOMENDACAO_FATIAR, bufferPeloHistorico, calibracao, capacidadeComBuffer, rightSizing, sugerirPrazoSLE, wipPorPessoa,
+    RECOMENDACAO_FATIAR, bufferPeloHistorico, calibracao, capacidadeComBuffer, emAndamento, rightSizing, sugerirPrazoSLE, wipPorPessoa,
     type ConfigFluxo, type MapaSle,
   } from '#lib/fluxo/motorFluxo.ts';
-  import { analisarExcedente } from '#lib/semana/analiseTempo.ts';
+  import { analisarExcedente, calcularProbabilidadePdi } from '#lib/semana/analiseTempo.ts';
   import { aplicarEtapas, etapasVisiveis } from './etapas.ts';
 
   let {
@@ -25,6 +25,9 @@
     projeto,
     foto,
     cards,
+    historico,
+    metaPdi,
+    capacidadeTotal,
     sle,
     config,
     hoje,
@@ -38,6 +41,9 @@
     projeto: string;
     foto: Snapshot | undefined;
     cards: CardSnapshot[];
+    historico: LinhaHistorico[];
+    metaPdi: number;
+    capacidadeTotal: number;
     sle: MapaSle;
     config: ConfigFluxo;
     hoje: string;
@@ -88,6 +94,7 @@
   const codigosRisco = $derived(new Set(riscos.map(({ card }) => card.codigo)));
   const excedente = $derived(analisarExcedente(abertas, gov.extrato, dados.pessoas));
   const codigosExcedente = $derived(new Set(excedente.codigosExcedente.map((c) => c.toUpperCase())));
+  const cardsExcedentes = $derived(abertas.filter((card) => codigosExcedente.has(card.codigo.trim().toUpperCase())));
   let filtroPessoa = $state('todos');
   let filtroRisco = $state('todas');
   const opcoesPessoa = $derived([
@@ -131,6 +138,13 @@
   let gavetaDemanda = $state(false);
   let gavetaCapacidade = $state(false);
   let gavetaAdicionar = $state(false);
+  let simuladorAberto = $state(false);
+  let simuladorPessoa = $state('');
+  let urgenciaSelecionada = $state('__nova__');
+  let nomeUrgencia = $state('');
+  let horasUrgencia = $state('6');
+  let cardsAdiados = $state<string[]>([]);
+  let feedbackSimulador = $state('');
   let gavetaAjuda = $state(false);
   let pessoaAbertaId = $state('');
   let gavetaPessoa = $state(false);
@@ -168,6 +182,8 @@
   let erroAdicionar = $state('');
   let lendoPrint = $state(false);
   let progressoPrint = $state(0);
+  let inputArquivoPrint = $state<HTMLInputElement>();
+  let inputArquivoCsv = $state<HTMLInputElement>();
   let avisoImportacao = $state('');
   let lidosImportacao = $state<CardSnapshot[]>([]);
 
@@ -177,9 +193,21 @@
     mudancas: string[];
   };
 
+  const normalizarCodigo = (codigo?: string) => (codigo ?? '').trim().toUpperCase().replace(/\s+/g, '');
+  const normalizarTitulo = (card: CardSnapshot) => (card.titulo ?? card.assunto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g, ' ').trim();
+  const demandasNoPlano = $derived.by(() =>
+  {
+    const ids = new Set<string>();
+    for (const card of [...(foto?.cards ?? []), ...cards])
+    {
+      ids.add(normalizarCodigo(card.codigo) ? `codigo:${normalizarCodigo(card.codigo)}` : `titulo:${normalizarTitulo(card)}`);
+    }
+    for (const linha of gov.extrato?.linhas ?? []) ids.add(normalizarCodigo(linha.codigo) ? `codigo:${normalizarCodigo(linha.codigo)}` : `titulo:${linha.titulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g, ' ').trim()}`);
+    return ids.size;
+  });
+
   const diffImportacao = $derived.by<DiffImportacao[]>(() =>
   {
-    const codigoNormalizado = (codigo: string) => codigo.trim().toUpperCase();
     const existentes = new Map<string, CardSnapshot>();
     for (const linha of gov.extrato?.linhas ?? [])
     {
@@ -193,15 +221,25 @@
         ...(linha.prazo ? { vencimento: linha.prazo } : {}),
         ...(linha.horas ? { horasEstimadas: linha.horas } : {}),
       };
-      existentes.set(codigoNormalizado(linha.codigo), card);
+      existentes.set(`codigo:${normalizarCodigo(linha.codigo)}`, card);
+      const titulo = linha.titulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g, ' ').trim();
+      if (titulo) existentes.set(`titulo:${titulo}`, card);
     }
     // A leitura corrente vence o snapshot de segunda para os campos que mudaram depois do congelamento.
-    for (const card of cards) existentes.set(codigoNormalizado(card.codigo), card);
+    for (const card of [...(foto?.cards ?? []), ...cards])
+    {
+      const codigo = normalizarCodigo(card.codigo);
+      const titulo = normalizarTitulo(card);
+      existentes.set(codigo ? `codigo:${codigo}` : `titulo:${titulo}`, card);
+      if (titulo) existentes.set(`titulo:${titulo}`, card);
+    }
     return [...lidosImportacao]
       .sort(compararPrioridadeEPrazo)
       .map((card) =>
       {
-        const atual = existentes.get(codigoNormalizado(card.codigo));
+        const codigo = normalizarCodigo(card.codigo);
+        const titulo = normalizarTitulo(card);
+        const atual = (codigo ? existentes.get(`codigo:${codigo}`) : undefined) ?? (titulo ? existentes.get(`titulo:${titulo}`) : undefined);
         if (!atual) return { card, tipo: 'novo' as const, mudancas: ['Novo card'] };
         const mudancas: string[] = [];
         const prazoAtual = (prazoCsv(atual) ?? '').slice(0, 10);
@@ -234,6 +272,122 @@
 
   const novosEAlterados = $derived(diffImportacao.filter((d) => d.tipo !== 'igual'));
   const iguaisImportacao = $derived(diffImportacao.filter((d) => d.tipo === 'igual'));
+
+  const opcoesUrgencia = $derived([
+    { id: '__nova__', label: 'Nova urgência' },
+    ...cardsExcedentes.map((card) => ({ id: card.codigo, label: `${card.codigo} · ${card.titulo || card.assunto || 'Sem título'}` })),
+  ]);
+  const opcoesPessoaSimulador = $derived(pessoas.map((pessoa) => ({ id: pessoa.id, label: pessoa.nome })));
+  const cardUrgencia = $derived(cardsExcedentes.find((card) => card.codigo === urgenciaSelecionada));
+  const horasSimuladas = $derived(cardUrgencia ? horasDaDemanda(cardUrgencia) : (numeroDe(horasUrgencia) ?? 0));
+  const tituloUrgencia = $derived(cardUrgencia?.titulo || cardUrgencia?.assunto || nomeUrgencia.trim() || 'Nova urgência');
+  const cargaPessoaAtual = $derived(excedente.porPessoa.find((pessoa) => pessoa.pessoaId === simuladorPessoa));
+  const capacidadePessoa = $derived(capacidades.find((pessoa) => pessoa.pessoaId === simuladorPessoa));
+  const cargaBasePessoa = $derived((cargaPessoaAtual?.horasPlanejado ?? capacidadePessoa?.planejado ?? 0) + (cargaPessoaAtual?.horasExcedente ?? 0));
+  const pessoaRecebeCard = $derived(!!cardUrgencia && dono(cardUrgencia) !== simuladorPessoa);
+  const incrementoCarga = $derived(urgenciaSelecionada === '__nova__' || pessoaRecebeCard ? horasSimuladas : 0);
+  const cargaProjetada = $derived(cargaBasePessoa + incrementoCarga);
+  const capacidadePlanejavel = $derived(capacidadePessoa?.planejavel ?? 0);
+  const horasParaTroca = $derived(Math.max(0, cargaProjetada - capacidadePlanejavel));
+  const cardsCandidatosTroca = $derived(abertas.filter((card) => dono(card) === simuladorPessoa
+    && card.codigo !== urgenciaSelecionada
+    && horasDaDemanda(card) > 0).sort((a, b) =>
+  {
+    const prioridade = pesoPrioridade(b.prioridadeCard) - pesoPrioridade(a.prioridadeCard);
+    if (prioridade) return prioridade;
+    const prazoA = (gov.prazoAssumido?.[a.codigo] ?? prazoCsv(a) ?? '9999-99-99').slice(0, 10);
+    const prazoB = (gov.prazoAssumido?.[b.codigo] ?? prazoCsv(b) ?? '9999-99-99').slice(0, 10);
+    if (prazoA !== prazoB) return prazoB.localeCompare(prazoA);
+    return horasDaDemanda(b) - horasDaDemanda(a);
+  }));
+  const sugestoesTroca = $derived.by(() =>
+  {
+    if (!simuladorPessoa || horasParaTroca <= 0) return [] as CardSnapshot[];
+    const selecionadas: CardSnapshot[] = [];
+    let acumulado = 0;
+    for (const card of cardsCandidatosTroca)
+    {
+      if (acumulado >= horasParaTroca) break;
+      selecionadas.push(card);
+      acumulado += horasDaDemanda(card);
+    }
+    return selecionadas;
+  });
+  const horasAdiadas = $derived(abertas.filter((card) => cardsAdiados.includes(card.codigo)).reduce((total, card) => total + horasDaDemanda(card), 0));
+  const cargaLiquida = $derived(Math.max(0, cargaProjetada - horasAdiadas));
+  const wipProjetado = $derived((wips.get(simuladorPessoa)?.wip ?? 0)
+    + (urgenciaSelecionada === '__nova__' ? 1 : pessoaRecebeCard && cardUrgencia && emAndamento(cardUrgencia) ? 1 : 0)
+    - abertas.filter((card) => cardsAdiados.includes(card.codigo) && dono(card) === simuladorPessoa && emAndamento(card)).length);
+  const totalParalelo = $derived(Math.max(0, [...wips.values()].reduce((total, item) => total + item.wip, 0)
+    + (urgenciaSelecionada === '__nova__' ? 1 : 0)
+    - abertas.filter((card) => cardsAdiados.includes(card.codigo) && emAndamento(card)).length));
+  const excedenteProjetado = $derived(Math.max(0, excedente.totalHoras
+    + (urgenciaSelecionada === '__nova__' ? horasSimuladas : pessoaRecebeCard ? horasSimuladas : 0)
+    - horasAdiadas));
+  const pdiProjetado = $derived(calcularProbabilidadePdi(
+    historico,
+    abertas.filter((card) => !cardsAdiados.includes(card.codigo)).map((card) => cardUrgencia?.codigo === card.codigo ? { ...card, responsaveis: simuladorPessoa ? [simuladorPessoa] : [], responsavelEtapaAtual: simuladorPessoa } : card)
+      .concat(urgenciaSelecionada === '__nova__' && horasSimuladas > 0 ? [{ codigo: 'SIM-URGENCIA', sistema: 'Sistema', titulo: tituloUrgencia, responsaveis: simuladorPessoa ? [simuladorPessoa] : [], ...(simuladorPessoa ? { responsavelEtapaAtual: simuladorPessoa } : {}), horasEstimadas: horasSimuladas, origens: ['demandas'] }] : []),
+    sle,
+    metaPdi,
+    excedenteProjetado,
+    capacidadeTotal,
+  ));
+
+  function abrirSimulador()
+  {
+    simuladorPessoa = excedente.porPessoa[0]?.pessoaId ?? pessoas[0]?.id ?? '';
+    urgenciaSelecionada = '__nova__';
+    nomeUrgencia = '';
+    horasUrgencia = '6';
+    cardsAdiados = [];
+    feedbackSimulador = '';
+    simuladorAberto = true;
+  }
+
+  function selecionarUrgencia(codigo: string)
+  {
+    urgenciaSelecionada = codigo;
+    const card = cardsExcedentes.find((item) => item.codigo === codigo);
+    if (card)
+    {
+      nomeUrgencia = card.titulo || card.assunto || card.codigo;
+      horasUrgencia = String(horasDaDemanda(card));
+      if (dono(card)) simuladorPessoa = dono(card)!;
+    }
+    cardsAdiados = [];
+    feedbackSimulador = '';
+  }
+
+  $effect(() =>
+  {
+    if (simuladorAberto) cardsAdiados = sugestoesTroca.map((card) => card.codigo);
+  });
+
+  function alternarAdiar(codigo: string)
+  {
+    cardsAdiados = cardsAdiados.includes(codigo) ? cardsAdiados.filter((item) => item !== codigo) : [...cardsAdiados, codigo];
+    feedbackSimulador = '';
+  }
+
+  async function copiarJustificativa()
+  {
+    const trocas = cardsAdiados.length ? cardsAdiados.join(' e ') : 'nenhum card';
+    const justificativa = [
+      `Para absorver ${tituloUrgencia} (${horas(horasSimuladas)}h) com ${nome(simuladorPessoa)} esta semana, precisamos mover ${trocas} para a próxima semana.`,
+      `A carga projetada fica em ${horas(cargaProjetada)}h; após a troca, ${horas(cargaLiquida)}h de ${horas(capacidadePlanejavel)}h planejáveis, com ${wipProjetado} card(s) em paralelo.`,
+      `A probabilidade estimada do PDI passa para ${pdiProjetado.probabilidadePct}% (${pdiProjetado.resumo}).`,
+    ].join('\n');
+    try
+    {
+      await navigator.clipboard.writeText(justificativa);
+      feedbackSimulador = 'Justificativa copiada.';
+    }
+    catch
+    {
+      feedbackSimulador = 'Não foi possível copiar. Selecione e copie o texto abaixo.';
+    }
+  }
 
   const opcoesResponsavel = $derived([
     { id: '', label: 'Sem responsável' },
@@ -371,7 +525,7 @@
       return;
     }
     const mapa = new Map<string, CardSnapshot>();
-    for (const item of [...lidosImportacao, ...encontrados]) mapa.set(item.codigo.trim().toUpperCase(), item);
+    for (const item of [...lidosImportacao, ...encontrados]) mapa.set(item.codigo.trim().toUpperCase().replace(/\s+/g, ''), item);
     lidosImportacao = [...mapa.values()];
     avisoImportacao = `${lidosImportacao.length} ${lidosImportacao.length === 1 ? 'demanda lida' : 'demandas lidas'}. Confira as diferenças abaixo antes de adicionar.`;
   }
@@ -840,6 +994,7 @@
   <header class="cabeca">
     <h2>O que entra na semana · {linhas.length}</h2>
     <div class="acoes-cabeca">
+      <Button variant="secondary" size="compact" onclick={abrirSimulador}>Simular impacto</Button>
       <Button variant="secondary" size="compact" onclick={abrirAdicionarDemanda}>
         + Adicionar demanda
       </Button>
@@ -861,6 +1016,55 @@
     </div>
   </header>
 
+<SideDrawer bind:open={simuladorAberto} title="Simular impacto">
+  <div class="miolo">
+    <p class="nota">Teste a entrada de uma urgência e veja a carga, o trabalho em paralelo e a estimativa do PDI antes de mudar o plano.</p>
+    <Select label="Urgência" value={urgenciaSelecionada} options={opcoesUrgencia} aomudar={selecionarUrgencia} />
+    {#if urgenciaSelecionada === '__nova__'}
+      <Input label="Nome da urgência" bind:value={nomeUrgencia} placeholder="Ex.: Ajuste crítico de staging" />
+      <Input label="Horas estimadas" type="number" min="0" step="0.5" bind:value={horasUrgencia} placeholder="Ex.: 6" />
+    {/if}
+    <Select label="Quem vai absorver" value={simuladorPessoa} options={opcoesPessoaSimulador} aomudar={(valor) =>
+    {
+      simuladorPessoa = valor;
+      cardsAdiados = [];
+      feedbackSimulador = '';
+    }} />
+
+    <div class="sim-metricas" aria-live="polite">
+      <p><strong>Nova carga</strong><span>{horas(cargaBasePessoa)}h + {horas(incrementoCarga)}h = {horas(cargaProjetada)}h / {horas(capacidadePessoa?.capacidade ?? 0)}h · planejável {horas(capacidadePlanejavel)}h{cargaProjetada > capacidadePlanejavel ? ` · estoura em ${horas(horasParaTroca)}h` : ' · cabe na capacidade'}</span></p>
+      <p><strong>Em paralelo</strong><span>{[...wips.values()].reduce((total, item) => total + item.wip, 0)} → {totalParalelo} cards · {nome(simuladorPessoa)}: {wipProjetado}</span></p>
+      <p><strong>Probabilidade do PDI</strong><span>{pdiProjetado.probabilidadePct}% · {pdiProjetado.resumo}</span></p>
+    </div>
+
+    <section class="sim-trocas" aria-label="Trocas sugeridas">
+      <div class="sim-trocas-topo"><h3>Troca sugerida</h3><span>{horasAdiadas ? `${horas(horasAdiadas)}h adiadas` : `${horas(horasParaTroca)}h para compensar`}</span></div>
+      {#if sugestoesTroca.length}
+        <ul class="sim-lista">
+          {#each sugestoesTroca as card (card.codigo)}
+            <li>
+              <code>{card.codigo}</code><span>{card.titulo || card.assunto || 'Sem título'} · {horas(horasDaDemanda(card))}h</span>
+              <Button variant={cardsAdiados.includes(card.codigo) ? 'primary' : 'secondary'} size="compact" onclick={() => alternarAdiar(card.codigo)}>{cardsAdiados.includes(card.codigo) ? 'Adiar' : 'Manter'}</Button>
+            </li>
+          {/each}
+        </ul>
+      {:else if horasParaTroca > 0}
+        <p class="nota">Não há cards suficientes dessa pessoa para cobrir o excedente estimado.</p>
+      {:else}
+        <p class="nota">A carga projetada cabe no planejável; nenhuma troca é necessária.</p>
+      {/if}
+    </section>
+
+    <Button variant="primary" onclick={copiarJustificativa}>Copiar justificativa para a gestão</Button>
+    {#if feedbackSimulador}<p class="nota" role="status">{feedbackSimulador}</p>{/if}
+    {#if feedbackSimulador.startsWith('Não foi possível')}
+      <pre class="texto-justificativa">Para absorver {tituloUrgencia} ({horas(horasSimuladas)}h) com {nome(simuladorPessoa)} esta semana, precisamos mover {cardsAdiados.length ? cardsAdiados.join(' e ') : 'nenhum card'} para a próxima semana.
+A carga projetada fica em {horas(cargaProjetada)}h; após a troca, {horas(cargaLiquida)}h de {horas(capacidadePlanejavel)}h planejáveis, com {wipProjetado} card(s) em paralelo.
+A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pdiProjetado.resumo}).</pre>
+    {/if}
+  </div>
+</SideDrawer>
+
 <SideDrawer bind:open={gavetaAdicionar} title="Adicionar demanda">
   <div class="miolo">
     <SegmentedControl
@@ -877,6 +1081,10 @@
         erroAdicionar = '';
       }}
     />
+
+    {#if modoAdicionar !== 'manual'}
+      <p class="alvo-comparacao">Comparando com: <strong>{projeto}</strong> · <strong>{dataCurta(semana)} a {dataCurta(somarDias(semana, 4))}</strong> (<strong>{demandasNoPlano}</strong> {demandasNoPlano === 1 ? 'demanda no plano' : 'demandas no plano'})</p>
+    {/if}
 
     {#if modoAdicionar === 'manual'}
       <Input label="Código (opcional)" bind:value={novaCodigo} placeholder="Ex.: DEV-390" />
@@ -905,47 +1113,27 @@
       <Button variant="primary" onclick={salvarDemandaManual}>Salvar demanda</Button>
     {:else if modoAdicionar === 'print'}
       <p class="nota">Cole um print do painel com Ctrl+V em qualquer lugar desta gaveta, ou escolha uma ou mais imagens abaixo.</p>
-      <label class="zona-print">
-        <Icon name="upload" />
-        <strong>Escolher imagem do print</strong>
-        <span>PNG, JPG ou print copiado (Ctrl+V)</span>
-        <input
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          onchange={(evento) =>
-          {
-            const input = evento.currentTarget;
-            const arquivos = [...(input.files ?? [])];
-            input.value = '';
-            if (arquivos.length) void processarImagensPrint(arquivos);
-          }}
-        />
-      </label>
+      <div class="anexo-linha"><Button size="compact" onclick={() => inputArquivoPrint?.click()}><Icon name="upload" />Selecionar prints</Button><span>PNG ou JPG · também aceita Ctrl+V</span></div>
+      <input bind:this={inputArquivoPrint} type="file" accept="image/*" multiple hidden aria-label="Selecionar imagens de print" onchange={(evento) =>
+      {
+        const input = evento.currentTarget;
+        const arquivos = [...(input.files ?? [])];
+        input.value = '';
+        if (arquivos.length) void processarImagensPrint(arquivos);
+      }} />
       {#if lendoPrint}
         <progress value={progressoPrint} max="1" aria-label="Lendo print"></progress>
       {/if}
     {:else}
       <p class="nota">Anexe um CSV exportado do painel. O sistema compara com a semana atual e traz apenas demandas novas ou alteradas.</p>
-      <label class="zona-print">
-        <Icon name="upload" />
-        <strong>Escolher arquivo CSV</strong>
-        <span>Arquivo .csv exportado do painel</span>
-        <input
-          type="file"
-          accept=".csv,text/csv"
-          multiple
-          hidden
-          onchange={(evento) =>
-          {
-            const input = evento.currentTarget;
-            const arquivos = [...(input.files ?? [])];
-            input.value = '';
-            if (arquivos.length) void processarCsvArquivos(arquivos);
-          }}
-        />
-      </label>
+      <div class="anexo-linha"><Button size="compact" onclick={() => inputArquivoCsv?.click()}><Icon name="upload" />Selecionar CSV</Button><span>CSV exportado do painel</span></div>
+      <input bind:this={inputArquivoCsv} type="file" accept=".csv,text/csv" multiple hidden aria-label="Selecionar arquivos CSV" onchange={(evento) =>
+      {
+        const input = evento.currentTarget;
+        const arquivos = [...(input.files ?? [])];
+        input.value = '';
+        if (arquivos.length) void processarCsvArquivos(arquivos);
+      }} />
     {/if}
 
     {#if modoAdicionar !== 'manual'}
@@ -1323,27 +1511,19 @@
     padding-top: var(--space-12);
     border-top: 1px solid var(--color-line);
   }
-  .zona-print
+  .anexo-linha
   {
-    display: grid;
-    justify-items: center;
-    gap: var(--space-4);
-    padding: var(--space-24) var(--space-16);
-    border: 1px dashed var(--color-line-strong);
-    border-radius: var(--radius-control);
-    background: var(--color-field);
-    color: var(--color-ink);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-ui);
-    text-align: center;
-    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
   }
-  .zona-print:hover { border-color: var(--color-accent); }
-  .zona-print span
+  .anexo-linha span, .alvo-comparacao
   {
     color: var(--color-muted);
     font-size: var(--font-size-sm);
   }
+  .alvo-comparacao { margin: 0; }
+  .alvo-comparacao strong { color: var(--color-ink); font-weight: 600; }
   .lista-lidos
   {
     display: grid;
@@ -1373,10 +1553,68 @@
   .lista-lidos span { overflow: hidden; color: var(--color-ink); text-overflow: ellipsis; white-space: nowrap; }
   .lista-lidos small { color: var(--color-muted); font-size: var(--font-size-xs); }
   .resumo-importacao { margin: 0; color: var(--color-muted); font-size: var(--font-size-sm); }
+  .sim-metricas,
+  .sim-trocas
+  {
+    display: grid;
+    gap: var(--space-8);
+  }
+  .sim-metricas p
+  {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding-bottom: var(--space-8);
+    border-bottom: 1px solid var(--color-line);
+    font-size: var(--font-size-sm);
+  }
+  .sim-metricas strong { color: var(--color-ink); font-weight: 600; }
+  .sim-metricas span { color: var(--color-muted); font-variant-numeric: tabular-nums; }
+  .sim-trocas-topo
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-8);
+  }
+  .sim-trocas-topo span { color: var(--color-muted); font-size: var(--font-size-sm); }
+  .sim-lista
+  {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--color-line);
+    list-style: none;
+  }
+  .sim-lista li
+  {
+    display: grid;
+    grid-template-columns: 5rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-8);
+    padding: var(--space-8) 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .sim-lista code { color: var(--color-ink); font-family: var(--font-mono); font-size: var(--font-size-xs); }
+  .sim-lista li > span { overflow: hidden; color: var(--color-muted); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
+  .texto-justificativa
+  {
+    width: 100%;
+    padding: var(--space-8);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    color: var(--color-ink);
+    background: var(--color-surface);
+    font: inherit;
+    white-space: pre-wrap;
+  }
   progress { width: 100%; }
   .etapa > :global(label) { flex: 1; min-width: 8rem; }
   @media (width <= 800px)
   {
     .etapa { display: grid; }
+    .sim-lista li { grid-template-columns: 4rem minmax(0, 1fr); }
+    .sim-lista li > :global(button) { grid-column: 2; justify-self: start; }
   }
 </style>

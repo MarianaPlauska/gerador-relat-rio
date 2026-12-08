@@ -26,6 +26,7 @@
     {
       display: inline-flex;
       align-items: stretch;
+      width: fit-content;
       box-sizing: border-box;
       height: var(--space-32);
       border: 1px solid var(--color-line-strong);

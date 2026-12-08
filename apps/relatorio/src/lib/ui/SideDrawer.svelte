@@ -22,7 +22,7 @@
   <aside data-side={side} aria-labelledby={uid}>
     <header>
       <h2 id={uid}>{title}</h2>
-      <button type="button" aria-label="Fechar" onclick={() => (open = false)}><Icon name="close" /></button>
+      <button type="button" data-primitive aria-label="Fechar" onclick={() => (open = false)}><Icon name="close" /></button>
     </header>
     {#if children}<div class="corpo">{@render children()}</div>{/if}
   </aside>
@@ -83,9 +83,11 @@
       border: 0;
       border-radius: var(--radius-control);
       background: transparent;
-      color: var(--color-ink);
+      color: var(--color-muted);
       cursor: pointer;
     }
+    header button:hover { background: var(--color-hover); color: var(--color-ink); }
+    header button:active { opacity: 0.72; }
     aside[data-side='start']
     {
       right: auto;
