@@ -587,16 +587,15 @@
       <p><span>Entradas</span><strong>{numero(linhaAtual?.entradas)}</strong></p>
       <p><span>Saídas</span><strong>{numero(linhaAtual?.saidas)}</strong></p>
       <p><span>Saldo</span><strong>{numero(linhaAtual?.saldo, true)}</strong></p>
-      <div class="selos">
-        <StatusLozenge tone={medidasFila.length === 0 ? 'neutral' : saidasNaMaioria ? 'brand' : 'warn'}>
+      <p class="resumo-saude">
+        <span class:positivo={medidasFila.length > 0 && saidasNaMaioria} class:atencao={medidasFila.length > 0 && !saidasNaMaioria}>
           Saídas ≥ Entradas na maioria das semanas{medidasFila.length ? ` (${medidasFila.filter((linha) => linha.saidasOk).length} de ${medidasFila.length})` : ''}
-        </StatusLozenge>
-        {#if cresceu}
-          <StatusLozenge tone="danger">Backlog cresceu por 2 semanas seguidas</StatusLozenge>
-        {:else}
-          <StatusLozenge tone="neutral">Backlog sem 2 semanas seguidas de crescimento</StatusLozenge>
-        {/if}
-      </div>
+        </span>
+        <span class="separador" aria-hidden="true">·</span>
+        <span class:perigo={cresceu}>
+          {cresceu ? 'Backlog cresceu por 2 semanas seguidas' : 'Backlog sem 2 semanas seguidas de crescimento'}
+        </span>
+      </p>
     </div>
   </section>
 
@@ -635,13 +634,15 @@
         />
       </div>
       {#if consumoTempo.porTipo.some((t) => t.quantidade > 0)}
-        <div class="selos">
-          {#each consumoTempo.porTipo.filter((t) => t.quantidade > 0) as tipo (tipo.id)}
-            <StatusLozenge tone={tipo.id === 'excedente' ? 'warn' : 'neutral'}>
-              {tipo.label}: {tipo.horas}h ({tipo.pctHoras}% · {tipo.quantidade})
-            </StatusLozenge>
+        {@const tiposAtivos = consumoTempo.porTipo.filter((t) => t.quantidade > 0)}
+        <p class="linha-tipos">
+          {#each tiposAtivos as tipo, indice (tipo.id)}
+            {#if indice > 0}<span class="separador" aria-hidden="true">·</span>{/if}
+            <span class="item-tipo" class:excedente={tipo.id === 'excedente'}>
+              <strong>{tipo.label}:</strong> {tipo.horas}h ({tipo.pctHoras}% · {tipo.quantidade})
+            </span>
           {/each}
-        </div>
+        </p>
       {/if}
       <div class="grade">
         {#if excedenteSemana.porPessoa.length}
@@ -736,8 +737,7 @@
   }
   .topo,
   .acoes,
-  .rito,
-  .selos
+  .rito
   {
     display: flex;
     flex-wrap: wrap;
@@ -942,10 +942,31 @@
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
-  .faixa .selos
+  .faixa .resumo-saude { flex-wrap: wrap; }
+  .resumo-saude .positivo { color: var(--color-ok); }
+  .resumo-saude .atencao { color: var(--color-warn); }
+  .resumo-saude .perigo { color: var(--color-danger); }
+  .separador { color: var(--color-faint); }
+  .linha-tipos
   {
-    padding-left: var(--space-16);
-    border-left: 1px solid var(--color-line);
-    border-radius: var(--radius-none);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-8);
+    margin: 0;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .item-tipo strong
+  {
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+  .item-tipo.excedente,
+  .item-tipo.excedente strong
+  {
+    color: var(--color-warn);
   }
 </style>

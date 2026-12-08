@@ -10,7 +10,7 @@
   import { contextoDoRelatorio, dataCurta, periodoDaSemana } from '#lib/semana.ts';
   import { painelExecutivo } from '#lib/textosExecutivo.ts';
   import { Button, DataTable, EmptyState, Icon, Input, MetricBar, SegmentedControl, Select, SideDrawer, StatusLozenge } from '#lib/ui/index.ts';
-  import { horasDaDemanda } from '#lib/visao.ts';
+  import { fotosDoProjeto, horasDaDemanda } from '#lib/visao.ts';
   import
   {
     RECOMENDACAO_FATIAR, bufferPeloHistorico, calibracao, capacidadeComBuffer, emAndamento, rightSizing, sugerirPrazoSLE, wipPorPessoa,
@@ -186,15 +186,21 @@
   let inputArquivoCsv = $state<HTMLInputElement>();
   let avisoImportacao = $state('');
   let lidosImportacao = $state<CardSnapshot[]>([]);
+  let arrastandoArquivo = $state(false);
+  let mostrarAnteriores = $state(false);
+  let desmarcadosImportacao = $state<string[]>([]);
+  let marcadosAnteriores = $state<string[]>([]);
 
   type DiffImportacao = {
     card: CardSnapshot;
-    tipo: 'novo' | 'alterado' | 'igual';
+    tipo: 'novo' | 'alterado' | 'igual' | 'anterior';
     mudancas: string[];
   };
 
   const normalizarCodigo = (codigo?: string) => (codigo ?? '').trim().toUpperCase().replace(/\s+/g, '');
-  const normalizarTitulo = (card: CardSnapshot) => (card.titulo ?? card.assunto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g, ' ').trim();
+  const normalizarTexto = (texto?: string) => (texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g, ' ').trim();
+  const normalizarTitulo = (card: CardSnapshot) => normalizarTexto(card.titulo ?? card.assunto);
+  const chaveImportacao = (card: CardSnapshot) => normalizarCodigo(card.codigo) || `titulo:${normalizarTitulo(card)}`;
   const demandasNoPlano = $derived.by(() =>
   {
     const ids = new Set<string>();
@@ -202,8 +208,44 @@
     {
       ids.add(normalizarCodigo(card.codigo) ? `codigo:${normalizarCodigo(card.codigo)}` : `titulo:${normalizarTitulo(card)}`);
     }
-    for (const linha of gov.extrato?.linhas ?? []) ids.add(normalizarCodigo(linha.codigo) ? `codigo:${normalizarCodigo(linha.codigo)}` : `titulo:${linha.titulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g, ' ').trim()}`);
+    for (const linha of gov.extrato?.linhas ?? []) ids.add(normalizarCodigo(linha.codigo) ? `codigo:${normalizarCodigo(linha.codigo)}` : `titulo:${normalizarTexto(linha.titulo)}`);
     return ids.size;
+  });
+
+  const historicoAnteriorProjeto = $derived.by(() =>
+  {
+    const codigos = new Set<string>();
+    const titulos = new Set<string>();
+    const registrarCard = (card: CardSnapshot) =>
+    {
+      const codigo = normalizarCodigo(card.codigo);
+      const titulo = normalizarTitulo(card);
+      if (codigo) codigos.add(codigo);
+      if (titulo) titulos.add(titulo);
+    };
+    const projetoAlvo = (projeto || dados.prefixo || 'DEV').toUpperCase();
+    for (const item of fotosDoProjeto(dados, projeto, true))
+    {
+      if (item === foto || item.data >= semana) continue;
+      for (const card of item.cards ?? []) registrarCard(card);
+    }
+    for (const registro of dados.registros)
+    {
+      if ((registro.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() !== projetoAlvo || registro.data >= semana) continue;
+      for (const card of registro.snapshots ?? []) registrarCard(card);
+    }
+    for (const [sem, g] of Object.entries(dados.governancaSemanal ?? {}))
+    {
+      if (sem >= semana) continue;
+      for (const linha of g.extrato?.linhas ?? [])
+      {
+        const codigo = normalizarCodigo(linha.codigo);
+        const titulo = normalizarTexto(linha.titulo);
+        if (codigo) codigos.add(codigo);
+        if (titulo) titulos.add(titulo);
+      }
+    }
+    return { codigos, titulos };
   });
 
   const diffImportacao = $derived.by<DiffImportacao[]>(() =>
@@ -221,8 +263,9 @@
         ...(linha.prazo ? { vencimento: linha.prazo } : {}),
         ...(linha.horas ? { horasEstimadas: linha.horas } : {}),
       };
-      existentes.set(`codigo:${normalizarCodigo(linha.codigo)}`, card);
-      const titulo = linha.titulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g, ' ').trim();
+      const codigo = normalizarCodigo(linha.codigo);
+      const titulo = normalizarTexto(linha.titulo);
+      if (codigo) existentes.set(`codigo:${codigo}`, card);
       if (titulo) existentes.set(`titulo:${titulo}`, card);
     }
     // A leitura corrente vence o snapshot de segunda para os campos que mudaram depois do congelamento.
@@ -234,13 +277,24 @@
       if (titulo) existentes.set(`titulo:${titulo}`, card);
     }
     return [...lidosImportacao]
+      .filter((card) => !estaConcluido(card))
       .sort(compararPrioridadeEPrazo)
       .map((card) =>
       {
         const codigo = normalizarCodigo(card.codigo);
         const titulo = normalizarTitulo(card);
         const atual = (codigo ? existentes.get(`codigo:${codigo}`) : undefined) ?? (titulo ? existentes.get(`titulo:${titulo}`) : undefined);
-        if (!atual) return { card, tipo: 'novo' as const, mudancas: ['Novo card'] };
+        if (!atual)
+        {
+          const existiaAntes = (codigo && historicoAnteriorProjeto.codigos.has(codigo))
+            || (titulo && historicoAnteriorProjeto.titulos.has(titulo));
+          const abertoAposCongelamento = !!gov.extrato?.em && !!card.abertura && card.abertura > gov.extrato.em;
+          if (existiaAntes && !abertoAposCongelamento)
+          {
+            return { card, tipo: 'anterior' as const, mudancas: ['Semana anterior'] };
+          }
+          return { card, tipo: 'novo' as const, mudancas: ['Novo card'] };
+        }
         const mudancas: string[] = [];
         const prazoAtual = (prazoCsv(atual) ?? '').slice(0, 10);
         const prazoNovo = (prazoCsv(card) ?? '').slice(0, 10);
@@ -270,8 +324,27 @@
       });
   });
 
-  const novosEAlterados = $derived(diffImportacao.filter((d) => d.tipo !== 'igual'));
+  const novosEAlterados = $derived(diffImportacao.filter((d) => d.tipo === 'novo' || d.tipo === 'alterado'));
+  const itensAnteriores = $derived(diffImportacao.filter((d) => d.tipo === 'anterior'));
   const iguaisImportacao = $derived(diffImportacao.filter((d) => d.tipo === 'igual'));
+  const selecionadasParaAdicionar = $derived([
+    ...novosEAlterados.filter((item) => !desmarcadosImportacao.includes(chaveImportacao(item.card))),
+    ...itensAnteriores.filter((item) => marcadosAnteriores.includes(chaveImportacao(item.card))),
+  ]);
+
+  function alternarImportacao(chave: string)
+  {
+    desmarcadosImportacao = desmarcadosImportacao.includes(chave)
+      ? desmarcadosImportacao.filter((item) => item !== chave)
+      : [...desmarcadosImportacao, chave];
+  }
+
+  function alternarAnterior(chave: string)
+  {
+    marcadosAnteriores = marcadosAnteriores.includes(chave)
+      ? marcadosAnteriores.filter((item) => item !== chave)
+      : [...marcadosAnteriores, chave];
+  }
 
   const opcoesUrgencia = $derived([
     { id: '__nova__', label: 'Nova urgência' },
@@ -453,6 +526,10 @@
     erroAdicionar = '';
     avisoImportacao = '';
     lidosImportacao = [];
+    arrastandoArquivo = false;
+    mostrarAnteriores = false;
+    desmarcadosImportacao = [];
+    marcadosAnteriores = [];
     modoAdicionar = 'manual';
     gavetaAdicionar = true;
   }
@@ -525,7 +602,7 @@
       return;
     }
     const mapa = new Map<string, CardSnapshot>();
-    for (const item of [...lidosImportacao, ...encontrados]) mapa.set(item.codigo.trim().toUpperCase().replace(/\s+/g, ''), item);
+    for (const item of [...lidosImportacao, ...encontrados]) mapa.set(chaveImportacao(item), item);
     lidosImportacao = [...mapa.values()];
     avisoImportacao = `${lidosImportacao.length} ${lidosImportacao.length === 1 ? 'demanda lida' : 'demandas lidas'}. Confira as diferenças abaixo antes de adicionar.`;
   }
@@ -539,7 +616,7 @@
       regrasDescarte: dados.regrasDescarte,
       codigosConhecidos: cards.map((c) => c.codigo),
     });
-    acumularLidos(encontrados, 'print');
+    acumularLidos(encontrados.filter((c) => !estaConcluido(c)), 'print');
   }
 
   async function processarImagensPrint(arquivos: Blob[])
@@ -600,12 +677,42 @@
 
   function confirmarDemandasImportadas()
   {
-    if (!novosEAlterados.length) return;
-    inserirDemandasNaSemana(novosEAlterados.map((d) => d.card));
+    if (!selecionadasParaAdicionar.length) return;
+    inserirDemandasNaSemana(selecionadasParaAdicionar.map((d) => d.card));
     lidosImportacao = [];
     avisoImportacao = '';
+    mostrarAnteriores = false;
+    desmarcadosImportacao = [];
+    marcadosAnteriores = [];
     tabelaAberta = true;
     gavetaAdicionar = false;
+  }
+
+  function aoArrastarSobre(evento: DragEvent)
+  {
+    evento.preventDefault();
+    arrastandoArquivo = true;
+  }
+
+  function aoSairArraste()
+  {
+    arrastandoArquivo = false;
+  }
+
+  function aoSoltarPrint(evento: DragEvent)
+  {
+    evento.preventDefault();
+    arrastandoArquivo = false;
+    const imagens = [...(evento.dataTransfer?.files ?? [])].filter((arquivo) => arquivo.type.startsWith('image/'));
+    if (imagens.length) void processarImagensPrint(imagens);
+  }
+
+  function aoSoltarCsv(evento: DragEvent)
+  {
+    evento.preventDefault();
+    arrastandoArquivo = false;
+    const arquivos = [...(evento.dataTransfer?.files ?? [])].filter((arquivo) => /\.csv$/i.test(arquivo.name) || arquivo.type.includes('csv') || arquivo.type === 'text/plain');
+    if (arquivos.length) void processarCsvArquivos(arquivos);
   }
 
   $effect(() =>
@@ -994,12 +1101,12 @@
   <header class="cabeca">
     <h2>O que entra na semana · {linhas.length}</h2>
     <div class="acoes-cabeca">
-      <Button variant="secondary" size="compact" onclick={abrirSimulador}>Simular impacto</Button>
-      <Button variant="secondary" size="compact" onclick={abrirAdicionarDemanda}>
+      <Button variant="ghost" size="compact" onclick={abrirSimulador}>Simular impacto</Button>
+      <Button variant={gov.extrato ? 'secondary' : 'primary'} size="compact" onclick={abrirAdicionarDemanda}>
         + Adicionar demanda
       </Button>
       <Button
-        variant={planejamentoFechado ? 'secondary' : 'primary'}
+        variant="ghost"
         size="compact"
         loading={emitindo}
         disabled={emitindo || (!gov.extrato && !linhas.length)}
@@ -1008,10 +1115,15 @@
         {planejamentoFechado ? 'Reemitir PDF do extrato' : gov.extrato ? 'Gerar PDF do extrato' : 'Congelar extrato de segunda'}
       </Button>
       {#if linhas.length}
-        <Button variant="secondary" size="compact" onclick={() => (tabelaAberta = !tabelaAberta)}>
+        <button
+          type="button"
+          class="botao-recolher"
+          aria-label={tabelaAberta ? 'Recolher demandas da semana' : 'Mostrar demandas da semana'}
+          title={tabelaAberta ? 'Recolher' : 'Mostrar'}
+          onclick={() => (tabelaAberta = !tabelaAberta)}
+        >
           <span class="seta" class:recolhida={!tabelaAberta}><Icon name="chevron" /></span>
-          {tabelaAberta ? 'Recolher' : 'Mostrar'}
-        </Button>
+        </button>
       {/if}
     </div>
   </header>
@@ -1112,8 +1224,20 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
       {#if erroAdicionar}<p class="erro">{erroAdicionar}</p>{/if}
       <Button variant="primary" onclick={salvarDemandaManual}>Salvar demanda</Button>
     {:else if modoAdicionar === 'print'}
-      <p class="nota">Cole um print do painel com Ctrl+V em qualquer lugar desta gaveta, ou escolha uma ou mais imagens abaixo.</p>
-      <div class="anexo-linha"><Button size="compact" onclick={() => inputArquivoPrint?.click()}><Icon name="upload" />Selecionar prints</Button><span>PNG ou JPG · também aceita Ctrl+V</span></div>
+      <p class="nota">Cole um print do painel com Ctrl+V em qualquer lugar desta gaveta, ou arraste imagens abaixo.</p>
+      <button
+        type="button"
+        class="dropzone"
+        class:ativa={arrastandoArquivo}
+        onclick={() => inputArquivoPrint?.click()}
+        ondragover={aoArrastarSobre}
+        ondragleave={aoSairArraste}
+        ondrop={aoSoltarPrint}
+      >
+        <Icon name="upload" />
+        <strong>Arraste prints aqui ou clique para escolher</strong>
+        <span>PNG ou JPG · também aceita Ctrl+V</span>
+      </button>
       <input bind:this={inputArquivoPrint} type="file" accept="image/*" multiple hidden aria-label="Selecionar imagens de print" onchange={(evento) =>
       {
         const input = evento.currentTarget;
@@ -1126,7 +1250,19 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
       {/if}
     {:else}
       <p class="nota">Anexe um CSV exportado do painel. O sistema compara com a semana atual e traz apenas demandas novas ou alteradas.</p>
-      <div class="anexo-linha"><Button size="compact" onclick={() => inputArquivoCsv?.click()}><Icon name="upload" />Selecionar CSV</Button><span>CSV exportado do painel</span></div>
+      <button
+        type="button"
+        class="dropzone"
+        class:ativa={arrastandoArquivo}
+        onclick={() => inputArquivoCsv?.click()}
+        ondragover={aoArrastarSobre}
+        ondragleave={aoSairArraste}
+        ondrop={aoSoltarCsv}
+      >
+        <Icon name="upload" />
+        <strong>Arraste o CSV aqui ou clique para escolher</strong>
+        <span>Arquivo .csv exportado do painel</span>
+      </button>
       <input bind:this={inputArquivoCsv} type="file" accept=".csv,text/csv" multiple hidden aria-label="Selecionar arquivos CSV" onchange={(evento) =>
       {
         const input = evento.currentTarget;
@@ -1140,22 +1276,62 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
       {#if avisoImportacao}<p class="nota">{avisoImportacao}</p>{/if}
       {#if erroAdicionar}<p class="erro">{erroAdicionar}</p>{/if}
       {#if diffImportacao.length}
-        <p class="resumo-importacao">{novosEAlterados.filter((item) => item.tipo === 'novo').length} novas · {novosEAlterados.filter((item) => item.tipo === 'alterado').length} alteradas · {iguaisImportacao.length} já estão no plano</p>
+        <p class="resumo-importacao">
+          {novosEAlterados.filter((item) => item.tipo === 'novo').length} novas · {novosEAlterados.filter((item) => item.tipo === 'alterado').length} alteradas · {iguaisImportacao.length} já estão no plano{#if itensAnteriores.length} · {itensAnteriores.length} de semanas anteriores{/if}
+        </p>
         {#if novosEAlterados.length}
           <ul class="lista-lidos">
-            {#each novosEAlterados as item (item.card.codigo)}
+            {#each novosEAlterados as item (chaveImportacao(item.card))}
+              {@const chave = chaveImportacao(item.card)}
               <li>
-                <code>{item.card.codigo.trim().toUpperCase()}</code>
-                <span title={item.card.titulo || item.card.assunto || 'Sem título'}>{item.card.titulo || item.card.assunto || 'Sem título'}</span>
-                <small>{item.tipo === 'novo' ? 'Novo' : item.mudancas[0]?.startsWith('Prazo:') ? 'Prazo alterado' : item.mudancas[0]?.split(':')[0] ?? 'Alterada'}</small>
+                <label class="linha-diff">
+                  <input
+                    type="checkbox"
+                    checked={!desmarcadosImportacao.includes(chave)}
+                    onchange={() => alternarImportacao(chave)}
+                  />
+                  <code>{item.card.codigo.trim().toUpperCase() || '—'}</code>
+                  <span title={item.card.titulo || item.card.assunto || 'Sem título'}>{item.card.titulo || item.card.assunto || 'Sem título'}</span>
+                  <small>{item.tipo === 'novo' ? 'Novo' : item.mudancas[0]?.startsWith('Prazo:') ? 'Prazo alterado' : item.mudancas[0]?.split(':')[0] ?? 'Alterada'}</small>
+                </label>
               </li>
             {/each}
           </ul>
-          <Button variant="primary" onclick={confirmarDemandasImportadas}>
-            Adicionar {novosEAlterados.length} {novosEAlterados.length === 1 ? 'demanda' : 'demandas'} à semana
-          </Button>
         {:else}
           <p class="nota">Nenhuma demanda nova ou alterada nesta leitura.</p>
+        {/if}
+
+        {#if itensAnteriores.length}
+          <button type="button" class="link-anteriores" onclick={() => (mostrarAnteriores = !mostrarAnteriores)}>
+            {mostrarAnteriores
+              ? `Ocultar ${itensAnteriores.length} ${itensAnteriores.length === 1 ? 'item' : 'itens'} de semanas anteriores`
+              : `Mostrar ${itensAnteriores.length} ${itensAnteriores.length === 1 ? 'item' : 'itens'} de semanas anteriores`}
+          </button>
+          {#if mostrarAnteriores}
+            <ul class="lista-lidos">
+              {#each itensAnteriores as item (chaveImportacao(item.card))}
+                {@const chave = chaveImportacao(item.card)}
+                <li>
+                  <label class="linha-diff">
+                    <input
+                      type="checkbox"
+                      checked={marcadosAnteriores.includes(chave)}
+                      onchange={() => alternarAnterior(chave)}
+                    />
+                    <code>{item.card.codigo.trim().toUpperCase() || '—'}</code>
+                    <span title={item.card.titulo || item.card.assunto || 'Sem título'}>{item.card.titulo || item.card.assunto || 'Sem título'}</span>
+                    <small>Anterior</small>
+                  </label>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        {/if}
+
+        {#if novosEAlterados.length || itensAnteriores.length}
+          <Button variant="primary" disabled={!selecionadasParaAdicionar.length} onclick={confirmarDemandasImportadas}>
+            Adicionar {selecionadasParaAdicionar.length} {selecionadasParaAdicionar.length === 1 ? 'demanda' : 'demandas'} à semana
+          </Button>
         {/if}
       {/if}
     {/if}
@@ -1371,6 +1547,29 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
     transition: transform 0.15s ease;
   }
   .seta.recolhida { transform: rotate(-90deg); }
+  .botao-recolher
+  {
+    display: inline-grid;
+    place-items: center;
+    width: var(--space-32);
+    height: var(--space-32);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-muted);
+    cursor: pointer;
+  }
+  .botao-recolher:hover
+  {
+    background: var(--color-hover);
+    color: var(--color-ink);
+  }
+  .botao-recolher:focus-visible
+  {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
   .cabeca { justify-content: space-between; }
   h2,
   h3,
@@ -1511,13 +1710,41 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
     padding-top: var(--space-12);
     border-top: 1px solid var(--color-line);
   }
-  .anexo-linha
+  .dropzone
   {
-    display: flex;
-    align-items: center;
+    display: grid;
+    place-items: center;
     gap: var(--space-8);
+    width: 100%;
+    min-height: 112px;
+    padding: var(--space-24) var(--space-16);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-panel);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    text-align: center;
+    cursor: pointer;
+    transition: background var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
   }
-  .anexo-linha span, .alvo-comparacao
+  .dropzone:hover,
+  .dropzone.ativa
+  {
+    border-color: var(--color-accent);
+    background: var(--color-hover);
+  }
+  .dropzone:focus-visible
+  {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  .dropzone strong
+  {
+    font-size: var(--font-size-ui);
+    font-weight: 600;
+  }
+  .dropzone span,
+  .alvo-comparacao
   {
     color: var(--color-muted);
     font-size: var(--font-size-sm);
@@ -1535,14 +1762,24 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
   }
   .lista-lidos li
   {
+    border-bottom: 1px solid var(--color-line);
+    font-size: var(--font-size-sm);
+  }
+  .linha-diff
+  {
     display: grid;
-    grid-template-columns: 6rem minmax(0, 1fr) 7rem;
+    grid-template-columns: auto 5.5rem minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--space-8);
     min-width: 0;
     padding: var(--space-8) 0;
-    border-bottom: 1px solid var(--color-line);
-    font-size: var(--font-size-sm);
+    cursor: pointer;
+  }
+  .linha-diff input
+  {
+    margin: 0;
+    accent-color: var(--color-accent);
+    cursor: pointer;
   }
   .lista-lidos code
   {
@@ -1552,6 +1789,25 @@ A probabilidade estimada do PDI passa para {pdiProjetado.probabilidadePct}% ({pd
   }
   .lista-lidos span { overflow: hidden; color: var(--color-ink); text-overflow: ellipsis; white-space: nowrap; }
   .lista-lidos small { color: var(--color-muted); font-size: var(--font-size-xs); }
+  .link-anteriores
+  {
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .link-anteriores:hover { color: var(--color-ink); }
+  .link-anteriores:focus-visible
+  {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
   .resumo-importacao { margin: 0; color: var(--color-muted); font-size: var(--font-size-sm); }
   .sim-metricas,
   .sim-trocas
