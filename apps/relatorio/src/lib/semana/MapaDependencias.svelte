@@ -1,39 +1,74 @@
 <script lang="ts">
-  import type { CadeiaDependencia } from '#lib/governanca/impactoSemana.ts';
+  import type { CadeiaDependencia, NoDependencia } from '#lib/governanca/impactoSemana.ts';
 
   let {
     cadeias,
   }: {
     cadeias: CadeiaDependencia[];
   } = $props();
+
+  // Agrupa por tarefa bloqueadora para evitar repetir o mesmo card várias vezes
+  const grupos = $derived.by(() =>
+  {
+    const mapa = new Map<string, { raiz: NoDependencia; alvos: NoDependencia[] }>();
+    for (const cadeia of cadeias)
+    {
+      for (let i = 0; i < cadeia.nos.length - 1; i++)
+      {
+        const raiz = cadeia.nos[i]!;
+        const alvo = cadeia.nos[i + 1]!;
+        const chave = raiz.codigo.trim().toUpperCase();
+        const grupo = mapa.get(chave) ?? { raiz, alvos: [] };
+        if (!grupo.alvos.some((a) => a.codigo.trim().toUpperCase() === alvo.codigo.trim().toUpperCase()))
+        {
+          grupo.alvos.push(alvo);
+        }
+        mapa.set(chave, grupo);
+      }
+    }
+    return [...mapa.values()];
+  });
 </script>
 
-{#if cadeias.length}
+{#if grupos.length}
   <div class="mapa-dep" role="list" aria-label="Mapa visual de dependências">
-    {#each cadeias as cadeia (cadeia.id)}
-      <div class="cadeia" role="listitem">
-        {#each cadeia.nos as no, idx (`${cadeia.id}-${no.codigo}-${idx}`)}
-          <div class="no" data-tom={no.tom}>
-            <div class="no-topo">
-              <code>{no.codigo}</code>
-              <span class="no-status">{no.status}</span>
-            </div>
-            <p class="no-titulo" title={no.titulo}>{no.titulo}</p>
-            <p class="no-meta">{no.responsavel.split(' ')[0] ?? no.responsavel}</p>
-            {#if no.motivoAtraso}
-              <p class="no-motivo" title={no.motivoAtraso}>{no.motivoAtraso}</p>
-            {/if}
+    {#each grupos as grupo (grupo.raiz.codigo)}
+      <div class="grupo" role="listitem">
+        <div class="no" data-tom={grupo.raiz.tom}>
+          <div class="no-topo">
+            <code>{grupo.raiz.codigo}</code>
+            <span class="no-status">{grupo.raiz.status}</span>
           </div>
-          {#if idx < cadeia.nos.length - 1}
-            <div class="seta-trava" aria-hidden="true">
-              <span>trava</span>
-              <svg viewBox="0 0 44 12" width="44" height="12">
-                <line x1="0" y1="6" x2="36" y2="6" />
-                <polygon points="36,2 44,6 36,10" />
-              </svg>
-            </div>
+          <p class="no-titulo" title={grupo.raiz.titulo}>{grupo.raiz.titulo}</p>
+          <p class="no-meta">{grupo.raiz.responsavel.split(' ')[0] ?? grupo.raiz.responsavel}</p>
+          {#if grupo.raiz.motivoAtraso}
+            <p class="no-motivo" title={grupo.raiz.motivoAtraso}>{grupo.raiz.motivoAtraso}</p>
           {/if}
-        {/each}
+        </div>
+
+        <div class="seta-trava" aria-hidden="true">
+          <span>trava{grupo.alvos.length > 1 ? ` (${grupo.alvos.length})` : ''}</span>
+          <svg viewBox="0 0 44 12" width="44" height="12">
+            <line x1="0" y1="6" x2="36" y2="6" />
+            <polygon points="36,2 44,6 36,10" />
+          </svg>
+        </div>
+
+        <div class="alvos">
+          {#each grupo.alvos as no (no.codigo)}
+            <div class="no" data-tom={no.tom}>
+              <div class="no-topo">
+                <code>{no.codigo}</code>
+                <span class="no-status">{no.status}</span>
+              </div>
+              <p class="no-titulo" title={no.titulo}>{no.titulo}</p>
+              <p class="no-meta">{no.responsavel.split(' ')[0] ?? no.responsavel}</p>
+              {#if no.motivoAtraso}
+                <p class="no-motivo" title={no.motivoAtraso}>{no.motivoAtraso}</p>
+              {/if}
+            </div>
+          {/each}
+        </div>
       </div>
     {/each}
   </div>
@@ -45,26 +80,31 @@
     display: grid;
     gap: var(--space-12);
   }
-  .cadeia
+  .grupo
   {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(180px, 250px) auto minmax(200px, 1fr);
     align-items: center;
-    gap: var(--space-8);
+    gap: var(--space-12);
     padding: var(--space-12) 0;
     border-top: 1px solid var(--color-line);
   }
-  .cadeia:first-child
+  .grupo:first-child
   {
     padding-top: 0;
     border-top: 0;
+  }
+  .alvos
+  {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: var(--space-8);
   }
   .no
   {
     display: grid;
     gap: var(--space-4);
-    min-width: 180px;
-    max-width: 260px;
+    min-width: 0;
     padding: var(--space-8) var(--space-12);
     border: 1px solid var(--color-line);
     border-radius: var(--radius-control);
@@ -150,5 +190,9 @@
   .seta-trava polygon
   {
     fill: currentColor;
+  }
+  @media (width <= 720px)
+  {
+    .grupo { grid-template-columns: 1fr; }
   }
 </style>

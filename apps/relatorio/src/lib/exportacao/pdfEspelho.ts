@@ -8,7 +8,7 @@ import texto400 from '@fontsource/source-sans-3/files/source-sans-3-latin-400-no
 import texto400i from '@fontsource/source-sans-3/files/source-sans-3-latin-400-italic.woff?url';
 import texto600 from '@fontsource/source-sans-3/files/source-sans-3-latin-600-normal.woff?url';
 import { cores, svgBarrasComparadas, svgBarrasEmpilhadas, svgLinhas } from '../graficos.ts';
-import { higienizarDocumentoPdf, higienizarTextoPdf } from './pdfHigiene.ts';
+import { higienizarDocumentoPdf, higienizarTextoPdf, normalizarAutorPdf } from './pdfHigiene.ts';
 import { svgMapaDependencias } from '../governanca/impactoSemana.ts';
 import type { EspelhoSemanaPublico } from './linkVivo.ts';
 
@@ -109,7 +109,7 @@ export async function baixarPdfEspelho(espelho: EspelhoSemanaPublico): Promise<v
       table: {
         widths: [120, '*'],
         body: [
-          [{ text: 'Elaborado por', bold: true, fontSize: 8.5 }, { text: espelho.elaboradoPor, fontSize: 8.5 }],
+          [{ text: 'Elaborado por', bold: true, fontSize: 8.5 }, { text: normalizarAutorPdf(espelho.elaboradoPor), fontSize: 8.5 }],
           [{ text: 'Destinatário', bold: true, fontSize: 8.5 }, { text: espelho.destinatario, fontSize: 8.5 }],
           [{ text: 'Situação geral', bold: true, fontSize: 8.5 }, { text: espelho.situacaoTexto, bold: true, fontSize: 8.5, color: corSit }],
           [{ text: 'Atualizado em', bold: true, fontSize: 8.5 }, { text: `${espelho.atualizadoEm.slice(8, 10)}/${espelho.atualizadoEm.slice(5, 7)}/${espelho.atualizadoEm.slice(0, 4)} ${espelho.atualizadoEm.slice(11, 16)}`, fontSize: 8.5 }],
@@ -215,15 +215,27 @@ export async function baixarPdfEspelho(espelho: EspelhoSemanaPublico): Promise<v
   {
     conteudo.push(h1('Compromissos com prazo e causa'));
     conteudo.push(tabela(
-      ['Demanda', 'Prazo', 'Dependência', 'Causa', 'Atraso'],
-      espelho.compromissos.map((c) => [
-        { text: `${c.codigo}: ${c.titulo}`, fontSize: 8 },
-        { text: c.prazo, font: 'Maquina', fontSize: 8, alignment: 'center' },
-        { text: c.dependencia, fontSize: 8 },
-        { text: c.causa, fontSize: 8 },
-        { text: c.atraso, font: 'Maquina', fontSize: 8, alignment: 'center' },
-      ]),
-      ['*', 46, 78, 86, 40],
+      ['Demanda', 'Início', 'Prazo estimado', 'Dependência', 'Causa', 'Situação / Atraso'],
+      espelho.compromissos.map((c) =>
+      {
+        const sit = c.situacao || (c.atraso && c.atraso !== '-' ? `Atrasada (${c.atraso})` : 'Sem prazo');
+        const corSitLinha = sit.startsWith('Atrasada')
+          ? cores.vermelho
+          : sit.startsWith('Em risco')
+            ? cores.amarelo
+            : sit === 'Concluída'
+              ? cores.verde
+              : cores.tinta;
+        return [
+          { text: `${c.codigo}: ${c.titulo}`, fontSize: 7.5 },
+          { text: c.inicio || '-', font: 'Maquina', fontSize: 7.5, alignment: 'center' },
+          { text: c.prazo, font: 'Maquina', fontSize: 7.5, alignment: 'center' },
+          { text: c.dependencia, fontSize: 7.5 },
+          { text: c.causa, fontSize: 7.5 },
+          { text: sit, fontSize: 7.5, bold: sit.startsWith('Atrasada') || sit.startsWith('Em risco'), color: corSitLinha, alignment: 'center' },
+        ];
+      }),
+      ['*', 40, 46, 68, 76, 68],
     ));
   }
 
@@ -335,20 +347,54 @@ export async function baixarPdfEspelho(espelho: EspelhoSemanaPublico): Promise<v
     }
   }
 
-  if (espelho.analise.demandas.length)
+  if (espelho.previsaoProbabilistica)
   {
-    conteudo.push(h1('Histórico e acompanhamento das demandas'));
+    const prob = espelho.previsaoProbabilistica;
+    const moduloTopo = prob.markov.porModulo[0];
+    const destaqueModulo = moduloTopo
+      ? `${moduloTopo.modulo} (${moduloTopo.probAtrasoPct}% de risco em ${moduloTopo.ocorrencias} ${moduloTopo.ocorrencias === 1 ? 'item' : 'itens'})`
+      : prob.markov.tipoMaiorRisco;
+    conteudo.push(h1('Previsão probabilística e análise de fluxo (Markov, Lei de Little e Monte Carlo)'));
     conteudo.push(tabela(
-      ['Card', 'Item', 'Módulo / Ref.', 'Previsão', 'Situação'],
-      espelho.analise.demandas.map((d) => [
-        { text: d.codigo, font: 'Maquina', bold: true, fontSize: 7.5 },
-        { text: higienizarTextoPdf(d.titulo), fontSize: 7.5 },
-        { text: higienizarTextoPdf(`${d.categoriaLabel} · ${d.responsavel.split(' ')[0] ?? d.responsavel}`), fontSize: 7.5 },
-        { text: d.prazo || '-', font: 'Maquina', fontSize: 7.5, alignment: 'center' },
-        { text: higienizarTextoPdf(d.status || 'Em aberto'), fontSize: 7.5 },
-      ]),
-      [48, '*', 84, 52, 66],
+      ['Indicador', 'Leitura atual', 'Referência / Destaque'],
+      [
+        [
+          { text: 'Risco de atraso (Markov)', bold: true, fontSize: 8 },
+          { text: `${prob.markov.probAtrasoPct}% atraso · ${prob.markov.probEstouroPct}% estouro`, font: 'Maquina', fontSize: 8, color: prob.markov.probAtrasoPct >= 40 ? cores.vermelho : cores.tinta },
+          { text: `Maior risco: ${higienizarTextoPdf(destaqueModulo)}`, fontSize: 8 },
+        ],
+        [
+          { text: 'Ciclo médio (Lei de Little)', bold: true, fontSize: 8 },
+          { text: `${casa(prob.impactoWip.cicloAtualDias)} d.u. (WIP ${prob.impactoWip.wipAtual})`, font: 'Maquina', fontSize: 8, color: prob.impactoWip.wipAtual > prob.impactoWip.wipMeta ? cores.vermelho : cores.verde },
+          { text: `Na meta (WIP ${prob.impactoWip.wipMeta}): ${casa(prob.impactoWip.cicloMetaDias)} d.u. · vazão ${casa(prob.vazaoDiariaSistema)}/d.u.`, fontSize: 8 },
+        ],
+        [
+          { text: 'Janela de entrega (Monte Carlo)', bold: true, fontSize: 8 },
+          { text: `P85: ${prob.cenarioAtivo.p85} entregas · P50: ${prob.cenarioAtivo.p50}`, font: 'Maquina', fontSize: 8 },
+          { text: `${prob.cenarioAtivo.rotulo} (${prob.cenarioAtivo.diasUteis} d.u.) · ${prob.chanceEscopoPct}% de cumprir escopo`, fontSize: 8 },
+        ],
+      ],
+      [118, 128, '*'],
     ));
+    conteudo.push(
+      { text: higienizarTextoPdf(`Markov: ${prob.explicacao.cadeiaMarkov}`), fontSize: 8.5, color: cores.suave, margin: [0, 0, 0, 3] },
+      { text: higienizarTextoPdf(`Lei de Little: ${prob.explicacao.leiDeLittle}`), fontSize: 8.5, color: cores.suave, margin: [0, 0, 0, 3] },
+      { text: higienizarTextoPdf(`Monte Carlo: ${prob.explicacao.monteCarlo}`), fontSize: 8.5, color: cores.suave, margin: [0, 0, 0, 8] },
+    );
+    if (prob.cenarios.length)
+    {
+      conteudo.push(tabela(
+        ['Cenário de calendário', 'Dias úteis', 'P85 (seguro 85%)', 'P50 (mediana 50%)', 'P15 (otimista)'],
+        prob.cenarios.map((c) => [
+          { text: higienizarTextoPdf(`${c.rotulo}${c.subtitulo ? ` (${c.subtitulo})` : ''}`), fontSize: 7.5, bold: c.ativo },
+          direita(`${c.diasUteis} d.u.`, { font: 'Maquina', fontSize: 7.5 }),
+          direita(`${c.p85} entregas`, { font: 'Maquina', fontSize: 7.5, bold: true }),
+          direita(`${c.p50} entregas`, { font: 'Maquina', fontSize: 7.5 }),
+          direita(`${c.p15} entregas`, { font: 'Maquina', fontSize: 7.5 }),
+        ]),
+        ['*', 52, 72, 72, 64],
+      ));
+    }
   }
 
   const doc: TDocumentDefinitions = {

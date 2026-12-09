@@ -5,7 +5,7 @@
   import { chaveLinkVivo } from '#lib/exportacao/linkVivo.ts';
   import { capacidadeComBuffer, configDe, slePorTipo } from '#lib/fluxo/motorFluxo.ts';
   import { metaDoMes } from '#lib/governanca.ts';
-  import { montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas } from '#lib/governanca/impactoSemana.ts';
+  import { criaCicloDependencia, montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas } from '#lib/governanca/impactoSemana.ts';
   import { analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi } from '#lib/previsao/analiseTempo.ts';
   import { consolidarMemoriaProjeto } from '#lib/previsao/memoriaHistorica.ts';
   import { montarMotorProbabilistico } from '#lib/previsao/motorProbabilistico.ts';
@@ -14,7 +14,7 @@
   import { dataCurta } from '#lib/semana.ts';
   import MapaDependencias from '#lib/semana/MapaDependencias.svelte';
   import { lerContextoBarra } from '#lib/shell/contexto.ts';
-  import { BarChart, Button, DataTable, Icon, LineChart, MetricCard, SegmentedControl, Tabs } from '#lib/ui/index.ts';
+  import { BarChart, Button, DataTable, Icon, LineChart, MetricCard, SegmentedControl, Select, SideDrawer, Tabs } from '#lib/ui/index.ts';
   import { fotosDoProjeto, leituraParaPlanejar } from '#lib/visao.ts';
   import Fechar from './Fechar.svelte';
   import { aplicarEtapas } from './etapas.ts';
@@ -52,6 +52,10 @@
   let aba = $state<'visao' | 'planejar' | 'radar' | 'fechar'>('visao');
   let gavetaPdf = $state(false);
   let gavetaLinkVivo = $state(false);
+  let gavetaDependencias = $state(false);
+  let novaDepOrigem = $state('');
+  let novaDepBloqueador = $state('');
+  let erroDep = $state('');
   let abertoPessoas = $state(false);
   let abertoExcedentes = $state(false);
   let abertoDependencias = $state(false);
@@ -189,6 +193,53 @@
   {
     const g = garantirGov();
     g.revisaoSextaFeita = sim;
+    publicarGov();
+    gravarAgora();
+  }
+
+  const opcoesCardsDep = $derived([
+    { id: '', label: 'Selecione a tarefa' },
+    ...[...cards].sort((a, b) => a.codigo.localeCompare(b.codigo, 'pt-BR')).map((c) => ({
+      id: c.codigo,
+      label: `${c.codigo} · ${(c.titulo || c.assunto || 'Sem título').slice(0, 46)}`,
+    })),
+  ]);
+
+  const vinculosManuais = $derived(Object.entries(gov.dependenciaPorItem ?? {}).map(([origem, bloq]) => ({
+    origem,
+    bloq,
+  })));
+
+  function adicionarOuTrocarDependencia(origem: string, bloq: string)
+  {
+    erroDep = '';
+    const o = origem.trim().toUpperCase();
+    const b = bloq.trim().toUpperCase();
+    if (!o || !b)
+    {
+      erroDep = 'Escolha as duas tarefas.';
+      return;
+    }
+    if (criaCicloDependencia(o, b, gov, cardsComEtapas))
+    {
+      erroDep = `Vínculo bloqueado: ${o} depender de ${b} criaria dependência circular ou invertida.`;
+      return;
+    }
+    const g = garantirGov();
+    g.dependenciaPorItem = { ...g.dependenciaPorItem, [o]: b };
+    publicarGov();
+    gravarAgora();
+    novaDepOrigem = '';
+    novaDepBloqueador = '';
+  }
+
+  function removerDependencia(origem: string)
+  {
+    erroDep = '';
+    const g = garantirGov();
+    const copia = { ...g.dependenciaPorItem };
+    delete copia[origem];
+    g.dependenciaPorItem = copia;
     publicarGov();
     gravarAgora();
   }
@@ -416,21 +467,53 @@
           {/if}
         </section>
       {/if}
-      {#if cadeiasDependencia.length}
-        <section class="bloco-recolhivel" aria-label="Mapa de dependências">
+      <section class="bloco-recolhivel" aria-label="Mapa de dependências">
+        <div class="cabeca-recolhivel-linha">
           <button type="button" class="cabeca-recolhivel" aria-expanded={abertoDependencias} onclick={() => (abertoDependencias = !abertoDependencias)}>
             <span class="cabeca-titulo">
               <span class="seta" class:recolhida={!abertoDependencias}><Icon name="chevron" /></span>
               <strong>Mapa de Dependências</strong>
-              <span class="cabeca-resumo">{cadeiasDependencia.length} {cadeiasDependencia.length === 1 ? 'cadeia ativa' : 'cadeias ativas'}</span>
+              <span class="cabeca-resumo">{cadeiasDependencia.length ? `${cadeiasDependencia.length} ${cadeiasDependencia.length === 1 ? 'cadeia ativa' : 'cadeias ativas'}` : 'Nenhuma dependência registrada'}</span>
             </span>
             <span class="acao-recolher">{abertoDependencias ? 'Recolher' : 'Expandir'}</span>
           </button>
-          {#if abertoDependencias}
+          <Button variant="ghost" size="compact" onclick={() => { erroDep = ''; gavetaDependencias = true; }}>
+            Editar dependências
+          </Button>
+        </div>
+        {#if abertoDependencias}
+          {#if cadeiasDependencia.length}
             <MapaDependencias cadeias={cadeiasDependencia} />
+          {:else}
+            <p class="nota">Nenhum vínculo cadastrado. Clique em Editar dependências para adicionar.</p>
           {/if}
-        </section>
-      {/if}
+        {/if}
+      </section>
+
+      <SideDrawer bind:open={gavetaDependencias} title="Editar dependências">
+        <div class="editor-dep">
+          <p class="nota">Defina qual tarefa depende de qual. Vínculos circulares ou invertidos são bloqueados automaticamente.</p>
+          <Select label="Tarefa travada (X)" value={novaDepOrigem} options={opcoesCardsDep} aomudar={(v) => (novaDepOrigem = v)} />
+          <Select label="Depende de (Y)" value={novaDepBloqueador} options={opcoesCardsDep} aomudar={(v) => (novaDepBloqueador = v)} />
+          {#if erroDep}<p class="erro-dep">{erroDep}</p>{/if}
+          <Button variant="primary" size="compact" disabled={!novaDepOrigem || !novaDepBloqueador} onclick={() => adicionarOuTrocarDependencia(novaDepOrigem, novaDepBloqueador)}>
+            Adicionar vínculo
+          </Button>
+
+          {#if vinculosManuais.length}
+            <ul class="lista-dep">
+              {#each vinculosManuais as v (v.origem)}
+                <li>
+                  <span><code>{v.origem}</code> depende de <code>{v.bloq}</code></span>
+                  <Button variant="ghost" size="compact" onclick={() => removerDependencia(v.origem)}>Remover</Button>
+                </li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="nota">Nenhum vínculo manual registrado nesta semana.</p>
+          {/if}
+        </div>
+      </SideDrawer>
       <section class="bloco-recolhivel" aria-label="Previsão de ondas e Monte Carlo">
         <button type="button" class="cabeca-recolhivel" aria-expanded={abertoPrevisao} onclick={() => (abertoPrevisao = !abertoPrevisao)}>
           <span class="cabeca-titulo">
@@ -589,6 +672,54 @@
     gap: var(--space-12);
     padding-top: var(--space-8);
     border-top: 1px solid var(--color-line);
+  }
+  .cabeca-recolhivel-linha
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+  }
+  .cabeca-recolhivel-linha .cabeca-recolhivel { flex: 1 1 240px; width: auto; }
+  .editor-dep
+  {
+    display: grid;
+    gap: var(--space-12);
+  }
+  .erro-dep
+  {
+    margin: 0;
+    color: var(--color-danger);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .lista-dep
+  {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--color-line);
+    list-style: none;
+  }
+  .lista-dep li
+  {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    padding: var(--space-8) 0;
+    border-bottom: 1px solid var(--color-line);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .lista-dep code
+  {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
   }
   .cabeca-recolhivel
   {
