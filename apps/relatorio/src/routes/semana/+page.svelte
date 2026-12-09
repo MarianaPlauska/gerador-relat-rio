@@ -51,6 +51,10 @@
   let aba = $state<'visao' | 'planejar' | 'radar' | 'fechar'>('visao');
   let gavetaPdf = $state(false);
   let gavetaLinkVivo = $state(false);
+  let abertoPessoas = $state(false);
+  let abertoExcedentes = $state(false);
+  let abertoDependencias = $state(false);
+  let abertoPrevisao = $state(false);
 
   const sexta = $derived(somarDias(semana, 4));
   const leitura = $derived(leituraParaPlanejar(dados, semana, sexta, projeto));
@@ -274,59 +278,99 @@
         </p>
       {/if}
       {#if quadroPessoas.length}
-        <section class="bloco-visao" aria-label="Números por pessoa">
-          <h2>Números por pessoa</h2>
-          <DataTable
-            columns={[
-              { id: 'pessoa', label: 'Pessoa', kind: 'text' },
-              { id: 'planejado', label: 'Planejado', kind: 'metric' },
-              { id: 'excedente', label: 'Excedente', kind: 'metric' },
-              { id: 'concluidas', label: 'Concluídas', kind: 'metric' },
-              { id: 'atraso', label: 'Em atraso', kind: 'text' },
-              { id: 'prazo', label: '% no prazo', kind: 'metric' },
-              { id: 'carga', label: 'Carga vs. Capacidade', kind: 'metric' },
-            ]}
-            rows={tabelaQuadroPessoas}
-            caption="Quadro individual de entregas, excedentes, atrasos e ocupação na semana"
-          />
+        {@const totalAtrasosEquipe = quadroPessoas.reduce((soma, p) => soma + p.emAtraso, 0)}
+        <section class="bloco-recolhivel" aria-label="Números por pessoa">
+          <button type="button" class="cabeca-recolhivel" aria-expanded={abertoPessoas} onclick={() => (abertoPessoas = !abertoPessoas)}>
+            <span class="cabeca-titulo">
+              <span class="seta" class:recolhida={!abertoPessoas}><Icon name="chevron" /></span>
+              <strong>Números por pessoa</strong>
+              <span class="cabeca-resumo">{quadroPessoas.length} pessoas · {totalAtrasosEquipe} em atraso</span>
+            </span>
+            <span class="acao-recolher">{abertoPessoas ? 'Recolher' : 'Expandir'}</span>
+          </button>
+          {#if abertoPessoas}
+            <DataTable
+              columns={[
+                { id: 'pessoa', label: 'Pessoa', kind: 'text' },
+                { id: 'planejado', label: 'Planejado', kind: 'metric' },
+                { id: 'excedente', label: 'Excedente', kind: 'metric' },
+                { id: 'concluidas', label: 'Concluídas', kind: 'metric' },
+                { id: 'atraso', label: 'Em atraso', kind: 'text' },
+                { id: 'prazo', label: '% no prazo', kind: 'metric' },
+                { id: 'carga', label: 'Carga vs. Capacidade', kind: 'metric' },
+              ]}
+              rows={tabelaQuadroPessoas}
+              caption="Quadro individual de entregas, excedentes, atrasos e ocupação na semana"
+            />
+          {/if}
         </section>
       {/if}
       {#if excedentesImpacto.length}
-        <section class="bloco-visao" aria-label="Excedentes e impacto no plano">
-          <h2>Excedentes e Impacto no Plano</h2>
-          <DataTable
-            columns={[
-              { id: 'codigo', label: 'Card', kind: 'code' },
-              { id: 'demanda', label: 'Excedente', kind: 'text' },
-              { id: 'pessoa', label: 'Responsável', kind: 'text' },
-              { id: 'horas', label: 'Horas', kind: 'metric' },
-              { id: 'motivo', label: 'Por que entrou', kind: 'text' },
-              { id: 'impacto', label: 'O que atrasou', kind: 'text' },
-            ]}
-            rows={tabelaExcedentes}
-            caption="Demandas que entraram após o congelamento e entregas deslocadas"
-          />
+        <section class="bloco-recolhivel" aria-label="Excedentes e impacto no plano">
+          <button type="button" class="cabeca-recolhivel" aria-expanded={abertoExcedentes} onclick={() => (abertoExcedentes = !abertoExcedentes)}>
+            <span class="cabeca-titulo">
+              <span class="seta" class:recolhida={!abertoExcedentes}><Icon name="chevron" /></span>
+              <strong>Excedentes e Impacto no Plano</strong>
+              <span class="cabeca-resumo">{excedentesImpacto.length} {excedentesImpacto.length === 1 ? 'tarefa' : 'tarefas'} · {fmtHoras(excedenteSemana.totalHoras)}h</span>
+            </span>
+            <span class="acao-recolher">{abertoExcedentes ? 'Recolher' : 'Expandir'}</span>
+          </button>
+          {#if abertoExcedentes}
+            <DataTable
+              columns={[
+                { id: 'codigo', label: 'Card', kind: 'code' },
+                { id: 'demanda', label: 'Excedente', kind: 'text' },
+                { id: 'pessoa', label: 'Responsável', kind: 'text' },
+                { id: 'horas', label: 'Horas', kind: 'metric' },
+                { id: 'motivo', label: 'Por que entrou', kind: 'text' },
+                { id: 'impacto', label: 'O que atrasou', kind: 'text' },
+              ]}
+              rows={tabelaExcedentes}
+              caption="Demandas que entraram após o congelamento e entregas deslocadas"
+            />
+          {/if}
         </section>
       {/if}
       {#if cadeiasDependencia.length}
-        <section class="bloco-visao" aria-label="Mapa de dependências">
-          <h2>Mapa de Dependências</h2>
-          <MapaDependencias cadeias={cadeiasDependencia} />
+        <section class="bloco-recolhivel" aria-label="Mapa de dependências">
+          <button type="button" class="cabeca-recolhivel" aria-expanded={abertoDependencias} onclick={() => (abertoDependencias = !abertoDependencias)}>
+            <span class="cabeca-titulo">
+              <span class="seta" class:recolhida={!abertoDependencias}><Icon name="chevron" /></span>
+              <strong>Mapa de Dependências</strong>
+              <span class="cabeca-resumo">{cadeiasDependencia.length} {cadeiasDependencia.length === 1 ? 'cadeia ativa' : 'cadeias ativas'}</span>
+            </span>
+            <span class="acao-recolher">{abertoDependencias ? 'Recolher' : 'Expandir'}</span>
+          </button>
+          {#if abertoDependencias}
+            <MapaDependencias cadeias={cadeiasDependencia} />
+          {/if}
         </section>
       {/if}
-      <PrevisaoOndas
-        {semana}
-        {historico}
-        cardsAbertos={abertas}
-        memoria={memoriaProjeto}
-        {capacidadeTotal}
-        numDevs={pessoas.length || 1}
-        bufferPct={config.bufferPct}
-        wipMax={config.wipMax}
-        wipAtualFila={abertas.length}
-        excedenteHoras={excedenteSemana.totalHoras}
-        excedenteCards={excedenteSemana.totalCards}
-      />
+      <section class="bloco-recolhivel" aria-label="Previsão de ondas e Monte Carlo">
+        <button type="button" class="cabeca-recolhivel" aria-expanded={abertoPrevisao} onclick={() => (abertoPrevisao = !abertoPrevisao)}>
+          <span class="cabeca-titulo">
+            <span class="seta" class:recolhida={!abertoPrevisao}><Icon name="chevron" /></span>
+            <strong>Previsão de Ondas (Monte Carlo, Markov e Lei de Little)</strong>
+            <span class="cabeca-resumo">Simulação probabilística e impacto do WIP</span>
+          </span>
+          <span class="acao-recolher">{abertoPrevisao ? 'Recolher' : 'Expandir'}</span>
+        </button>
+        {#if abertoPrevisao}
+          <PrevisaoOndas
+            {semana}
+            {historico}
+            cardsAbertos={abertas}
+            memoria={memoriaProjeto}
+            {capacidadeTotal}
+            numDevs={pessoas.length || 1}
+            bufferPct={config.bufferPct}
+            wipMax={config.wipMax}
+            wipAtualFila={abertas.length}
+            excedenteHoras={excedenteSemana.totalHoras}
+            excedenteCards={excedenteSemana.totalCards}
+          />
+        {/if}
+      </section>
       <div class="grade">
         {#if excedenteSemana.porPessoa.length}
           <BarChart
@@ -441,19 +485,62 @@
     display: grid;
     gap: var(--space-16);
   }
-  .bloco-visao
+  .bloco-recolhivel
   {
     display: grid;
+    gap: var(--space-12);
+    padding-top: var(--space-8);
+    border-top: 1px solid var(--color-line);
+  }
+  .cabeca-recolhivel
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    width: 100%;
+    padding: var(--space-8) var(--space-4);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  .cabeca-recolhivel:hover { background: var(--color-hover); }
+  .cabeca-recolhivel:focus-visible
+  {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  .cabeca-titulo
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-8);
   }
-  .bloco-visao h2
+  .cabeca-titulo strong
   {
-    margin: 0;
-    color: var(--color-ink);
     font-family: var(--font-display);
-    font-size: var(--font-size-md);
+    font-size: var(--font-size-ui);
     font-weight: 600;
   }
+  .cabeca-resumo,
+  .acao-recolher
+  {
+    color: var(--color-muted);
+    font-size: var(--font-size-sm);
+  }
+  .seta
+  {
+    display: inline-flex;
+    color: var(--color-muted);
+    transition: transform var(--motion-fast) var(--motion-ease);
+  }
+  .seta.recolhida { transform: rotate(-90deg); }
   .painel-pdi
   {
     display: grid;
