@@ -3,6 +3,7 @@
   import type { Dados, NotasRelatorio } from '#lib/armazenamento.ts';
   import { chaveLinkVivo, desativarLinkVivo, publicarOuAtualizarLinkVivo } from '#lib/exportacao/linkVivo.ts';
   import { baixarXlsxSemana } from '#lib/exportacao/xlsxSemana.ts';
+  import { normalizarAutorPdf } from '#lib/exportacao/pdfHigiene.ts';
   import { analisarSemanaPorCategoria, fotoAnteriorDoProjeto } from '#lib/governanca/classificacao.ts';
   import { linkDe, nuvemLigada } from '#lib/links.ts';
   import { acharModelo, blocosDoRelatorio, chaveDoRelatorio } from '#lib/modelos.ts';
@@ -97,7 +98,8 @@
       lerSessao()?.nome?.trim(),
       dados.identificacao.elaboradoPor?.trim(),
     ].filter((valor): valor is string => !!valor);
-    return candidatos.find((nome) => /\s+/.test(nome)) ?? candidatos[0] ?? '';
+    const escolhido = candidatos.find((nome) => /\s+/.test(nome)) ?? candidatos[0] ?? '';
+    return normalizarAutorPdf(escolhido);
   }
 
   function carregarFormulario()
@@ -105,7 +107,7 @@
     const notas = dados.relatorios[chaveDoRelatorio(periodoDaSemana(semana))] ?? {};
     const salvoVivo = dados.linksVivosSemana?.[chaveVivo];
     pdfTitulo = salvoVivo?.titulo || notas.capa?.titulo || acharModelo(dados, 'diretoria').titulo;
-    pdfElaboradoPor = salvoVivo?.elaboradoPor || sugerirElaboradoPor();
+    pdfElaboradoPor = normalizarAutorPdf(salvoVivo?.elaboradoPor || sugerirElaboradoPor());
     pdfDestinatario = salvoVivo?.destinatario || dados.identificacao.destinatario || 'Diretoria / Gestão';
     if (salvoVivo?.situacao) pdfSituacao = salvoVivo.situacao;
     else if (notas.semaforo === 'verde') pdfSituacao = 'no_prazo';

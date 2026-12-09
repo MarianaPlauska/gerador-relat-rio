@@ -78,9 +78,27 @@ export function lerCsvDemandas(texto: string, opcoes: { prefixo: string; pessoas
 {
   const [cabecalho, ...linhas] = lerCsv(texto.replace(/^﻿/, ''));
   const col = (nome: string) => cabecalho!.findIndex((c) => semAcento(c.trim()) === semAcento(nome));
+  const colQualquer = (nomes: string[], regex: RegExp) =>
+  {
+    for (const nome of nomes)
+    {
+      const idx = col(nome);
+      if (idx >= 0) return idx;
+    }
+    return cabecalho!.findIndex((c) => regex.test(semAcento(c.trim())));
+  };
   const i = {
-    id: col('ID'), abertura: col('Abertura'), tipo: col('Tipo'), descricao: col('Descricao'), status: col('Status'),
-    prioridade: col('Prioridade'), responsavel: col('Responsavel'), conclusao: col('Conclusao'), horas: col('Horas'),
+    id: col('ID'),
+    abertura: col('Abertura'),
+    inicio: colQualquer(['Inicio', 'Data inicio', 'Data de inicio'], /\binicio\b/),
+    previsao: colQualquer(['Previsao', 'Prazo', 'Vencimento', 'Prazo estimado', 'Data prevista', 'Previsao de entrega'], /prazo|previs|vencim|entrega\s*prev/),
+    tipo: col('Tipo'),
+    descricao: col('Descricao'),
+    status: col('Status'),
+    prioridade: col('Prioridade'),
+    responsavel: col('Responsavel'),
+    conclusao: col('Conclusao'),
+    horas: col('Horas'),
   };
   const porCodigo = new Map<string, CardSnapshot>();
   const repetidos: string[] = [];
@@ -110,11 +128,16 @@ export function lerCsvDemandas(texto: string, opcoes: { prefixo: string; pessoas
     definir('titulo', descricao.split('\n').map((x) => x.trim()).find(Boolean));
     definir('descricaoCompleta', descricao);
     definir('porque', sinais.porque);
-    definir('previsao', sinais.prazo);
+    const prazoColuna = i.previsao >= 0 ? dataCsv(l[i.previsao] ?? '') : undefined;
+    const inicioColuna = i.inicio >= 0 ? dataCsv(l[i.inicio] ?? '') : undefined;
+    const aberturaColuna = dataCsv(l[i.abertura] ?? '');
+    definir('previsao', prazoColuna ?? sinais.prazo);
+    if (prazoColuna) definir('vencimento', prazoColuna);
+    if (inicioColuna) definir('inicio', inicioColuna);
     if (sinais.dataFixada) card.dataFixada = true;
     if (sinais.flags.length) card.avisosLeitura = sinais.flags;
     definir('sistema', l[i.tipo]?.trim());
-    definir('abertura', dataCsv(l[i.abertura] ?? ''));
+    definir('abertura', aberturaColuna ?? inicioColuna);
     definir('statusCard', l[i.status]?.trim());
     definir('prioridadeCard', l[i.prioridade]?.trim());
     definir('concluidoEm', dataCsv(l[i.conclusao] ?? ''));

@@ -19,6 +19,9 @@ import
   dependenciaExplicita, montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas, resolverMotivoAtraso,
   type CadeiaDependencia, type ItemExcedenteImpacto, type QuadroPessoa,
 } from '../governanca/impactoSemana.ts';
+import { normalizarAutorPdf } from './pdfHigiene.ts';
+import { consolidarMemoriaProjeto } from '../previsao/memoriaHistorica.ts';
+import { montarMotorProbabilistico, type ResultadoMotorProbabilistico } from '../previsao/motorProbabilistico.ts';
 
 export type TomSituacao = 'brand' | 'warn' | 'danger' | 'neutral';
 
@@ -37,10 +40,12 @@ export interface CompromissoPublico
 {
   codigo: string;
   titulo: string;
+  inicio?: string;
   prazo: string;
   dependencia: string;
   causa: string;
   atraso: string;
+  situacao?: string;
 }
 
 export interface LinhaFilaPublica
@@ -86,6 +91,7 @@ export interface EspelhoSemanaPublico extends RelatorioInterativo
   quadroPessoas?: QuadroPessoa[];
   consumoTempo?: AnaliseConsumoTempo;
   pdi?: ProbabilidadePdi;
+  previsaoProbabilistica?: ResultadoMotorProbabilistico;
   compromissos: CompromissoPublico[];
   capacidades: CapacidadePublica[];
   historicoFila: LinhaFilaPublica[];
@@ -154,8 +160,26 @@ export function montarEspelhoSemana(dados: Dados, cfg: ConfigLinkVivo): EspelhoS
   const consumoTempo = analisarConsumoTempo(abertas, excedente.codigosExcedente);
   const sle = slePorTipo(fotosDoProjeto(dados, projeto, true), configFluxo);
   const pdi = calcularProbabilidadePdi(historico, abertas, sle, metaDoMes(sexta), excedente.totalHoras, analise.totais.capacidade);
+  const memoriaProjeto = consolidarMemoriaProjeto(dados, projeto);
+  const previsaoProbabilistica = montarMotorProbabilistico({
+    semana,
+    historico,
+    cardsAbertos: abertas,
+    memoria: memoriaProjeto,
+    capacidadeTotal: analise.totais.capacidade,
+    numDevs: pessoas.length || 1,
+    bufferPct: configFluxo.bufferPct,
+    wipMax: configFluxo.wipMax,
+    wipAtualFila: abertas.length,
+    excedenteHoras: excedente.totalHoras,
+    excedenteCards: excedente.totalCards,
+    escopoOnda: Math.max(1, abertas.length || 10),
+    regimeRecesso: 'recesso_24_31',
+    incluirFeriadoRj: true,
+  });
 
   const corte = agoraLocal().slice(0, 10);
+  const diasEntre = (isoA: string, isoB: string) => Math.round((new Date(`${isoB}T12:00:00Z`).getTime() - new Date(`${isoA}T12:00:00Z`).getTime()) / 86400000);
   const excedentesImpacto = montarExcedentesImpacto(abertas, gov, dados.pessoas, excedente.codigosExcedente);
   const dependencias = montarCadeiasDependencia(cardsComEtapas, gov, dados.pessoas, corte);
   const quadroPessoas = montarQuadroPessoas(cardsComEtapas, gov, dados.pessoas, corte, excedente.codigosExcedente);
@@ -164,6 +188,9 @@ export function montarEspelhoSemana(dados: Dados, cfg: ConfigLinkVivo): EspelhoS
   const compromissos: CompromissoPublico[] = auditoria.compromissos.map((item) =>
   {
     const card = porCodigo.get(item.codigo);
+    const inicioIso = (card?.inicio || card?.abertura || '').slice(0, 10);
+    const prazoIso = (gov.prazoAssumido?.[item.codigo] ?? card?.vencimento ?? card?.previsao ?? item.prazo ?? '').slice(0, 10);
+    const atrasoCalculado = item.atrasoDias ?? (prazoIso && !(card && estaConcluido(card)) ? Math.max(0, diasEntre(prazoIso, corte)) : 0);
     const motivoPrioritario = resolverMotivoAtraso(item.codigo, { cards: cardsComEtapas, gov, pessoas: dados.pessoas });
     const depExplicita = dependenciaExplicita(item.codigo, cardsComEtapas, gov);
     let causa = motivoPrioritario || (item.causa ? ROTULO_CAUSA[item.causa] : '');
@@ -171,16 +198,30 @@ export function montarEspelhoSemana(dados: Dados, cfg: ConfigLinkVivo): EspelhoS
     {
       if (item.dependencia?.trim()) causa = item.dependencia.replace(/^depende de\s+/i, 'Aguardando ');
       else if (card && classificarDemanda(card) === 'suporte') causa = 'Demanda de suporte';
-      else if ((item.atrasoDias ?? 0) > 0 || card?.situacao === 'atrasado' || card?.ritmoPainel === 'atrasado') causa = 'Acima do prazo previsto';
+      else if (atrasoCalculado > 0 || card?.situacao === 'atrasado' || card?.ritmoPainel === 'atrasado') causa = 'Acima do prazo previsto';
       else if (card?.etapaAtualStatus === 'parada_na_fila' || /parad|bloquead|aguard/i.test(card?.statusCard ?? '')) causa = 'Parada na fila';
     }
+    let situacao = 'Sem prazo';
+    if (card && estaConcluido(card)) situacao = 'Concluída';
+    else if (atrasoCalculado > 0) situacao = `Atrasada (${atrasoCalculado} ${atrasoCalculado === 1 ? 'dia' : 'dias'})`;
+    else if (prazoIso)
+    {
+      const faltam = diasEntre(corte, prazoIso);
+      if (faltam === 0) situacao = 'Em risco (vence hoje)';
+      else if (faltam === 1) situacao = 'Em risco (vence amanhã)';
+      else situacao = 'No prazo';
+    }
+    else if (card?.situacao === 'atrasado' || card?.ritmoPainel === 'atrasado') situacao = 'Atrasada';
+    else if (card?.ritmoPainel === 'em_risco') situacao = 'Em risco';
     return {
       codigo: item.codigo,
       titulo: item.titulo || item.codigo,
-      prazo: item.prazo ? dataCurta(item.prazo) : '-',
+      inicio: inicioIso ? dataCurta(inicioIso) : '-',
+      prazo: prazoIso ? dataCurta(prazoIso) : '-',
       dependencia: depExplicita || item.dependencia?.trim() || '-',
       causa: causa || '-',
-      atraso: item.atrasoDias ? `${item.atrasoDias} ${item.atrasoDias === 1 ? 'dia' : 'dias'}` : '-',
+      atraso: atrasoCalculado > 0 ? `${atrasoCalculado} ${atrasoCalculado === 1 ? 'dia' : 'dias'}` : '-',
+      situacao,
     };
   });
 
@@ -215,13 +256,13 @@ export function montarEspelhoSemana(dados: Dados, cfg: ConfigLinkVivo): EspelhoS
     subtitulo: `Projeto ${projeto}`,
     periodo: cfg.periodo.trim() || `Semana de ${dataCurta(semana)} a ${dataCurta(sexta)}`,
     geradoEm: agora,
-    autor: cfg.elaboradoPor.trim() || dados.identificacao.elaboradoPor || 'Supervisão',
+    autor: normalizarAutorPdf(cfg.elaboradoPor.trim() || dados.identificacao.elaboradoPor),
     situacao: cfg.situacaoTexto.trim() || 'No prazo',
     secoes: [],
     projeto,
     semana,
     sexta,
-    elaboradoPor: cfg.elaboradoPor.trim() || dados.identificacao.elaboradoPor || 'Supervisão',
+    elaboradoPor: normalizarAutorPdf(cfg.elaboradoPor.trim() || dados.identificacao.elaboradoPor),
     destinatario: cfg.destinatario.trim() || 'Diretoria / Gestão',
     situacaoTexto: cfg.situacaoTexto.trim() || 'No prazo',
     situacaoTom: tomDaSituacao(cfg.situacao),
@@ -248,6 +289,7 @@ export function montarEspelhoSemana(dados: Dados, cfg: ConfigLinkVivo): EspelhoS
     quadroPessoas,
     consumoTempo,
     pdi,
+    previsaoProbabilistica,
     compromissos,
     capacidades,
     historicoFila: historico.map((l) => ({

@@ -3,6 +3,7 @@
   import type { Dados, GovernancaSemana } from '#lib/armazenamento.ts';
   import { lerColagem } from '#lib/colagem.ts';
   import type { EtapaItem } from '#lib/governanca.ts';
+  import { criaCicloDependencia } from '#lib/governanca/impactoSemana.ts';
   import { linhaDoExtrato } from '#lib/governanca.ts';
   import { acharModelo, blocosDoRelatorio, chaveDoRelatorio } from '#lib/modelos.ts';
   import { lerImagem } from '#lib/ocr.ts';
@@ -855,11 +856,19 @@
     ];
   }
 
+  let erroDependencia = $state('');
+
   function definirDependencia(codigo: string, dependeDe: string)
   {
+    erroDependencia = '';
     const g = garantirGov();
     g.dependenciaPorItem = { ...g.dependenciaPorItem };
     const limpo = dependeDe.trim().toUpperCase();
+    if (limpo && criaCicloDependencia(codigo, limpo, gov, cards))
+    {
+      erroDependencia = `Vínculo bloqueado: ${codigo} depender de ${limpo} criaria ciclo ou inversão.`;
+      return;
+    }
     if (limpo && limpo !== codigo.trim().toUpperCase()) g.dependenciaPorItem[codigo] = limpo;
     else delete g.dependenciaPorItem[codigo];
     publicarGov();
@@ -1843,6 +1852,7 @@
           options={opcoesDependencia(card.codigo)}
           aomudar={(valor) => definirDependencia(card.codigo, valor)}
         />
+        {#if erroDependencia}<p class="erro">{erroDependencia}</p>{/if}
       </div>
       {#if correlacaoSelecionada}
         {@const depCodigo = (gov.dependenciaPorItem?.[card.codigo] ?? '').trim().toUpperCase()}

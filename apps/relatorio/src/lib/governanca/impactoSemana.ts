@@ -78,28 +78,66 @@ function mapaExcedenteDeslocador(gov: GovernancaSemana): Map<string, string>
   return deslocadoPor;
 }
 
+function alcancaNoMapa(origem: string, destino: string, bloqueadorDe: Map<string, string>): boolean
+{
+  let atual: string | undefined = origem;
+  const vistos = new Set<string>();
+  while (atual && !vistos.has(atual))
+  {
+    if (atual === destino) return true;
+    vistos.add(atual);
+    const prox = bloqueadorDe.get(atual);
+    atual = prox ? normCodigo(prox) : undefined;
+  }
+  return false;
+}
+
 function mapaBloqueadores(cards: CardSnapshot[], gov: GovernancaSemana): Map<string, string>
 {
   const porNorm = new Map<string, CardSnapshot>();
   for (const card of cards) porNorm.set(normCodigo(card.codigo), card);
 
   const bloqueadorDe = new Map<string, string>();
+  // 1. Dependências manuais (bloqueia ciclos e inversões)
   for (const [codigoCard, codigoDep] of Object.entries(gov.dependenciaPorItem ?? {}))
   {
     const depNorm = normCodigo(codigoDep);
     const cardNorm = normCodigo(codigoCard);
-    if (cardNorm && depNorm && cardNorm !== depNorm) bloqueadorDe.set(cardNorm, codigoDep.trim().toUpperCase());
+    if (!cardNorm || !depNorm || cardNorm === depNorm) continue;
+    if (alcancaNoMapa(depNorm, cardNorm, bloqueadorDe)) continue;
+    bloqueadorDe.set(cardNorm, codigoDep.trim().toUpperCase());
   }
+  // 2. Relacionamentos lidos automaticamente (só entram se não fecharem ciclo)
   for (const card of cards)
   {
     const cardNorm = normCodigo(card.codigo);
     if (bloqueadorDe.has(cardNorm)) continue;
     const rel = (card.cardsRelacionados ?? [])
       .map((c) => c.trim().toUpperCase())
-      .find((c) => normCodigo(c) !== cardNorm && porNorm.has(normCodigo(c)));
+      .find((c) =>
+      {
+        const relNorm = normCodigo(c);
+        return relNorm !== cardNorm && porNorm.has(relNorm) && !alcancaNoMapa(relNorm, cardNorm, bloqueadorDe);
+      });
     if (rel) bloqueadorDe.set(cardNorm, rel);
   }
   return bloqueadorDe;
+}
+
+export function criaCicloDependencia(
+  codigoCard: string,
+  codigoBloqueador: string,
+  gov: GovernancaSemana,
+  cards: CardSnapshot[],
+): boolean
+{
+  const cardNorm = normCodigo(codigoCard);
+  const bloqNorm = normCodigo(codigoBloqueador);
+  if (!cardNorm || !bloqNorm) return false;
+  if (cardNorm === bloqNorm) return true;
+  const mapa = mapaBloqueadores(cards, gov);
+  mapa.delete(cardNorm);
+  return alcancaNoMapa(bloqNorm, cardNorm, mapa);
 }
 
 export function dependenciaExplicita(
@@ -427,15 +465,34 @@ export function montarQuadroPessoas(
     .sort((a, b) => b.emAtraso - a.emAtraso || b.cargaHoras - a.cargaHoras || a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 
-// SVG limpo para PDFs (pdf.ts e pdfEspelho.ts): desenha blocos conectados por setas "trava"
+// SVG limpo para PDFs (pdf.ts e pdfEspelho.ts): agrupa por tarefa-base (fan-out) sem repetir o mesmo bloqueador
 export function svgMapaDependencias(cadeias: CadeiaDependencia[], largura = 440): string
 {
   if (!cadeias.length) return '';
   const padX = 6;
   const padY = 8;
   const setaW = 54;
-  const alturaNo = 56;
-  const gapLinha = 16;
+  const alturaNo = 50;
+  const gapNo = 8;
+  const gapGrupo = 16;
+
+  // Agrupa pares (bloqueador -> dependentes únicos) preservando ordem
+  const grupos = new Map<string, { raiz: NoDependencia; alvos: NoDependencia[] }>();
+  for (const cadeia of cadeias)
+  {
+    for (let i = 0; i < cadeia.nos.length - 1; i++)
+    {
+      const raiz = cadeia.nos[i]!;
+      const alvo = cadeia.nos[i + 1]!;
+      const chave = normCodigo(raiz.codigo);
+      const grupo = grupos.get(chave) ?? { raiz, alvos: [] };
+      if (!grupo.alvos.some((a) => normCodigo(a.codigo) === normCodigo(alvo.codigo)))
+      {
+        grupo.alvos.push(alvo);
+      }
+      grupos.set(chave, grupo);
+    }
+  }
 
   const corTom = (tom: NoDependencia['tom']): string =>
   {
@@ -445,59 +502,72 @@ export function svgMapaDependencias(cadeias: CadeiaDependencia[], largura = 440)
     return cores.suave;
   };
 
+  const noW = Math.floor((largura - padX * 2 - setaW) / 2);
+  const xEsq = padX;
+  const xDir = padX + noW + setaW;
   let yAtual = padY;
   const elementos: string[] = [];
 
-  for (const cadeia of cadeias.slice(0, 8))
+  const desenharNo = (no: NoDependencia, x: number, y: number) =>
   {
-    const nos = cadeia.nos.slice(0, 3);
-    const n = nos.length;
-    const disponivel = largura - padX * 2 - setaW * Math.max(0, n - 1);
-    const noW = Math.max(110, Math.floor(disponivel / Math.max(1, n)));
-    let x = padX;
+    const corBorda = no.tom === 'danger' ? cores.vermelho : no.tom === 'warn' ? cores.amarelo : cores.grade;
+    const corStatus = corTom(no.tom);
+    const primeiroNome = no.responsavel.split(' ')[0] ?? no.responsavel;
+    const tituloCurto = cortar(no.titulo, 24);
+    const motivoCurto = no.motivoAtraso ? cortar(no.motivoAtraso, 28) : '';
 
-    for (let i = 0; i < n; i++)
+    elementos.push(
+      `<rect x="${x}" y="${y}" width="${noW}" height="${alturaNo}" rx="4" fill="${cores.papel}" stroke="${corBorda}" stroke-width="0.9"/>`,
+      `<text x="${x + 7}" y="${y + 13}" font-family="Maquina, monospace" font-size="8" font-weight="700" fill="${cores.tinta}">${esc(no.codigo)}</text>`,
+      `<text x="${x + noW - 7}" y="${y + 13}" text-anchor="end" font-family="Texto, sans-serif" font-size="7.5" font-weight="600" fill="${corStatus}">${esc(no.status)}</text>`,
+      `<text x="${x + 7}" y="${y + 25}" font-family="Texto, sans-serif" font-size="7.8" fill="${cores.tinta}">${esc(tituloCurto)}</text>`,
+      `<text x="${x + 7}" y="${y + 36}" font-family="Texto, sans-serif" font-size="7" fill="${cores.suave}">${esc(primeiroNome)}</text>`,
+    );
+    if (motivoCurto)
     {
-      const no = nos[i]!;
-      const corBorda = no.tom === 'danger' ? cores.vermelho : no.tom === 'warn' ? cores.amarelo : cores.grade;
-      const corStatus = corTom(no.tom);
-      const primeiroNome = no.responsavel.split(' ')[0] ?? no.responsavel;
-      const tituloCurto = cortar(no.titulo, n >= 3 ? 18 : 26);
-      const motivoCurto = no.motivoAtraso ? cortar(no.motivoAtraso, n >= 3 ? 22 : 32) : '';
-
       elementos.push(
-        `<rect x="${x}" y="${yAtual}" width="${noW}" height="${alturaNo}" rx="4" fill="${cores.papel}" stroke="${corBorda}" stroke-width="0.9"/>`,
-        `<text x="${x + 7}" y="${yAtual + 13}" font-family="Maquina, monospace" font-size="8" font-weight="700" fill="${cores.tinta}">${esc(no.codigo)}</text>`,
-        `<text x="${x + noW - 7}" y="${yAtual + 13}" text-anchor="end" font-family="Texto, sans-serif" font-size="7.5" font-weight="600" fill="${corStatus}">${esc(no.status)}</text>`,
-        `<text x="${x + 7}" y="${yAtual + 26}" font-family="Texto, sans-serif" font-size="8" fill="${cores.tinta}">${esc(tituloCurto)}</text>`,
-        `<text x="${x + 7}" y="${yAtual + 38}" font-family="Texto, sans-serif" font-size="7.2" fill="${cores.suave}">${esc(primeiroNome)}</text>`,
+        `<text x="${x + 7}" y="${y + 45}" font-family="Texto, sans-serif" font-size="6.8" fill="${corStatus}">${esc(motivoCurto)}</text>`,
       );
-      if (motivoCurto)
-      {
-        elementos.push(
-          `<text x="${x + 7}" y="${yAtual + 49}" font-family="Texto, sans-serif" font-size="7" fill="${corStatus}">${esc(motivoCurto)}</text>`,
-        );
-      }
+    }
+  };
 
-      if (i < n - 1)
-      {
-        const sx1 = x + noW + 4;
-        const sx2 = x + noW + setaW - 6;
-        const sy = yAtual + Math.round(alturaNo / 2);
-        const sm = Math.round((sx1 + sx2) / 2);
-        elementos.push(
-          `<line x1="${sx1}" y1="${sy}" x2="${sx2}" y2="${sy}" stroke="${cores.suave}" stroke-width="1"/>`,
-          `<polygon points="${sx2},${sy - 3} ${sx2 + 5},${sy} ${sx2},${sy + 3}" fill="${cores.suave}"/>`,
-          `<text x="${sm}" y="${sy - 5}" text-anchor="middle" font-family="Texto, sans-serif" font-size="7" fill="${cores.suave}">trava</text>`,
-        );
-      }
+  for (const { raiz, alvos } of [...grupos.values()].slice(0, 6))
+  {
+    const listaAlvos = alvos.slice(0, 6);
+    const alturaGrupo = listaAlvos.length * alturaNo + Math.max(0, listaAlvos.length - 1) * gapNo;
+    const yRaiz = yAtual + Math.round((alturaGrupo - alturaNo) / 2);
+    desenharNo(raiz, xEsq, yRaiz);
 
-      x += noW + setaW;
+    const sx1 = xEsq + noW + 3;
+    const xTrilho = xEsq + noW + Math.round(setaW * 0.45);
+    const syRaiz = yRaiz + Math.round(alturaNo / 2);
+    elementos.push(
+      `<line x1="${sx1}" y1="${syRaiz}" x2="${xTrilho}" y2="${syRaiz}" stroke="${cores.suave}" stroke-width="1"/>`,
+      `<text x="${xEsq + noW + Math.round(setaW * 0.48)}" y="${syRaiz - 5}" text-anchor="middle" font-family="Texto, sans-serif" font-size="6.8" fill="${cores.suave}">trava</text>`,
+    );
+
+    const yPrimeiro = yAtual + Math.round(alturaNo / 2);
+    const yUltimo = yAtual + alturaGrupo - Math.round(alturaNo / 2);
+    if (listaAlvos.length > 1)
+    {
+      elementos.push(`<line x1="${xTrilho}" y1="${yPrimeiro}" x2="${xTrilho}" y2="${yUltimo}" stroke="${cores.suave}" stroke-width="1"/>`);
     }
 
-    yAtual += alturaNo + gapLinha;
+    listaAlvos.forEach((alvo, idx) =>
+    {
+      const yAlvo = yAtual + idx * (alturaNo + gapNo);
+      const syAlvo = yAlvo + Math.round(alturaNo / 2);
+      const sx2 = xDir - 6;
+      elementos.push(
+        `<line x1="${xTrilho}" y1="${syAlvo}" x2="${sx2}" y2="${syAlvo}" stroke="${cores.suave}" stroke-width="1"/>`,
+        `<polygon points="${sx2},${syAlvo - 3} ${sx2 + 5},${syAlvo} ${sx2},${syAlvo + 3}" fill="${cores.suave}"/>`,
+      );
+      desenharNo(alvo, xDir, yAlvo);
+    });
+
+    yAtual += alturaGrupo + gapGrupo;
   }
 
-  const alturaTotal = Math.max(alturaNo + padY * 2, yAtual - gapLinha + padY);
+  const alturaTotal = Math.max(alturaNo + padY * 2, yAtual - gapGrupo + padY);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${largura}" height="${alturaTotal}" viewBox="0 0 ${largura} ${alturaTotal}">${elementos.join('')}</svg>`;
 }

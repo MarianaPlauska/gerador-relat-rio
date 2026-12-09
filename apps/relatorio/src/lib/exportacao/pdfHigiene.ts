@@ -49,12 +49,20 @@ export function higienizarTextoPdf(texto: string): string
     .replace(/≤/g, '<=')
     .replace(/→/g, '->');
 
-  // Espaços duplicados e espaço sobrando antes de pontuação (preservando quebras de linha)
+  // Espaços duplicados, espaço sobrando antes de pontuação e hífen/travessão solto no fim da frase
   out = out
     .replace(/[ \t]{2,}/g, ' ')
-    .replace(/[ \t]+([,.;:!?])/g, '$1');
+    .replace(/[ \t]+([,.;:!?])/g, '$1')
+    .replace(/\s+-\s*$/g, '');
 
   return out;
+}
+
+export function normalizarAutorPdf(nome?: string): string
+{
+  const limpo = (nome ?? '').trim();
+  if (!limpo || /mplauska/i.test(limpo)) return 'Mariana Coutinho';
+  return limpo;
 }
 
 function higienizarSvg(svg: string): string

@@ -24,7 +24,9 @@ import { NOMES_NO_PRAZO, calibracao, configDe, fechamentoDaSemana, slePorTipo, w
 import { fotosDoProjeto } from './visao.ts';
 import { explicarSituacao, formatarEmissao } from './situacao.ts';
 import { MODELOS_EXECUTIVOS, painelExecutivo } from './textosExecutivo.ts';
-import { higienizarDocumentoPdf, higienizarTextoPdf } from './pdfHigiene.ts';
+import { higienizarDocumentoPdf, higienizarTextoPdf, normalizarAutorPdf } from './pdfHigiene.ts';
+import { consolidarMemoriaProjeto } from './previsao/memoriaHistorica.ts';
+import { montarMotorProbabilistico } from './previsao/motorProbabilistico.ts';
 import { analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi } from './semana/analiseTempo.ts';
 import { analisarSemanaPorCategoria, classificarDemanda, fotoAnteriorDoProjeto } from './semana/classificacao.ts';
 import { dependenciaExplicita, montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas, resolverMotivoAtraso, svgMapaDependencias } from './semana/impactoSemana.ts';
@@ -190,7 +192,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   const primeiroNome = (id?: string) => nomePessoa(id).split(' ')[0] ?? '';
   const frasesOcultas = new Set(notas.frasesOcultas ?? []);
   const semaforo = semaforoDoRelatorio(ctx, notas);
-  const ident = dados.identificacao;
+  const ident = { ...dados.identificacao, elaboradoPor: normalizarAutorPdf(dados.identificacao.elaboradoPor) };
   const tituloDoc = notas.capa?.titulo?.trim() || modelo.titulo;
   const linhaProjeto = notas.capa?.projeto?.trim() || `Projeto ${dados.prefixo}`;
   const numero = notas.capa?.numero?.trim() || numeroDoRelatorio(dados.prefixo, modelo, ctx);
@@ -760,8 +762,9 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     const quadroPessoasPdf = montarQuadroPessoas(cards, govSemana, dados.pessoas, corte, excedenteSemanaPdf.codigosExcedente);
     if (comDemandas && auditoria.compromissos.length)
     {
-      const traco = { text: '—', fontSize: 8, color: cores.suave, alignment: 'center' as const };
-      const causaDeItem = (item: (typeof auditoria.compromissos)[number]): string =>
+      const traco = { text: '-', fontSize: 7.5, color: cores.suave, alignment: 'center' as const };
+      const diasEntre = (isoA: string, isoB: string) => Math.round((new Date(`${isoB}T12:00:00Z`).getTime() - new Date(`${isoA}T12:00:00Z`).getTime()) / 86400000);
+      const causaDeItem = (item: (typeof auditoria.compromissos)[number], atrasoCalc: number): string =>
       {
         const prioritario = resolverMotivoAtraso(item.codigo, { cards, gov: govSemana, pessoas: dados.pessoas });
         if (prioritario) return prioritario;
@@ -769,22 +772,46 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
         const card = porCodigo.get(item.codigo);
         if (item.dependencia?.trim()) return tx(item.dependencia.replace(/^depende de\s+/i, 'Aguardando '));
         if (card && classificarDemanda(card) === 'suporte') return 'Demanda de suporte';
-        if ((item.atrasoDias ?? 0) > 0 || card?.situacao === 'atrasado' || card?.ritmoPainel === 'atrasado') return 'Acima do prazo previsto';
+        if (atrasoCalc > 0 || card?.situacao === 'atrasado' || card?.ritmoPainel === 'atrasado') return 'Acima do prazo previsto';
         if (card?.etapaAtualStatus === 'parada_na_fila' || /parad|bloquead|aguard/i.test(card?.statusCard ?? '')) return 'Parada na fila';
         return '';
       };
-      conteudo.push(tabela('Compromissos com prazo ou dependência', ['Demanda', 'Prazo', 'Dependência', 'Motivo do atraso / causa', 'Atraso'], auditoria.compromissos.map((item) =>
+      conteudo.push(tabela('Compromissos com prazo ou dependência', ['Demanda', 'Início', 'Prazo estimado', 'Dependência', 'Motivo do atraso / causa', 'Situação / Atraso'], auditoria.compromissos.map((item) =>
       {
-        const causa = causaDeItem(item);
+        const card = porCodigo.get(item.codigo);
+        const inicioIso = (card?.inicio || card?.abertura || '').slice(0, 10);
+        const prazoIso = (govSemana.prazoAssumido?.[item.codigo] ?? card?.vencimento ?? card?.previsao ?? item.prazo ?? '').slice(0, 10);
+        const atrasoCalc = item.atrasoDias ?? (prazoIso && !(card && estaConcluido(card)) ? Math.max(0, diasEntre(prazoIso, corte)) : 0);
+        const causa = causaDeItem(item, atrasoCalc);
         const dep = dependenciaExplicita(item.codigo, cards, govSemana) || item.dependencia?.trim() || '';
+        let sit = 'Sem prazo';
+        if (card && estaConcluido(card)) sit = 'Concluída';
+        else if (atrasoCalc > 0) sit = `Atrasada (${atrasoCalc} ${atrasoCalc === 1 ? 'dia' : 'dias'})`;
+        else if (prazoIso)
+        {
+          const faltam = diasEntre(corte, prazoIso);
+          if (faltam === 0) sit = 'Em risco (vence hoje)';
+          else if (faltam === 1) sit = 'Em risco (vence amanhã)';
+          else sit = 'No prazo';
+        }
+        else if (card?.situacao === 'atrasado' || card?.ritmoPainel === 'atrasado') sit = 'Atrasada';
+        else if (card?.ritmoPainel === 'em_risco') sit = 'Em risco';
+        const corSitLinha = sit.startsWith('Atrasada')
+          ? cores.vermelho
+          : sit.startsWith('Em risco')
+            ? cores.amarelo
+            : sit === 'Concluída'
+              ? cores.verde
+              : cores.tinta;
         return [
-          { text: item.titulo ? `${item.codigo}: ${tx(item.titulo)}` : item.codigo, fontSize: 8 },
-          item.prazo ? { text: dataCurta(item.prazo), font: 'Maquina', fontSize: 8 } : traco,
-          dep ? { text: tx(dep), fontSize: 8 } : traco,
-          causa ? { text: tx(causa), fontSize: 8 } : traco,
-          item.atrasoDias ? { text: `${item.atrasoDias} ${item.atrasoDias === 1 ? 'dia' : 'dias'}`, font: 'Maquina', fontSize: 8 } : traco,
+          { text: item.titulo ? `${item.codigo}: ${tx(item.titulo)}` : item.codigo, fontSize: 7.5 },
+          inicioIso ? { text: dataCurta(inicioIso), font: 'Maquina', fontSize: 7.5, alignment: 'center' as const } : traco,
+          prazoIso ? { text: dataCurta(prazoIso), font: 'Maquina', fontSize: 7.5, alignment: 'center' as const } : traco,
+          dep ? { text: tx(dep), fontSize: 7.5 } : traco,
+          causa ? { text: tx(causa), fontSize: 7.5 } : traco,
+          { text: sit, fontSize: 7.5, bold: sit.startsWith('Atrasada') || sit.startsWith('Em risco'), color: corSitLinha, alignment: 'center' as const },
         ];
-      }), ['*', 52, 84, 96, 44], 'descrição da demanda e governança da semana'));
+      }), ['*', 42, 48, 70, 82, 68], 'descrição da demanda e governança da semana'));
     }
     if (excedentesImpactoPdf.length)
     {
@@ -1122,40 +1149,73 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
         ]), ['*', 70, 55, 55, 62, 62], 'conclusão da semana'));
       }
     }
-    if (cards.length)
     {
-      const ordenarHistorico = [...cards].sort((a, b) =>
-      {
-        const ca = estaConcluido(a) ? 1 : 0;
-        const cb = estaConcluido(b) ? 1 : 0;
-        if (ca !== cb) return ca - cb;
-        return a.codigo.localeCompare(b.codigo, 'pt-BR');
+      const projetoPdf = atual.foto?.pasta ?? dados.prefixo ?? 'DEV';
+      const configProb = configDe(dados.fluxo);
+      const pessoasAtivasPdf = dados.pessoas.filter((p) => !p.removidaDaOrganizacao);
+      const memoriaPdf = consolidarMemoriaProjeto(dados, projetoPdf);
+      const prob = montarMotorProbabilistico({
+        semana: atual.inicio,
+        historico: filaDesenho,
+        cardsAbertos: abertasSemanaPdf,
+        memoria: memoriaPdf,
+        capacidadeTotal: analiseCategorias.totais.capacidade,
+        numDevs: pessoasAtivasPdf.length || 1,
+        bufferPct: configProb.bufferPct,
+        wipMax: configProb.wipMax,
+        wipAtualFila: abertasSemanaPdf.length,
+        excedenteHoras: excedenteSemanaPdf.totalHoras,
+        excedenteCards: excedenteSemanaPdf.totalCards,
+        escopoOnda: Math.max(1, abertasSemanaPdf.length || 10),
+        regimeRecesso: 'recesso_24_31',
+        incluirFeriadoRj: true,
       });
-      conteudo.push(h1('Histórico e acompanhamento das demandas'));
-      conteudo.push(tabela(
-        'Quadro final de demandas da semana',
-        ['Card', 'Item', 'Módulo / Ref.', 'Início / Previsão', 'Situação'],
-        ordenarHistorico.map((card) =>
+      const moduloTopo = prob.markov.porModulo[0];
+      const destaqueModulo = moduloTopo
+        ? `${moduloTopo.modulo} (${moduloTopo.probAtrasoPct}% de risco em ${moduloTopo.ocorrencias} ${moduloTopo.ocorrencias === 1 ? 'item' : 'itens'})`
+        : prob.markov.tipoMaiorRisco;
+      conteudo.push(h1('Previsão probabilística e análise de fluxo (Markov, Lei de Little e Monte Carlo)'));
+      conteudo.push(kpis([
         {
-          const inicio = card.abertura ? dataCurta(card.abertura) : '';
-          const prev = (govSemana.prazoAssumido?.[card.codigo] ?? card.vencimento ?? card.previsao ?? '').slice(0, 10);
-          const datas = [inicio, prev ? dataCurta(prev) : ''].filter(Boolean).join(' a ') || '-';
-          const situacao = estaConcluido(card)
-            ? (card.concluidoEm ? `Concluída em ${dataCurta(card.concluidoEm)}` : 'Concluída')
-            : card.situacao === 'atrasado' || card.ritmoPainel === 'atrasado'
-              ? 'Em atraso'
-              : (card.statusCard || 'Em aberto');
-          return [
-            { text: card.codigo, font: 'Maquina', bold: true, fontSize: 7.5 },
-            { text: higienizarTextoPdf(card.titulo || card.assunto || 'Sem título'), fontSize: 7.5 },
-            { text: higienizarTextoPdf(card.sistema || classificarDemanda(card)), fontSize: 7.5 },
-            { text: datas, font: 'Maquina', fontSize: 7.5, alignment: 'center' },
-            { text: higienizarTextoPdf(situacao), fontSize: 7.5, color: estaConcluido(card) ? cores.verde : situacao === 'Em atraso' ? cores.vermelho : cores.tinta },
-          ];
-        }),
-        [48, '*', 74, 72, 68],
-        'leitura da semana e histórico consolidado',
-      ));
+          rotulo: 'Risco de atraso (Markov)',
+          valor: `${prob.markov.probAtrasoPct}%`,
+          detalhe: `Estouro ${prob.markov.probEstouroPct}% · Maior risco: ${higienizarTextoPdf(destaqueModulo)}`,
+          cor: prob.markov.probAtrasoPct >= 40 ? cores.vermelho : prob.markov.probAtrasoPct >= 25 ? cores.amarelo : cores.verde,
+        },
+        {
+          rotulo: 'Ciclo médio (Lei de Little)',
+          valor: `${casa(prob.impactoWip.cicloAtualDias)} d.u.`,
+          detalhe: `WIP ${prob.impactoWip.wipAtual} vs. meta ${prob.impactoWip.wipMeta} (${casa(prob.impactoWip.cicloMetaDias)} d.u.) · vazão ${casa(prob.vazaoDiariaSistema)}/d.u.`,
+          cor: prob.impactoWip.wipAtual > prob.impactoWip.wipMeta ? cores.vermelho : cores.verde,
+        },
+        {
+          rotulo: 'Janela segura (Monte Carlo P85)',
+          valor: `${prob.cenarioAtivo.p85} entregas`,
+          detalhe: `Mediana P50: ${prob.cenarioAtivo.p50} · ${prob.cenarioAtivo.rotulo} (${prob.cenarioAtivo.diasUteis} d.u.)`,
+          cor: cores.tinta,
+        },
+      ]));
+      conteudo.push(
+        p(higienizarTextoPdf(`Markov: ${prob.explicacao.cadeiaMarkov}`)),
+        p(higienizarTextoPdf(`Lei de Little: ${prob.explicacao.leiDeLittle}`)),
+        p(higienizarTextoPdf(`Monte Carlo: ${prob.explicacao.monteCarlo}`)),
+      );
+      if (prob.cenarios.length)
+      {
+        conteudo.push(tabela(
+          'Cenários probabilísticos de entrega por calendário útil (Monte Carlo, 10.000 simulações)',
+          ['Cenário de calendário', 'Dias úteis', 'P85 (seguro 85%)', 'P50 (mediana 50%)', 'P15 (otimista)'],
+          prob.cenarios.map((c) => [
+            { text: higienizarTextoPdf(`${c.rotulo}${c.subtitulo ? ` (${c.subtitulo})` : ''}`), fontSize: 7.5, bold: c.ativo },
+            direita(`${c.diasUteis} d.u.`, { font: 'Maquina', fontSize: 7.5 }),
+            direita(`${c.p85} entregas`, { font: 'Maquina', fontSize: 7.5, bold: true }),
+            direita(`${c.p50} entregas`, { font: 'Maquina', fontSize: 7.5 }),
+            direita(`${c.p15} entregas`, { font: 'Maquina', fontSize: 7.5 }),
+          ]),
+          ['*', 52, 72, 72, 64],
+          'motor probabilístico local calibrado pelo histórico do projeto',
+        ));
+      }
     }
   },
   resumo: () =>
