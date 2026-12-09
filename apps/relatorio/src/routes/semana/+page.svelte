@@ -56,6 +56,7 @@
   let abertoExcedentes = $state(false);
   let abertoDependencias = $state(false);
   let abertoPrevisao = $state(false);
+  let abertoGraficos = $state(false);
   let ajudaProb = $state<'' | 'markov' | 'little' | 'mc'>('');
 
   const sexta = $derived(somarDias(semana, 4));
@@ -314,7 +315,7 @@
           <span class="prob-detalhe">Estouro na semana: {motorProb.markov.probEstouroPct}% · Maior risco: {motorProb.markov.tipoMaiorRisco}</span>
           {#if ajudaProb === 'markov'}
             <p class="prob-ajuda">
-              Cadeia de Markov local: combina a taxa histórica de desvio ({motorProb.baseHistoricaSemanas} semanas), fila aberta ({motorProb.impactoWip.wipAtual} itens) e excedente ({excedenteSemana.totalCards} tarefas, {fmtHoras(excedenteSemana.totalHoras)}h).
+              <strong>Histórico</strong> = {motorProb.baseHistoricaSemanas} semanas fechadas · <strong>WIP</strong> = {motorProb.impactoWip.wipAtual} tarefas abertas agora (meta {motorProb.impactoWip.wipMeta}) · <strong>Excedente</strong> = {excedenteSemana.totalCards} tarefas fora do combinado ({fmtHoras(excedenteSemana.totalHoras)}h). Esses 3 pesos resultam em {motorProb.markov.probAtrasoPct}% de risco de atraso.
             </p>
           {/if}
         </div>
@@ -336,7 +337,7 @@
           <span class="prob-detalhe">Fila aberta: {motorProb.impactoWip.wipAtual} · Meta ({motorProb.impactoWip.wipMeta}): {fmtHoras(motorProb.impactoWip.cicloMetaDias)} d.u.</span>
           {#if ajudaProb === 'little'}
             <p class="prob-ajuda">
-              Fórmula: Ciclo = WIP / Vazão diária. Hoje: {motorProb.impactoWip.wipAtual} / {fmtHoras(motorProb.vazaoDiariaSistema)} entregas por dia útil = {fmtHoras(motorProb.impactoWip.cicloAtualDias)} d.u. Na meta ({motorProb.impactoWip.wipMeta}): {fmtHoras(motorProb.impactoWip.cicloMetaDias)} d.u.
+              <strong>WIP</strong> = {motorProb.impactoWip.wipAtual} tarefas abertas agora · <strong>Vazão diária</strong> = {fmtHoras(motorProb.vazaoDiariaSistema)} entregas concluídas por dia útil · <strong>d.u.</strong> = dias úteis. Conta: {motorProb.impactoWip.wipAtual} / {fmtHoras(motorProb.vazaoDiariaSistema)} = {fmtHoras(motorProb.impactoWip.cicloAtualDias)} d.u. (na meta de {motorProb.impactoWip.wipMeta} tarefas: {fmtHoras(motorProb.impactoWip.cicloMetaDias)} d.u.).
             </p>
           {/if}
         </div>
@@ -356,7 +357,7 @@
           <span class="prob-detalhe">{motorProb.cenarioAtivo.diasUteis} d.u. ({motorProb.cenarioAtivo.rotulo})</span>
           {#if ajudaProb === 'mc'}
             <p class="prob-ajuda">
-              10.000 simulações reamostrando a vazão real ({fmtHoras(motorProb.vazaoDiariaSistema)} entrega/d.u.) em {motorProb.cenarioAtivo.diasUteis} d.u.: P85 ({motorProb.cenarioAtivo.p85}) tem 85% de confiança; P50 ({motorProb.cenarioAtivo.p50}) é a mediana.
+              <strong>P85</strong> = cenário seguro, 85% de chance de cumprir ({motorProb.cenarioAtivo.p85} entregas) · <strong>P50</strong> = cenário mediano, 50% de chance ({motorProb.cenarioAtivo.p50} entregas) · <strong>d.u.</strong> = {motorProb.cenarioAtivo.diasUteis} dias úteis descontando recesso/feriados ({motorProb.cenarioAtivo.rotulo}), simulados 10.000 vezes com {fmtHoras(motorProb.vazaoDiariaSistema)}/d.u.
             </p>
           {/if}
         </div>
@@ -455,78 +456,91 @@
           />
         {/if}
       </section>
-      <div class="grade">
-        {#if excedenteSemana.porPessoa.length}
-          <BarChart
-            label="Planejado × Excedente × Capacidade por pessoa"
-            unit="h"
-            categories={excedenteSemana.porPessoa.map((pessoa) => pessoa.nome)}
-            series={[
-              { id: 'planejado', label: 'Planejado', values: excedenteSemana.porPessoa.map((pessoa) => pessoa.horasPlanejado), tone: 'accent' },
-              { id: 'excedente', label: 'Excedente', values: excedenteSemana.porPessoa.map((pessoa) => pessoa.horasExcedente), tone: 'warn' },
-              { id: 'capacidade', label: 'Capacidade semanal', values: excedenteSemana.porPessoa.map((pessoa) => pessoa.capacidade), tone: 'muted' },
+      <section class="bloco-recolhivel" aria-label="Gráficos de fluxo e carga">
+        <button type="button" class="cabeca-recolhivel" aria-expanded={abertoGraficos} onclick={() => (abertoGraficos = !abertoGraficos)}>
+          <span class="cabeca-titulo">
+            <span class="seta" class:recolhida={!abertoGraficos}><Icon name="chevron" /></span>
+            <strong>Gráficos de fluxo e carga</strong>
+            <span class="cabeca-resumo">{temGraficos} {temGraficos === 1 ? 'gráfico' : 'gráficos'} · {historico.length} {historico.length === 1 ? 'semana no histórico' : 'semanas no histórico'}</span>
+          </span>
+          <span class="acao-recolher">{abertoGraficos ? 'Recolher' : 'Expandir'}</span>
+        </button>
+        {#if abertoGraficos}
+          {#if temGraficos}
+            <div class="grade">
+              {#if excedenteSemana.porPessoa.length}
+                <BarChart
+                  label="Planejado × Excedente × Capacidade por pessoa"
+                  unit="h"
+                  categories={excedenteSemana.porPessoa.map((pessoa) => pessoa.nome)}
+                  series={[
+                    { id: 'planejado', label: 'Planejado', values: excedenteSemana.porPessoa.map((pessoa) => pessoa.horasPlanejado), tone: 'accent' },
+                    { id: 'excedente', label: 'Excedente', values: excedenteSemana.porPessoa.map((pessoa) => pessoa.horasExcedente), tone: 'warn' },
+                    { id: 'capacidade', label: 'Capacidade semanal', values: excedenteSemana.porPessoa.map((pessoa) => pessoa.capacidade), tone: 'muted' },
+                  ]}
+                />
+              {/if}
+              {#if consumoTempo.palavrasChave.length}
+                <BarChart
+                  label="Temas e palavras-chave que mais consomem tempo"
+                  unit="h"
+                  categories={consumoTempo.palavrasChave.map((k) => `${k.termo} (${k.quantidade})`)}
+                  series={[
+                    { id: 'horas', label: 'Horas consumidas', values: consumoTempo.palavrasChave.map((k) => k.horas), tone: 'accent' },
+                  ]}
+                />
+              {/if}
+              {#if fluxo.length}
+                <BarChart
+                  label="Entradas × saídas por semana"
+                  categories={fluxo.map((linha) => dataCurta(linha.semana))}
+                  series={[
+                    { id: 'entradas', label: 'Entradas', values: fluxo.map((linha) => linha.entradas ?? 0), tone: 'accent' },
+                    { id: 'saidas', label: 'Saídas', values: fluxo.map((linha) => linha.saidas ?? 0), tone: 'ink' },
+                  ]}
+                />
+              {/if}
+              {#if prazo.length}
+                <LineChart
+                  label="Evolução semanal do percentual no prazo"
+                  unit="%"
+                  categories={prazo.map((linha) => dataCurta(linha.semana))}
+                  series={[{ id: 'prazo', label: 'No prazo', values: prazo.map((linha) => linha.prazoPct ?? 0), tone: 'accent' }]}
+                  reference={{ label: 'Meta do mês', values: prazo.map((linha) => metaDoMes(linha.semana)) }}
+                />
+              {/if}
+              {#if backlog.length}
+                <LineChart
+                  label="Evolução do backlog"
+                  categories={backlog.map((linha) => dataCurta(linha.semana))}
+                  series={[{ id: 'backlog', label: 'Backlog', values: backlog.map((linha) => linha.backlog ?? 0), tone: 'ink' }]}
+                />
+              {/if}
+              {#if qualidade.length}
+                <LineChart
+                  label="Evolução da qualidade"
+                  unit="%"
+                  categories={qualidade.map((linha) => dataCurta(linha.semana))}
+                  series={[{ id: 'qualidade', label: 'Qualidade', values: qualidade.map((linha) => linha.qualidadePct ?? 0), tone: 'accent' }]}
+                />
+              {/if}
+            </div>
+          {:else}
+            <p class="nota">Sem leitura suficiente para desenhar os gráficos desta semana.</p>
+          {/if}
+          <DataTable
+            columns={[
+              { id: 'semana', label: 'Semana', kind: 'date' },
+              { id: 'entradas', label: 'Entradas', kind: 'metric' },
+              { id: 'saidas', label: 'Saídas', kind: 'metric' },
+              { id: 'saldo', label: 'Saldo', kind: 'metric' },
+              { id: 'backlog', label: 'Backlog', kind: 'metric' },
             ]}
+            rows={tabelaFila}
+            caption="Histórico do backlog a partir dos snapshots"
           />
         {/if}
-        {#if consumoTempo.palavrasChave.length}
-          <BarChart
-            label="Temas e palavras-chave que mais consomem tempo"
-            unit="h"
-            categories={consumoTempo.palavrasChave.map((k) => `${k.termo} (${k.quantidade})`)}
-            series={[
-              { id: 'horas', label: 'Horas consumidas', values: consumoTempo.palavrasChave.map((k) => k.horas), tone: 'accent' },
-            ]}
-          />
-        {/if}
-        {#if fluxo.length}
-          <BarChart
-            label="Entradas × saídas por semana"
-            categories={fluxo.map((linha) => dataCurta(linha.semana))}
-            series={[
-              { id: 'entradas', label: 'Entradas', values: fluxo.map((linha) => linha.entradas ?? 0), tone: 'accent' },
-              { id: 'saidas', label: 'Saídas', values: fluxo.map((linha) => linha.saidas ?? 0), tone: 'ink' },
-            ]}
-          />
-        {/if}
-        {#if prazo.length}
-          <LineChart
-            label="Evolução semanal do percentual no prazo"
-            unit="%"
-            categories={prazo.map((linha) => dataCurta(linha.semana))}
-            series={[{ id: 'prazo', label: 'No prazo', values: prazo.map((linha) => linha.prazoPct ?? 0), tone: 'accent' }]}
-            reference={{ label: 'Meta do mês', values: prazo.map((linha) => metaDoMes(linha.semana)) }}
-          />
-        {/if}
-        {#if backlog.length}
-          <LineChart
-            label="Evolução do backlog"
-            categories={backlog.map((linha) => dataCurta(linha.semana))}
-            series={[{ id: 'backlog', label: 'Backlog', values: backlog.map((linha) => linha.backlog ?? 0), tone: 'ink' }]}
-          />
-        {/if}
-        {#if qualidade.length}
-          <LineChart
-            label="Evolução da qualidade"
-            unit="%"
-            categories={qualidade.map((linha) => dataCurta(linha.semana))}
-            series={[{ id: 'qualidade', label: 'Qualidade', values: qualidade.map((linha) => linha.qualidadePct ?? 0), tone: 'accent' }]}
-          />
-        {/if}
-      </div>
-      {#if !temGraficos}
-        <p class="nota">Sem leitura suficiente para desenhar os gráficos desta semana.</p>
-      {/if}
-      <DataTable
-        columns={[
-          { id: 'semana', label: 'Semana', kind: 'date' },
-          { id: 'entradas', label: 'Entradas', kind: 'metric' },
-          { id: 'saidas', label: 'Saídas', kind: 'metric' },
-          { id: 'saldo', label: 'Saldo', kind: 'metric' },
-          { id: 'backlog', label: 'Backlog', kind: 'metric' },
-        ]}
-        rows={tabelaFila}
-        caption="Histórico do backlog a partir dos snapshots"
-      />
+      </section>
     </section>
   {:else if aba === 'planejar'}
     <Planejar {dados} {semana} {projeto} {foto} {cards} {historico} metaPdi={metaDoMes(sexta)} {capacidadeTotal} {sle} {config} {hoje} {avisoLeitura} {garantirGov} {publicarGov} {gravarAgora} />

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { somarDias, type CardSnapshot, type Snapshot } from '@supervisao/core';
+  import { estaConcluido, somarDias, type CardSnapshot, type Snapshot } from '@supervisao/core';
   import type { Dados, GovernancaSemana, MotivoDesvio } from '#lib/armazenamento.ts';
   import { metaDoMes } from '#lib/governanca.ts';
   import { acharModelo, blocosDoRelatorio, chaveDoRelatorio } from '#lib/modelos.ts';
@@ -7,7 +7,7 @@
   import { registrarMemoriaSemana } from '#lib/previsao/memoriaHistorica.ts';
   import { contextoDoRelatorio, periodoDaSemana } from '#lib/semana.ts';
   import { painelExecutivo } from '#lib/textosExecutivo.ts';
-  import { Button, DataTable, EmptyState, Icon, MetricCard, SegmentedControl, Select, StatusLozenge } from '#lib/ui/index.ts';
+  import { Button, DataTable, EmptyState, Icon, Input, MetricCard, SegmentedControl, Select, StatusLozenge } from '#lib/ui/index.ts';
   import { NOMES_MOTIVO, NOMES_NO_PRAZO, calibracao, fechamentoDaSemana, type ConfigFluxo, type NoPrazo } from '#lib/fluxo/motorFluxo.ts';
 
   let {
@@ -71,6 +71,58 @@
 
   let emitindo = $state(false);
   let erro = $state('');
+  let feedbackFechamento = $state('');
+
+  const abertasSemana = $derived(cards.filter((c) => !estaConcluido(c)));
+
+  function definirObservacao(valor: string)
+  {
+    const g = garantirGov();
+    if (valor.trim()) g.observacaoFechamento = valor;
+    else delete g.observacaoFechamento;
+    publicarGov();
+    gravarAgora();
+  }
+
+  function marcarConcluidaNoFechamento(codigo: string)
+  {
+    const codUp = codigo.trim().toUpperCase();
+    const pastaAlvo = (projeto || dados.prefixo || 'DEV').toUpperCase();
+    const indice = foto
+      ? dados.fotos.findIndex((f) => f === foto || (f.data === foto.data && (f.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === pastaAlvo))
+      : -1;
+    const atualizar = (lista: CardSnapshot[]) => lista.map((c) => (c.codigo.trim().toUpperCase() === codUp
+      ? { ...c, situacao: 'concluido' as const, statusCard: 'Concluído', concluidoEm: sexta }
+      : c));
+    if (indice >= 0)
+    {
+      const snap = dados.fotos[indice]!;
+      dados.fotos = dados.fotos.map((item, i) => (i === indice ? { ...snap, cards: atualizar(snap.cards ?? []) } : item));
+    }
+    else if (foto)
+    {
+      dados.fotos = [...dados.fotos, { ...foto, data: sexta, pasta: projeto, cards: atualizar(foto.cards ?? []) }];
+    }
+    gravarAgora();
+    feedbackFechamento = `${codigo} marcada como concluída na semana.`;
+  }
+
+  function encerrarESalvarHistorico()
+  {
+    const g = garantirGov();
+    g.revisaoSextaFeita = true;
+    publicarGov();
+    registrarMemoriaSemana({
+      dados: $state.snapshot(dados) as Dados,
+      semana,
+      projeto,
+      cards,
+      gov: g,
+      evento: 'fechamento',
+    });
+    gravarAgora();
+    feedbackFechamento = 'Semana encerrada e snapshot histórico salvo para calibrar Markov e Monte Carlo.';
+  }
 
   function anotar(codigo: string, campo: 'voltouPr' | 'motivo', valor: boolean | MotivoDesvio | undefined)
   {
@@ -142,14 +194,42 @@
 <header class="cabeca">
   <div>
     <h2>Fechamento da semana</h2>
-    <p class="nota">PDF com o estimado da segunda e o realizado até sexta.</p>
+    <p class="nota">Encerre entregas pendentes, registre a lição da semana e salve o snapshot histórico para calibrar as previsões.</p>
   </div>
-  <Button variant="secondary" loading={emitindo} onclick={exportarFechamento}>
-    <Icon name="pdf" />
-    Exportar PDF (Fechamento)
-  </Button>
+  <div class="acoes-fechar">
+    <Button variant="primary" onclick={encerrarESalvarHistorico}>
+      Encerrar semana e salvar histórico
+    </Button>
+    <Button variant="secondary" loading={emitindo} onclick={exportarFechamento}>
+      <Icon name="pdf" />
+      Exportar PDF (Fechamento)
+    </Button>
+  </div>
 </header>
 {#if erro}<p class="erro">{erro}</p>{/if}
+{#if feedbackFechamento}<p class="nota" role="status">{feedbackFechamento}</p>{/if}
+
+<section class="bloco-fechar" aria-label="Encerramento e lições da semana">
+  <Input
+    label="Lição ou observação de fechamento da semana"
+    value={gov.observacaoFechamento ?? ''}
+    placeholder="Ex.: Suporte concentrou 35% da semana; limitar WIP em 2 por pessoa na próxima"
+    aodigitar={definirObservacao}
+  />
+  {#if abertasSemana.length}
+    <div class="pendentes-fechar">
+      <p class="nota"><strong>Ainda em aberto nesta semana ({abertasSemana.length}):</strong> marque como concluída se já foi entregue até sexta.</p>
+      <ul class="lista-pendentes">
+        {#each abertasSemana as item (item.codigo)}
+          <li>
+            <span><code>{item.codigo}</code> {item.titulo || item.assunto || 'Sem título'}</span>
+            <Button variant="ghost" size="compact" onclick={() => marcarConcluidaNoFechamento(item.codigo)}>Marcar concluída</Button>
+          </li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
+</section>
 
 {#if !gov.extrato}
   <EmptyState title="Sem extrato congelado" text="O fechamento cruza o snapshot da segunda com o CSV da semana. Congele o extrato na aba Planejar." />
@@ -286,6 +366,56 @@
     color: var(--color-ink);
     font-family: var(--font-mono);
     font-size: var(--font-size-sm);
+  }
+  .acoes-fechar
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+  }
+  .bloco-fechar,
+  .pendentes-fechar
+  {
+    display: grid;
+    gap: var(--space-12);
+    padding: var(--space-12) 0;
+    border-top: 1px solid var(--color-line);
+  }
+  .pendentes-fechar
+  {
+    gap: var(--space-8);
+    padding: 0;
+    border-top: 0;
+  }
+  .lista-pendentes
+  {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--color-line);
+    list-style: none;
+  }
+  .lista-pendentes li
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    padding: var(--space-8) 0;
+    border-bottom: 1px solid var(--color-line);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .lista-pendentes code
+  {
+    margin-right: var(--space-8);
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
   }
   @media (width <= 800px)
   {

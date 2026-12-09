@@ -1133,9 +1133,13 @@
   <header class="cabeca">
     <h2>Capacidade semanal</h2>
     <div class="acoes-cabeca">
-      <Button variant="secondary" size="compact" onclick={() => (gavetaAjuda = true)}>
-        ?
-      </Button>
+      <button
+        type="button"
+        class="ajuda-inline"
+        aria-label="Como calculamos capacidade semanal e limite de paralelismo"
+        title="Horas planejáveis = capacidade semanal descontando a margem de suporte. Paralelismo (WIP) = tarefas em andamento ao mesmo tempo."
+        onclick={() => (gavetaAjuda = true)}
+      >?</button>
       <Button variant="secondary" size="compact" onclick={abrirGavetaCapacidade}>Ajustar capacidade</Button>
       {#if capacidades.length}
         <Button variant="secondary" size="compact" onclick={() => (capacidadeAberta = !capacidadeAberta)}>
@@ -1978,6 +1982,23 @@
     color: var(--color-ink);
   }
   .botao-recolher:focus-visible
+  {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  .ajuda-inline
+  {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-muted);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    line-height: 1;
+    cursor: pointer;
+  }
+  .ajuda-inline:hover { color: var(--color-ink); }
+  .ajuda-inline:focus-visible
   {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;

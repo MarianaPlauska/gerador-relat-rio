@@ -17,11 +17,11 @@
 
   const uid = $props.id();
   const LARGURA = 640;
-  const ALTURA = 200;
+  const ALTURA = $derived(categories.length <= 2 ? 128 : 188);
   const ESQ = 40;
   const DIR = 16;
   const TOPO = 16;
-  const BASE = 164;
+  const BASE = $derived(ALTURA - 32);
   const tons: TomSerie[] = ['accent', 'ink', 'muted', 'warn'];
   const formato = (n: number) =>
   {
@@ -103,8 +103,8 @@
     {
       display: block;
       width: 100%;
-      height: 200px;
-      max-height: 220px;
+      height: auto;
+      max-height: 190px;
     }
     .grade { stroke: var(--color-line); stroke-width: 1; }
     .linha, .meta

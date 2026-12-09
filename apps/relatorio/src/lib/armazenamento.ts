@@ -123,7 +123,23 @@ export interface GovernancaSemana
   excedentePorItem?: Record<string, JustificativaExcedente> | undefined;
   fatiar?: Record<string, boolean> | undefined;
   renegociacoes?: Record<string, Renegociacao48h> | undefined;
+  acoesQuarta?: Record<string, AcaoQuartaItem> | undefined;
+  observacaoFechamento?: string | undefined;
   fechamento?: Record<string, FechamentoItem> | undefined;
+}
+
+export interface AcaoQuartaItem
+{
+  status: 'encaminhado' | 'adiado' | 'cobrado';
+  nota?: string | undefined;
+  em: string;
+}
+
+export interface TratativaRetorno
+{
+  status: 'aberto' | 'resolvido' | 'arquivado';
+  resposta?: string | undefined;
+  atualizadoEm: string;
 }
 
 export interface JustificativaExcedente
@@ -238,6 +254,8 @@ export interface Dados
   fluxo?: AjustesFluxo;
   // links vivos interativos por PROJETO|semana (espelho ao vivo da gaveta Formatar PDF da Gestão)
   linksVivosSemana?: Record<string, ConfigLinkVivo>;
+  // tratativas (resposta, resolvido, arquivado) por `${codigoLink}:${idResposta}`
+  tratativasRetorno?: Record<string, TratativaRetorno>;
   // resumo executivo por projeto e semana, compartilhado pela sincronização geral
   resumosEmailSemana?: Record<string, ResumoEmailSemana>;
 }
