@@ -8,7 +8,7 @@ import texto400 from '@fontsource/source-sans-3/files/source-sans-3-latin-400-no
 import texto400i from '@fontsource/source-sans-3/files/source-sans-3-latin-400-italic.woff?url';
 import texto600 from '@fontsource/source-sans-3/files/source-sans-3-latin-600-normal.woff?url';
 import { cores, svgBarrasComparadas, svgBarrasEmpilhadas, svgLinhas } from '../graficos.ts';
-import { higienizarDocumentoPdf } from './pdfHigiene.ts';
+import { higienizarDocumentoPdf, higienizarTextoPdf } from './pdfHigiene.ts';
 import { svgMapaDependencias } from '../governanca/impactoSemana.ts';
 import type { EspelhoSemanaPublico } from './linkVivo.ts';
 
@@ -333,6 +333,22 @@ export async function baixarPdfEspelho(espelho: EspelhoSemanaPublico): Promise<v
         );
       }
     }
+  }
+
+  if (espelho.analise.demandas.length)
+  {
+    conteudo.push(h1('Histórico e acompanhamento das demandas'));
+    conteudo.push(tabela(
+      ['Card', 'Item', 'Módulo / Ref.', 'Previsão', 'Situação'],
+      espelho.analise.demandas.map((d) => [
+        { text: d.codigo, font: 'Maquina', bold: true, fontSize: 7.5 },
+        { text: higienizarTextoPdf(d.titulo), fontSize: 7.5 },
+        { text: higienizarTextoPdf(`${d.categoriaLabel} · ${d.responsavel.split(' ')[0] ?? d.responsavel}`), fontSize: 7.5 },
+        { text: d.prazo || '-', font: 'Maquina', fontSize: 7.5, alignment: 'center' },
+        { text: higienizarTextoPdf(d.status || 'Em aberto'), fontSize: 7.5 },
+      ]),
+      [48, '*', 84, 52, 66],
+    ));
   }
 
   const doc: TDocumentDefinitions = {

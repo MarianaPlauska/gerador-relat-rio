@@ -2,21 +2,21 @@
   import { nuvem, tentarDeNovo } from '#lib/nuvem.svelte.ts';
 </script>
 
-<span class="estado-nuvem" class:erro={nuvem.estado === 'erro'} class:aviso={!!nuvem.aviso && nuvem.estado !== 'erro'} data-estado={nuvem.estado} title={nuvem.erro || nuvem.aviso || ''}>
-  <i class="ponto" aria-hidden="true"></i>
-  {#if nuvem.estado === 'ok'}
-    Salvo
-  {:else if nuvem.estado === 'sincronizando' || nuvem.verificando}
-    Sincronizando
-  {:else if nuvem.estado === 'erro'}
-    Erro ao sincronizar
-    <button type="button" class="link" onclick={() => tentarDeNovo()}>Tentar de novo</button>
-  {:else if nuvem.estado === 'sem_login'}
-    <a href="/entrar?modo=conta">Só neste navegador</a>
-  {:else}
-    Nuvem desligada
-  {/if}
-</span>
+{#if nuvem.estado !== 'ok' || nuvem.verificando}
+  <span class="estado-nuvem" class:erro={nuvem.estado === 'erro'} class:aviso={!!nuvem.aviso && nuvem.estado !== 'erro'} data-estado={nuvem.estado} title={nuvem.erro || nuvem.aviso || ''}>
+    <i class="ponto" aria-hidden="true"></i>
+    {#if nuvem.estado === 'sincronizando' || nuvem.verificando}
+      Sincronizando
+    {:else if nuvem.estado === 'erro'}
+      Erro ao sincronizar
+      <button type="button" class="link" onclick={() => tentarDeNovo()}>Tentar de novo</button>
+    {:else if nuvem.estado === 'sem_login'}
+      <a href="/entrar?modo=conta">Só neste navegador</a>
+    {:else}
+      Nuvem desligada
+    {/if}
+  </span>
+{/if}
 
 <style>
   .estado-nuvem

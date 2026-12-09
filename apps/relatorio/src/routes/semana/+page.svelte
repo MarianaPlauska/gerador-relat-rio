@@ -8,6 +8,7 @@
   import { montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas } from '#lib/governanca/impactoSemana.ts';
   import { analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi } from '#lib/previsao/analiseTempo.ts';
   import { consolidarMemoriaProjeto } from '#lib/previsao/memoriaHistorica.ts';
+  import { montarMotorProbabilistico } from '#lib/previsao/motorProbabilistico.ts';
   import PrevisaoOndas from '#lib/previsao/PrevisaoOndas.svelte';
   import { retornosResumo } from '#lib/retornosResumo.svelte.ts';
   import { dataCurta } from '#lib/semana.ts';
@@ -55,6 +56,7 @@
   let abertoExcedentes = $state(false);
   let abertoDependencias = $state(false);
   let abertoPrevisao = $state(false);
+  let ajudaProb = $state<'' | 'markov' | 'little' | 'mc'>('');
 
   const sexta = $derived(somarDias(semana, 4));
   const leitura = $derived(leituraParaPlanejar(dados, semana, sexta, projeto));
@@ -84,6 +86,22 @@
   const capacidadeTotal = $derived(capacidades.reduce((soma, p) => soma + p.capacidade, 0));
   const excedenteSemana = $derived(analisarExcedente(abertas, gov.extrato, dados.pessoas));
   const memoriaProjeto = $derived(consolidarMemoriaProjeto(dados, projeto));
+  const motorProb = $derived(montarMotorProbabilistico({
+    semana,
+    historico,
+    cardsAbertos: abertas,
+    memoria: memoriaProjeto,
+    capacidadeTotal,
+    numDevs: pessoas.length || 1,
+    bufferPct: config.bufferPct,
+    wipMax: config.wipMax,
+    wipAtualFila: abertas.length,
+    excedenteHoras: excedenteSemana.totalHoras,
+    excedenteCards: excedenteSemana.totalCards,
+    escopoOnda: Math.max(1, abertas.length || 10),
+    regimeRecesso: 'recesso_24_31',
+    incluirFeriadoRj: true,
+  }));
   const consumoTempo = $derived(analisarConsumoTempo(abertas, excedenteSemana.codigosExcedente));
   const pdiSemana = $derived(calcularProbabilidadePdi(historico, abertas, sle, metaDoMes(sexta), excedenteSemana.totalHoras, capacidadeTotal));
   const cardsComEtapas = $derived(aplicarEtapas(cards, gov));
@@ -277,6 +295,72 @@
           {/each}
         </p>
       {/if}
+      <section class="resumo-probabilistico" aria-label="Leitura probabilística da semana">
+        <div class="prob-item">
+          <div class="prob-topo">
+            <span class="prob-rotulo">Risco de atraso (Markov)</span>
+            <button
+              type="button"
+              class="ajuda-inline"
+              aria-label="Como calculamos o risco de atraso (Markov)"
+              aria-expanded={ajudaProb === 'markov'}
+              title={`Transição de estados calibrada pelo histórico (${motorProb.baseHistoricaSemanas} semanas), fila aberta (${motorProb.impactoWip.wipAtual}) e excedente (${excedenteSemana.totalCards} tarefas / ${fmtHoras(excedenteSemana.totalHoras)}h).`}
+              onclick={() => (ajudaProb = ajudaProb === 'markov' ? '' : 'markov')}
+            >?</button>
+          </div>
+          <strong class="prob-valor" class:perigo={motorProb.markov.probAtrasoPct >= 55} class:atencao={motorProb.markov.probAtrasoPct >= 30 && motorProb.markov.probAtrasoPct < 55}>
+            {motorProb.markov.probAtrasoPct}%
+          </strong>
+          <span class="prob-detalhe">Estouro na semana: {motorProb.markov.probEstouroPct}% · Maior risco: {motorProb.markov.tipoMaiorRisco}</span>
+          {#if ajudaProb === 'markov'}
+            <p class="prob-ajuda">
+              Cadeia de Markov local: combina a taxa histórica de desvio ({motorProb.baseHistoricaSemanas} semanas), fila aberta ({motorProb.impactoWip.wipAtual} itens) e excedente ({excedenteSemana.totalCards} tarefas, {fmtHoras(excedenteSemana.totalHoras)}h).
+            </p>
+          {/if}
+        </div>
+        <div class="prob-item">
+          <div class="prob-topo">
+            <span class="prob-rotulo">Ciclo médio (Lei de Little)</span>
+            <button
+              type="button"
+              class="ajuda-inline"
+              aria-label="Como calculamos o ciclo médio pela Lei de Little"
+              aria-expanded={ajudaProb === 'little'}
+              title={`Ciclo = WIP / Vazão diária = ${motorProb.impactoWip.wipAtual} / ${fmtHoras(motorProb.vazaoDiariaSistema)} entregas/d.u. = ${fmtHoras(motorProb.impactoWip.cicloAtualDias)} d.u.`}
+              onclick={() => (ajudaProb = ajudaProb === 'little' ? '' : 'little')}
+            >?</button>
+          </div>
+          <strong class="prob-valor" class:atencao={motorProb.impactoWip.wipAtual > motorProb.impactoWip.wipMeta}>
+            {fmtHoras(motorProb.impactoWip.cicloAtualDias)} d.u.
+          </strong>
+          <span class="prob-detalhe">Fila aberta: {motorProb.impactoWip.wipAtual} · Meta ({motorProb.impactoWip.wipMeta}): {fmtHoras(motorProb.impactoWip.cicloMetaDias)} d.u.</span>
+          {#if ajudaProb === 'little'}
+            <p class="prob-ajuda">
+              Fórmula: Ciclo = WIP / Vazão diária. Hoje: {motorProb.impactoWip.wipAtual} / {fmtHoras(motorProb.vazaoDiariaSistema)} entregas por dia útil = {fmtHoras(motorProb.impactoWip.cicloAtualDias)} d.u. Na meta ({motorProb.impactoWip.wipMeta}): {fmtHoras(motorProb.impactoWip.cicloMetaDias)} d.u.
+            </p>
+          {/if}
+        </div>
+        <div class="prob-item">
+          <div class="prob-topo">
+            <span class="prob-rotulo">Janela de entrega (Monte Carlo)</span>
+            <button
+              type="button"
+              class="ajuda-inline"
+              aria-label="Como calculamos a janela de entrega (Monte Carlo)"
+              aria-expanded={ajudaProb === 'mc'}
+              title={`10.000 simulações diárias em ${motorProb.cenarioAtivo.diasUteis} d.u. com vazão média de ${fmtHoras(motorProb.vazaoDiariaSistema)} entrega/d.u. (P85 = 85% de confiança, P50 = mediana).`}
+              onclick={() => (ajudaProb = ajudaProb === 'mc' ? '' : 'mc')}
+            >?</button>
+          </div>
+          <strong class="prob-valor">P85: {motorProb.cenarioAtivo.p85} · P50: {motorProb.cenarioAtivo.p50}</strong>
+          <span class="prob-detalhe">{motorProb.cenarioAtivo.diasUteis} d.u. ({motorProb.cenarioAtivo.rotulo})</span>
+          {#if ajudaProb === 'mc'}
+            <p class="prob-ajuda">
+              10.000 simulações reamostrando a vazão real ({fmtHoras(motorProb.vazaoDiariaSistema)} entrega/d.u.) em {motorProb.cenarioAtivo.diasUteis} d.u.: P85 ({motorProb.cenarioAtivo.p85}) tem 85% de confiança; P50 ({motorProb.cenarioAtivo.p50}) é a mediana.
+            </p>
+          {/if}
+        </div>
+      </section>
       {#if quadroPessoas.length}
         {@const totalAtrasosEquipe = quadroPessoas.reduce((soma, p) => soma + p.emAtraso, 0)}
         <section class="bloco-recolhivel" aria-label="Números por pessoa">
@@ -637,5 +721,96 @@
   .item-tipo.excedente strong
   {
     color: var(--color-warn);
+  }
+  .resumo-probabilistico
+  {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-16);
+    padding: var(--space-12) 0;
+    border-top: 1px solid var(--color-line);
+  }
+  .prob-item
+  {
+    display: grid;
+    gap: var(--space-4);
+    padding-left: var(--space-16);
+    border-left: 1px solid var(--color-line);
+  }
+  .prob-item:first-child
+  {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .prob-topo
+  {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-8);
+  }
+  .ajuda-inline
+  {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-muted);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    line-height: 1;
+    cursor: pointer;
+  }
+  .ajuda-inline:hover { color: var(--color-ink); }
+  .ajuda-inline:focus-visible
+  {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  .prob-ajuda
+  {
+    margin: var(--space-4) 0 0;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    line-height: 1.4;
+  }
+  .prob-rotulo
+  {
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+  }
+  .prob-valor
+  {
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-md);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .prob-valor.atencao { color: var(--color-warn); }
+  .prob-valor.perigo { color: var(--color-danger); }
+  .prob-detalhe
+  {
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+  }
+  @media (width <= 860px)
+  {
+    .resumo-probabilistico { grid-template-columns: 1fr; }
+    .prob-item
+    {
+      padding-top: var(--space-8);
+      padding-left: 0;
+      border-top: 1px solid var(--color-line);
+      border-left: 0;
+    }
+    .prob-item:first-child
+    {
+      padding-top: 0;
+      border-top: 0;
+    }
   }
 </style>

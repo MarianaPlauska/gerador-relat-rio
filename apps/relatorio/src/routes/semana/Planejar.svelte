@@ -84,7 +84,10 @@
   const horas = formatarHoras;
   const codigosRisco = $derived(new Set(riscos.map(({ card }) => card.codigo)));
   const excedente = $derived(analisarExcedente(abertas, gov.extrato, dados.pessoas));
-  const codigosExcedente = $derived(new Set(excedente.codigosExcedente.map((c) => c.toUpperCase())));
+  const codigosExcedente = $derived(new Set([
+    ...excedente.codigosExcedente.map((c) => c.trim().toUpperCase()),
+    ...Object.keys(gov.excedentePorItem ?? {}).map((c) => c.trim().toUpperCase()),
+  ]));
   const cardsExcedentes = $derived(abertas.filter((card) => codigosExcedente.has(card.codigo.trim().toUpperCase())));
   const memoriaProjeto = $derived(consolidarMemoriaProjeto(dados, projeto));
   const memoriaResumo = $derived(resumirMemoriaAcumulada(memoriaProjeto));
@@ -100,24 +103,64 @@
   }));
   let filtroPessoa = $state('todos');
   let filtroRisco = $state('todas');
+  let buscaTabela = $state('');
+  let ordenacaoTabela = $state<'padrao' | 'previsao' | 'risco' | 'excedente'>('padrao');
+  const opcoesOrdenacaoTabela = [
+    { id: 'padrao', label: 'Prioridade (padrão)' },
+    { id: 'previsao', label: 'Previsão / data' },
+    { id: 'risco', label: 'Maior risco / conflito' },
+    { id: 'excedente', label: 'Dependência / pós-fechamento' },
+  ];
   const opcoesPessoa = $derived([
     { id: 'todos', label: 'Todos' },
     ...pessoas
       .filter((pessoa) => linhas.some(({ card }) => dono(card) === pessoa.id))
       .map((pessoa) => ({ id: pessoa.id, label: pessoa.nome.split(' ')[0] ?? pessoa.nome })),
   ]);
-  const visiveis = $derived(linhas.filter(({ card }) =>
+  const visiveis = $derived.by(() =>
   {
-    const pessoaOk = filtroPessoa === 'todos' || dono(card) === filtroPessoa;
-    if (!pessoaOk) return false;
-    if (filtroRisco === 'riscos') return codigosRisco.has(card.codigo);
-    if (filtroRisco === 'excedentes') return codigosExcedente.has(card.codigo.toUpperCase());
-    return true;
-  }));
+    const termo = normalizarTexto(buscaTabela);
+    const filtradas = linhas.filter(({ card }) =>
+    {
+      const pessoaOk = filtroPessoa === 'todos' || dono(card) === filtroPessoa;
+      if (!pessoaOk) return false;
+      if (filtroRisco === 'riscos' && !codigosRisco.has(card.codigo)) return false;
+      if (filtroRisco === 'excedentes' && !codigosExcedente.has(card.codigo.trim().toUpperCase())) return false;
+      if (termo)
+      {
+        const alvo = normalizarTexto(`${card.codigo} ${card.titulo ?? ''} ${card.assunto ?? ''} ${nome(dono(card))} ${card.sistema ?? ''}`);
+        if (!alvo.includes(termo)) return false;
+      }
+      return true;
+    });
+    if (ordenacaoTabela === 'padrao') return filtradas;
+    return [...filtradas].sort((a, b) =>
+    {
+      if (ordenacaoTabela === 'previsao')
+      {
+        const da = (gov.prazoAssumido?.[a.card.codigo] ?? prazoCsv(a.card) ?? a.sugerido).slice(0, 10);
+        const db = (gov.prazoAssumido?.[b.card.codigo] ?? prazoCsv(b.card) ?? b.sugerido).slice(0, 10);
+        return da.localeCompare(db) || compararPrioridadeEPrazo(a.card, b.card, gov);
+      }
+      if (ordenacaoTabela === 'risco')
+      {
+        const pesoRisco = (item: (typeof filtradas)[number]) =>
+          (codigosRisco.has(item.card.codigo) ? 4 : 0)
+          + (item.tamanho.fatiar ? 2 : 0)
+          + (codigosExcedente.has(item.card.codigo.trim().toUpperCase()) ? 2 : 0)
+          + (gov.dependenciaPorItem?.[item.card.codigo] ? 1 : 0);
+        return pesoRisco(b) - pesoRisco(a) || compararPrioridadeEPrazo(a.card, b.card, gov);
+      }
+      const pesoExcDep = (item: (typeof filtradas)[number]) =>
+        (codigosExcedente.has(item.card.codigo.trim().toUpperCase()) ? 3 : 0)
+        + (gov.dependenciaPorItem?.[item.card.codigo] ? 2 : 0);
+      return pesoExcDep(b) - pesoExcDep(a) || compararPrioridadeEPrazo(a.card, b.card, gov);
+    });
+  });
   const opcoesFiltroLista = $derived([
     { id: 'todas', label: 'Todas' },
     { id: 'riscos', label: `Só riscos de prazo (${riscos.length})` },
-    ...(excedente.extratoCongelado ? [{ id: 'excedentes', label: `Só excedentes (${excedente.totalCards})` }] : []),
+    ...(excedente.extratoCongelado || cardsExcedentes.length ? [{ id: 'excedentes', label: `Só pós-fechamento (${cardsExcedentes.length})` }] : []),
   ]);
   const colunasRepriorizar = [
     { id: 'codigo', label: 'Card', kind: 'code' as const },
@@ -138,8 +181,13 @@
     },
   })));
   let aberta = $state('');
+  let selecionadasTabela = $state<string[]>([]);
   let gavetaDemanda = $state(false);
   let gavetaCapacidade = $state(false);
+  let rascunhoBufferPct = $state('');
+  let rascunhoWipMax = $state('');
+  let rascunhoHorasPessoa = $state<Record<string, string>>({});
+  let rascunhoBufferPessoa = $state<Record<string, string>>({});
   let gavetaAdicionar = $state(false);
   let simuladorAberto = $state(false);
   let gavetaAjuda = $state(false);
@@ -187,6 +235,7 @@
   let mostrarAnteriores = $state(false);
   let desmarcadosImportacao = $state<string[]>([]);
   let marcadosAnteriores = $state<string[]>([]);
+  let marcadosProvaveis = $state<string[]>([]);
 
   type DiffImportacao = {
     card: CardSnapshot;
@@ -312,6 +361,29 @@
     ...novosEAlterados.filter((item) => !desmarcadosImportacao.includes(chaveDoCard(item.card))),
     ...itensAnteriores.filter((item) => marcadosAnteriores.includes(chaveDoCard(item.card))),
   ]);
+  const provaveisConcluidos = $derived.by(() =>
+  {
+    if (!lidosImportacao.length) return [] as CardSnapshot[];
+    const chavesLidas = new Set(lidosImportacao.map((c) => chaveDoCard(c)).filter(Boolean));
+    return abertas.filter((card) =>
+    {
+      const chave = chaveDoCard(card);
+      return !!chave && !chavesLidas.has(chave);
+    });
+  });
+
+  function alternarProvavel(codigo: string)
+  {
+    marcadosProvaveis = marcadosProvaveis.includes(codigo)
+      ? marcadosProvaveis.filter((item) => item !== codigo)
+      : [...marcadosProvaveis, codigo];
+  }
+
+  function alternarTodosProvaveis()
+  {
+    if (marcadosProvaveis.length === provaveisConcluidos.length) marcadosProvaveis = [];
+    else marcadosProvaveis = provaveisConcluidos.map((c) => c.codigo);
+  }
 
   function alternarImportacao(chave: string)
   {
@@ -389,6 +461,7 @@
     mostrarAnteriores = false;
     desmarcadosImportacao = [];
     marcadosAnteriores = [];
+    marcadosProvaveis = [];
     modoAdicionar = 'manual';
     gavetaAdicionar = true;
   }
@@ -407,7 +480,12 @@
     if (!novos.length) return;
     const sextaSemana = somarDias(semana, 4);
     const dataAlvo = hoje >= semana && hoje <= sextaSemana ? hoje : semana;
-    const indice = foto ? dados.fotos.findIndex((f) => f === foto || (f.data === foto.data && (f.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === (foto.pasta ?? projeto).toUpperCase())) : -1;
+    const pastaAlvo = (projeto || dados.prefixo || 'DEV').toUpperCase();
+    const fotoNaSemana = !!foto && foto.data >= semana && foto.data <= sextaSemana;
+    const indice = fotoNaSemana
+      ? dados.fotos.findIndex((f) => f === foto || (f.data === foto.data && (f.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === pastaAlvo))
+      : dados.fotos.findIndex((f) => f.data === dataAlvo && (f.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === pastaAlvo);
+
     if (indice >= 0)
     {
       const atualizada = mesclarNaFoto(dados.fotos[indice]!, {}, novos, [], { pasta: projeto });
@@ -415,11 +493,63 @@
     }
     else
     {
-      const base = foto ? { ...foto, pasta: projeto } : { ...fotoVazia(dataAlvo), pasta: projeto };
+      const base: Snapshot = foto
+        ? { ...foto, data: dataAlvo, pasta: projeto, cards: [...(foto.cards ?? [])] }
+        : { ...fotoVazia(dataAlvo), pasta: projeto };
       const criada = mesclarNaFoto(base, {}, novos, [], { pasta: projeto });
       dados.fotos = [...dados.fotos, criada];
     }
-    gravarAgora();
+
+    if (planejamentoFechado || !!gov.extrato)
+    {
+      const g = garantirGov();
+      const mapaExc = { ...(g.excedentePorItem ?? {}) };
+      for (const item of novos)
+      {
+        const cod = item.codigo.trim().toUpperCase();
+        if (cod && !mapaExc[cod]) mapaExc[cod] = {};
+      }
+      g.excedentePorItem = mapaExc;
+      publicarGov();
+    }
+
+    filtroPessoa = 'todos';
+    filtroRisco = 'todas';
+    buscaTabela = '';
+    void gravarAgora();
+  }
+
+  function concluirDemandasEmMassa(codigos: string[])
+  {
+    const setAlvo = new Set(codigos.map((c) => c.trim().toUpperCase()).filter(Boolean));
+    if (!setAlvo.size) return;
+    const sextaSemana = somarDias(semana, 4);
+    const dataAlvo = hoje >= semana && hoje <= sextaSemana ? hoje : semana;
+    const pastaAlvo = (projeto || dados.prefixo || 'DEV').toUpperCase();
+    const fotoNaSemana = !!foto && foto.data >= semana && foto.data <= sextaSemana;
+    const indice = fotoNaSemana
+      ? dados.fotos.findIndex((f) => f === foto || (f.data === foto.data && (f.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === pastaAlvo))
+      : dados.fotos.findIndex((f) => f.data === dataAlvo && (f.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === pastaAlvo);
+
+    const marcar = (lista: CardSnapshot[]): CardSnapshot[] =>
+      lista.map((c) => (setAlvo.has(c.codigo.trim().toUpperCase())
+        ? { ...c, situacao: 'concluido', statusCard: 'Concluído', concluidoEm: hoje }
+        : c));
+
+    if (indice >= 0)
+    {
+      const snap = dados.fotos[indice]!;
+      const atualizada: Snapshot = { ...snap, cards: marcar(snap.cards ?? []) };
+      dados.fotos = dados.fotos.map((item, i) => (i === indice ? atualizada : item));
+    }
+    else if (foto)
+    {
+      const criada: Snapshot = { ...foto, data: dataAlvo, pasta: projeto, cards: marcar(foto.cards ?? []) };
+      dados.fotos = [...dados.fotos, criada];
+    }
+
+    selecionadasTabela = selecionadasTabela.filter((id) => !setAlvo.has(id.trim().toUpperCase()));
+    void gravarAgora();
   }
 
   function salvarDemandaManual()
@@ -540,13 +670,17 @@
 
   function confirmarDemandasImportadas()
   {
-    if (!selecionadasParaAdicionar.length) return;
-    inserirDemandasNaSemana(selecionadasParaAdicionar.map((d) => d.card));
+    const paraAdicionar = selecionadasParaAdicionar.map((d) => d.card);
+    const paraConcluir = marcadosProvaveis.filter((cod) => provaveisConcluidos.some((c) => c.codigo === cod));
+    if (!paraAdicionar.length && !paraConcluir.length) return;
+    if (paraAdicionar.length) inserirDemandasNaSemana(paraAdicionar);
+    if (paraConcluir.length) concluirDemandasEmMassa(paraConcluir);
     lidosImportacao = [];
     avisoImportacao = '';
     mostrarAnteriores = false;
     desmarcadosImportacao = [];
     marcadosAnteriores = [];
+    marcadosProvaveis = [];
     tabelaAberta = true;
     gavetaAdicionar = false;
   }
@@ -790,30 +924,121 @@
     publicarGov();
   }
 
-  function definirCapacidadePessoa(pessoaId: string, valor: string)
+  function abrirGavetaCapacidade()
   {
-    const n = Number(valor.replace(',', '.'));
-    if (valor.trim() === '' || !Number.isFinite(n)) return;
-    const horasSemana = Math.min(120, Math.max(4, Math.round(n * 10) / 10));
-    dados.pessoas = dados.pessoas.map((p) => (p.id === pessoaId ? { ...p, capacidadeHorasSemana: horasSemana } : p));
-    gravarAgora();
+    rascunhoBufferPct = dados.fluxo?.bufferPct !== undefined ? String(dados.fluxo.bufferPct) : '';
+    rascunhoWipMax = dados.fluxo?.wipMax !== undefined ? String(dados.fluxo.wipMax) : '';
+    rascunhoHorasPessoa = Object.fromEntries(pessoas.map((p) => [p.id, String(p.capacidadeHorasSemana)]));
+    rascunhoBufferPessoa = Object.fromEntries(
+      pessoas.map((p) => [p.id, dados.fluxo?.bufferPorPessoa?.[p.id] !== undefined ? String(dados.fluxo.bufferPorPessoa[p.id]) : '']),
+    );
+    gavetaCapacidade = true;
   }
 
-  function definirBuffer(pessoaId: string, valor: string)
+  const previaCapacidade = $derived.by(() =>
   {
-    const n = Number(valor);
-    const bufferPorPessoa = { ...dados.fluxo?.bufferPorPessoa };
-    if (valor === '' || !Number.isFinite(n)) delete bufferPorPessoa[pessoaId];
-    else bufferPorPessoa[pessoaId] = Math.min(80, Math.max(0, n));
-    dados.fluxo = { ...dados.fluxo, bufferPorPessoa };
-    gravarAgora();
-  }
+    const bufferNum = rascunhoBufferPct.trim() === '' ? undefined : Number(rascunhoBufferPct);
+    const wipNum = rascunhoWipMax.trim() === '' ? undefined : Number(rascunhoWipMax);
+    const bufferPorPessoa: Record<string, number> = {};
+    for (const [id, val] of Object.entries(rascunhoBufferPessoa))
+    {
+      const n = Number(val);
+      if (val.trim() !== '' && Number.isFinite(n)) bufferPorPessoa[id] = Math.min(80, Math.max(0, n));
+    }
+    const configSimulada: ConfigFluxo = {
+      ...config,
+      bufferPct: bufferNum !== undefined && Number.isFinite(bufferNum) ? Math.min(80, Math.max(0, bufferNum)) : config.bufferPct,
+      wipMax: wipNum !== undefined && Number.isFinite(wipNum) ? Math.min(6, Math.max(1, Math.round(wipNum))) : config.wipMax,
+      bufferPorPessoa,
+    };
+    const pessoasSimuladas = pessoas.map((p) =>
+    {
+      const bruto = rascunhoHorasPessoa[p.id];
+      const n = bruto !== undefined ? Number(bruto.replace(',', '.')) : NaN;
+      const cap = Number.isFinite(n) ? Math.min(120, Math.max(4, Math.round(n * 10) / 10)) : p.capacidadeHorasSemana;
+      return { ...p, capacidadeHorasSemana: cap };
+    });
 
-  function definirAjuste(campo: 'bufferPct' | 'wipMax', valor: string)
+    const capsDepois = pessoasSimuladas.map((p) => capacidadeComBuffer(p, abertas, configSimulada));
+    const planejavelAntes = Math.round(capacidades.reduce((s, c) => s + c.planejavel, 0) * 10) / 10;
+    const planejavelDepois = Math.round(capsDepois.reduce((s, c) => s + c.planejavel, 0) * 10) / 10;
+    const capTotalAntes = Math.round(capacidades.reduce((s, c) => s + c.capacidade, 0) * 10) / 10;
+    const capTotalDepois = Math.round(capsDepois.reduce((s, c) => s + c.capacidade, 0) * 10) / 10;
+    const suporteAntes = Math.round((capTotalAntes - planejavelAntes) * 10) / 10;
+    const suporteDepois = Math.round((capTotalDepois - planejavelDepois) * 10) / 10;
+
+    const mudancasPessoa = capsDepois
+      .map((depois) =>
+      {
+        const antes = capacidades.find((c) => c.pessoaId === depois.pessoaId);
+        if (!antes) return undefined;
+        const mudouCap = antes.capacidade !== depois.capacidade || antes.bufferPct !== depois.bufferPct;
+        const mudouRisco = antes.risco !== depois.risco;
+        if (!mudouCap && !mudouRisco) return undefined;
+        const status = !antes.risco && depois.risco
+          ? 'entra em sobrecarga'
+          : antes.risco && !depois.risco
+            ? 'sai de sobrecarga'
+            : depois.risco
+              ? 'segue acima do planejável'
+              : 'com folga';
+        return {
+          nome: depois.nome.split(' ')[0] ?? depois.nome,
+          antes: antes.planejavel,
+          depois: depois.planejavel,
+          status,
+          alerta: depois.risco,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => !!x);
+
+    const wipMetaAntes = Math.max(1, pessoas.length) * Math.max(1, config.wipMax);
+    const wipMetaDepois = Math.max(1, pessoas.length) * Math.max(1, configSimulada.wipMax);
+    const markovDepois = calcularMarkovAtraso({
+      historico,
+      cardsAbertos: abertas,
+      wipAtual: abertas.length,
+      wipMeta: wipMetaDepois,
+      excedenteHoras: excedente.totalHoras,
+      excedenteCards: excedente.totalCards,
+      capacidadeTotal: capTotalDepois,
+      memoriaResumo,
+    });
+
+    const houveMudanca = planejavelAntes !== planejavelDepois
+      || capTotalAntes !== capTotalDepois
+      || wipMetaAntes !== wipMetaDepois
+      || mudancasPessoa.length > 0;
+
+    return {
+      planejavelAntes,
+      planejavelDepois,
+      suporteAntes,
+      suporteDepois,
+      wipMetaAntes,
+      wipMetaDepois,
+      riscoAntes: markovProjeto.probAtrasoPct,
+      riscoDepois: markovDepois.probAtrasoPct,
+      mudancasPessoa,
+      houveMudanca,
+      configSimulada,
+      pessoasSimuladas,
+    };
+  });
+
+  function aplicarAjustesCapacidade()
   {
-    const n = Number(valor);
-    dados.fluxo = { ...dados.fluxo, [campo]: valor === '' || !Number.isFinite(n) ? undefined : n };
-    gravarAgora();
+    const { configSimulada, pessoasSimuladas } = previaCapacidade;
+    const mapaHoras = new Map(pessoasSimuladas.map((p) => [p.id, p.capacidadeHorasSemana]));
+    dados.pessoas = dados.pessoas.map((p) => (mapaHoras.has(p.id) ? { ...p, capacidadeHorasSemana: mapaHoras.get(p.id)! } : p));
+    dados.fluxo = {
+      ...dados.fluxo,
+      bufferPct: rascunhoBufferPct.trim() === '' ? undefined : configSimulada.bufferPct,
+      wipMax: rascunhoWipMax.trim() === '' ? undefined : configSimulada.wipMax,
+      bufferPorPessoa: configSimulada.bufferPorPessoa,
+    };
+    void gravarAgora();
+    gavetaCapacidade = false;
   }
 
   async function marcarApresentado(sim: boolean)
@@ -911,7 +1136,7 @@
       <Button variant="secondary" size="compact" onclick={() => (gavetaAjuda = true)}>
         ?
       </Button>
-      <Button variant="secondary" size="compact" onclick={() => (gavetaCapacidade = true)}>Ajustar capacidade</Button>
+      <Button variant="secondary" size="compact" onclick={abrirGavetaCapacidade}>Ajustar capacidade</Button>
       {#if capacidades.length}
         <Button variant="secondary" size="compact" onclick={() => (capacidadeAberta = !capacidadeAberta)}>
           <span class="seta" class:recolhida={!capacidadeAberta}><Icon name="chevron" /></span>
@@ -1048,30 +1273,28 @@
 
 <SideDrawer bind:open={gavetaCapacidade} title="Ajustar capacidade">
   <div class="miolo">
-    <p class="nota">A reserva fica livre para suporte e urgência. As alterações atualizam as barras na hora.</p>
+    <p class="nota">Simule o novo limite de horas, buffer ou WIP em paralelo e confira o impacto antes de aplicar.</p>
     <Input
       label="Buffer padrão (%)"
       type="number"
       min="0"
       max="80"
       step="5"
-      value={dados.fluxo?.bufferPct !== undefined ? String(dados.fluxo.bufferPct) : ''}
+      bind:value={rascunhoBufferPct}
       placeholder={String(config.bufferPct)}
-      aodigitar={(valor) => definirAjuste('bufferPct', valor)}
     />
     <Input
-      label="Máx. simultâneas"
+      label="Máx. simultâneas por pessoa (WIP)"
       type="number"
       min="1"
       max="6"
       step="1"
-      value={dados.fluxo?.wipMax !== undefined ? String(dados.fluxo.wipMax) : ''}
+      bind:value={rascunhoWipMax}
       placeholder={String(config.wipMax)}
-      aodigitar={(valor) => definirAjuste('wipMax', valor)}
     />
     {#each capacidades as pessoa (pessoa.pessoaId)}
-      {@const cadastro = pessoas.find((item) => item.id === pessoa.pessoaId)}
-      {@const historico = cadastro ? bufferPeloHistorico(cards, cadastro, hoje) : undefined}
+      {@const historicoPessoa = pessoas.find((item) => item.id === pessoa.pessoaId)}
+      {@const histBuf = historicoPessoa ? bufferPeloHistorico(cards, historicoPessoa, hoje) : undefined}
       <div class="grupo-pessoa">
         <h3>{pessoa.nome}</h3>
         <Input
@@ -1080,8 +1303,8 @@
           min="4"
           max="120"
           step="1"
-          value={cadastro ? String(cadastro.capacidadeHorasSemana) : String(pessoa.capacidade)}
-          aodigitar={(valor) => definirCapacidadePessoa(pessoa.pessoaId, valor)}
+          value={rascunhoHorasPessoa[pessoa.pessoaId] ?? String(pessoa.capacidade)}
+          aodigitar={(valor) => (rascunhoHorasPessoa = { ...rascunhoHorasPessoa, [pessoa.pessoaId]: valor })}
         />
         <Input
           label="Buffer individual (%)"
@@ -1089,17 +1312,50 @@
           min="0"
           max="80"
           step="5"
-          value={dados.fluxo?.bufferPorPessoa?.[pessoa.pessoaId] !== undefined ? String(dados.fluxo.bufferPorPessoa[pessoa.pessoaId]) : ''}
+          value={rascunhoBufferPessoa[pessoa.pessoaId] ?? ''}
           placeholder={String(config.bufferPct)}
-          aodigitar={(valor) => definirBuffer(pessoa.pessoaId, valor)}
+          aodigitar={(valor) => (rascunhoBufferPessoa = { ...rascunhoBufferPessoa, [pessoa.pessoaId]: valor })}
         />
-        {#if historico !== undefined && historico !== pessoa.bufferPct}
-          <Button variant="ghost" size="compact" onclick={() => definirBuffer(pessoa.pessoaId, String(historico))}>
-            Usar o histórico de suporte ({historico}%)
+        {#if histBuf !== undefined && String(histBuf) !== (rascunhoBufferPessoa[pessoa.pessoaId] ?? '')}
+          <Button variant="ghost" size="compact" onclick={() => (rascunhoBufferPessoa = { ...rascunhoBufferPessoa, [pessoa.pessoaId]: String(histBuf) })}>
+            Usar o histórico de suporte ({histBuf}%)
           </Button>
         {/if}
       </div>
     {/each}
+
+    <div class="previa-cap" aria-live="polite">
+      <h3>Prévia do impacto</h3>
+      <p class="previa-linha">
+        <span>Planejável:</span>
+        <strong>{horas(previaCapacidade.planejavelAntes)}h -> {horas(previaCapacidade.planejavelDepois)}h</strong>
+        <span>· Margem suporte:</span>
+        <strong>{horas(previaCapacidade.suporteAntes)}h -> {horas(previaCapacidade.suporteDepois)}h</strong>
+      </p>
+      <p class="previa-linha">
+        <span>Meta em paralelo:</span>
+        <strong>{previaCapacidade.wipMetaAntes} -> {previaCapacidade.wipMetaDepois} cards</strong>
+        <span>· Risco de atraso:</span>
+        <strong>{previaCapacidade.riscoAntes}% -> {previaCapacidade.riscoDepois}%</strong>
+      </p>
+      {#if previaCapacidade.mudancasPessoa.length}
+        <ul class="lista-previa-cap">
+          {#each previaCapacidade.mudancasPessoa as item (item.nome)}
+            <li class:alerta={item.alerta}>
+              <strong>{item.nome}:</strong> {horas(item.antes)}h -> {horas(item.depois)}h planejáveis ({item.status})
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="nota">Altere horas, buffer ou WIP acima para ver quem ganha folga ou entra em sobrecarga.</p>
+      {/if}
+    </div>
+
+    <div class="rodape-etapas">
+      <Button variant="primary" disabled={!previaCapacidade.houveMudanca} onclick={aplicarAjustesCapacidade}>
+        Aplicar ajustes de capacidade
+      </Button>
+    </div>
   </div>
 </SideDrawer>
 
@@ -1307,9 +1563,47 @@
           {/if}
         {/if}
 
-        {#if novosEAlterados.length || itensAnteriores.length}
-          <Button variant="primary" disabled={!selecionadasParaAdicionar.length} onclick={confirmarDemandasImportadas}>
-            Adicionar {selecionadasParaAdicionar.length} {selecionadasParaAdicionar.length === 1 ? 'demanda' : 'demandas'} à semana
+        {#if provaveisConcluidos.length}
+          <div class="bloco-provaveis">
+            <div class="cabeca-provaveis">
+              <strong>Prováveis concluídos ({provaveisConcluidos.length})</strong>
+              <button type="button" class="link-anteriores" onclick={alternarTodosProvaveis}>
+                {marcadosProvaveis.length === provaveisConcluidos.length ? 'Desmarcar todos' : 'Marcar todos'}
+              </button>
+            </div>
+            <p class="nota">Estavam abertos na leitura anterior e não apareceram mais na fila aberta deste arquivo.</p>
+            <ul class="lista-lidos">
+              {#each provaveisConcluidos as card (card.codigo)}
+                <li>
+                  <label class="linha-diff">
+                    <input
+                      type="checkbox"
+                      checked={marcadosProvaveis.includes(card.codigo)}
+                      onchange={() => alternarProvavel(card.codigo)}
+                    />
+                    <code>{card.codigo.trim().toUpperCase()}</code>
+                    <span class="texto-diff">
+                      <span class="titulo-diff" title={card.titulo || card.assunto || 'Sem título'}>{card.titulo || card.assunto || 'Sem título'}</span>
+                    </span>
+                    <small>Concluir</small>
+                  </label>
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+
+        {#if novosEAlterados.length || itensAnteriores.length || provaveisConcluidos.length}
+          {@const totalAdd = selecionadasParaAdicionar.length}
+          {@const totalConcluir = marcadosProvaveis.filter((cod) => provaveisConcluidos.some((c) => c.codigo === cod)).length}
+          <Button variant="primary" disabled={!totalAdd && !totalConcluir} onclick={confirmarDemandasImportadas}>
+            {#if totalAdd && totalConcluir}
+              Adicionar {totalAdd} e concluir {totalConcluir}
+            {:else if totalConcluir}
+              Concluir {totalConcluir} {totalConcluir === 1 ? 'demanda' : 'demandas'}
+            {:else}
+              Adicionar {totalAdd} {totalAdd === 1 ? 'demanda' : 'demandas'} à semana
+            {/if}
           </Button>
         {/if}
       {/if}
@@ -1380,6 +1674,21 @@
     <EmptyState title="Nenhuma demanda aberta" text="Esta leitura não tem demanda em aberto. Importe o CSV no Diário do painel para montar o extrato." />
   {:else if tabelaAberta}
     <div class="filtros">
+      <div class="busca-tabela">
+        <Input
+          label="Buscar na semana"
+          bind:value={buscaTabela}
+          placeholder="Código, título ou pessoa..."
+        />
+      </div>
+      <div class="ordenacao-tabela">
+        <Select
+          label="Ordenar por"
+          value={ordenacaoTabela}
+          options={opcoesOrdenacaoTabela}
+          aomudar={(valor) => (ordenacaoTabela = valor as 'padrao' | 'previsao' | 'risco' | 'excedente')}
+        />
+      </div>
       <SegmentedControl label="Filtrar por pessoa" bind:value={filtroPessoa} options={opcoesPessoa} />
       <SegmentedControl
         label="Filtrar por risco ou excedente"
@@ -1388,10 +1697,25 @@
         options={opcoesFiltroLista}
       />
     </div>
+    {#if selecionadasTabela.length}
+      <div class="barra-massa">
+        <span><strong>{selecionadasTabela.length}</strong> {selecionadasTabela.length === 1 ? 'tarefa selecionada' : 'tarefas selecionadas'}</span>
+        <div class="acoes-massa">
+          <Button variant="primary" size="compact" onclick={() => concluirDemandasEmMassa(selecionadasTabela)}>
+            Concluir selecionadas
+          </Button>
+          <Button variant="ghost" size="compact" onclick={() => (selecionadasTabela = [])}>
+            Limpar seleção
+          </Button>
+        </div>
+      </div>
+    {/if}
     <DataTable
       columns={colunas}
       rows={tabela}
-      caption={`${visiveis.length} de ${linhas.length} demandas. Clique numa linha para ver as etapas.`}
+      selectable={true}
+      bind:selectedIds={selecionadasTabela}
+      caption={`${visiveis.length} de ${linhas.length} demandas. Marque para concluir em massa ou clique na linha para ver detalhes.`}
       onrowclick={abrirDemanda}
     >
       {#snippet empty()}Nenhuma demanda neste filtro.{/snippet}
@@ -1608,14 +1932,27 @@
   .acoes-cabeca,
   .selos,
   .rito,
-  .etapa,
-  .filtros
+  .etapa
   {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-12);
   }
+  .filtros
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-12);
+  }
+  .busca-tabela
+  {
+    flex: 1 1 200px;
+    min-width: 200px;
+    max-width: 280px;
+  }
+  .ordenacao-tabela { min-width: 190px; }
   .seta
   {
     display: inline-flex;
@@ -1994,6 +2331,61 @@
     outline-offset: 2px;
   }
   .resumo-importacao { margin: 0; color: var(--color-muted); font-size: var(--font-size-sm); }
+  .barra-massa
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    padding: var(--space-8) 0;
+    border-top: 1px solid var(--color-line);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .acoes-massa,
+  .cabeca-provaveis
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+  }
+  .bloco-provaveis,
+  .previa-cap
+  {
+    display: grid;
+    gap: var(--space-8);
+    padding-top: var(--space-12);
+    border-top: 1px solid var(--color-line);
+  }
+  .previa-linha
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-4);
+    margin: 0;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .previa-linha strong { color: var(--color-ink); font-weight: 600; }
+  .lista-previa-cap
+  {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+  }
+  .lista-previa-cap li.alerta { color: var(--color-warn); }
   progress { width: 100%; }
   .etapa > :global(label) { flex: 1; min-width: 8rem; }
   @media (width <= 800px)
