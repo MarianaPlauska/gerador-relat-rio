@@ -27,6 +27,8 @@
     density = 'compact',
     caption = 'Tabela',
     empty,
+    selectable = false,
+    selectedIds = $bindable<string[]>([]),
     onrowclick,
   }: {
     columns: Coluna[];
@@ -34,8 +36,34 @@
     density?: 'compact' | 'comfortable';
     caption?: string;
     empty?: Snippet;
+    selectable?: boolean;
+    selectedIds?: string[];
     onrowclick?: (id: string) => void;
   } = $props();
+
+  const todasSelecionadas = $derived(
+    selectable && rows.length > 0 && rows.every((r) => selectedIds.includes(r.id)),
+  );
+
+  function alternarTodas()
+  {
+    const visiveisIds = rows.map((r) => r.id);
+    if (todasSelecionadas)
+    {
+      selectedIds = selectedIds.filter((id) => !visiveisIds.includes(id));
+    }
+    else
+    {
+      selectedIds = [...new Set([...selectedIds, ...visiveisIds])];
+    }
+  }
+
+  function alternarLinha(id: string)
+  {
+    selectedIds = selectedIds.includes(id)
+      ? selectedIds.filter((item) => item !== id)
+      : [...selectedIds, id];
+  }
 
   function teclado(evento: KeyboardEvent, id: string)
   {
@@ -50,6 +78,16 @@
     <caption>{caption}</caption>
     <thead>
       <tr>
+        {#if selectable}
+          <th scope="col" class="col-sel">
+            <input
+              type="checkbox"
+              checked={todasSelecionadas}
+              aria-label="Selecionar todas as linhas visíveis"
+              onchange={alternarTodas}
+            />
+          </th>
+        {/if}
         {#each columns as coluna (coluna.id)}
           <th scope="col">{coluna.label}</th>
         {/each}
@@ -60,12 +98,22 @@
         <tr
           data-deviation={linha.deviation ? 'true' : undefined}
           data-tone={linha.tone}
-          data-selected={linha.selected ? 'true' : undefined}
+          data-selected={linha.selected || (selectable && selectedIds.includes(linha.id)) ? 'true' : undefined}
           data-clickable={onrowclick ? 'true' : undefined}
           tabindex="0"
           onclick={() => onrowclick?.(linha.id)}
           onkeydown={(evento) => teclado(evento, linha.id)}
         >
+          {#if selectable}
+            <td class="col-sel" onclick={(evento) => evento.stopPropagation()}>
+              <input
+                type="checkbox"
+                checked={selectedIds.includes(linha.id)}
+                aria-label={`Selecionar ${linha.id}`}
+                onchange={() => alternarLinha(linha.id)}
+              />
+            </td>
+          {/if}
           {#each columns as coluna (coluna.id)}
             <td data-kind={coluna.kind ?? 'text'}>
               {#if linha.badge && linha.badge.column === coluna.id}
@@ -81,7 +129,7 @@
         </tr>
       {:else}
         <tr class="vazio">
-          <td colspan={columns.length}>{#if empty}{@render empty()}{/if}</td>
+          <td colspan={columns.length + (selectable ? 1 : 0)}>{#if empty}{@render empty()}{/if}</td>
         </tr>
       {/each}
     </tbody>
@@ -90,6 +138,18 @@
 
 <style>
   @layer primitives {
+    .col-sel
+    {
+      width: var(--space-32);
+      padding: 0 var(--space-8);
+      text-align: center;
+    }
+    .col-sel input
+    {
+      margin: 0;
+      accent-color: var(--color-accent);
+      cursor: pointer;
+    }
     .moldura { overflow: auto; border: 1px solid var(--color-line); border-radius: var(--radius-panel); }
     table { width: 100%; border-collapse: collapse; background: var(--color-surface); }
     caption

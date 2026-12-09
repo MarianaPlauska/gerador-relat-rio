@@ -138,7 +138,7 @@ export async function baixarPdfAta(ata: Ata): Promise<void>
     defaultStyle: { font: 'Texto', fontSize: 10, color: cores.tinta },
     content: conteudo,
     footer: (atual, total) => ({
-      text: `OrbisOS · Ata de reunião · Página ${atual} de ${total}`,
+      text: `Ata de reunião · Página ${atual} de ${total}`,
       alignment: 'right',
       fontSize: 8,
       color: cores.suave,
@@ -179,7 +179,7 @@ export async function baixarPdfPriorizacao(matriz: MatrizPriorizacao): Promise<v
     pageMargins: [40, 40, 40, 42],
     defaultStyle: { font: 'Texto', fontSize: 10, color: cores.tinta },
     content: [
-      { text: 'ORBISOS · MATRIZ DE PRIORIZAÇÃO', font: 'Maquina', fontSize: 9, color: cores.verde, bold: true },
+      { text: 'MATRIZ DE PRIORIZAÇÃO', font: 'Maquina', fontSize: 9, color: cores.verde, bold: true },
       { text: matriz.nome, font: 'Maquina', fontSize: 18, bold: true, color: cores.tinta, margin: [0, 2, 0, 4] },
       { text: `Método: ${metodo}${matriz.descricao ? `  ·  ${matriz.descricao}` : ''}`, fontSize: 9.5, color: cores.suave, margin: [0, 0, 0, 10] },
       { text: 'LEITURA EXECUTIVA', font: 'Maquina', fontSize: 10, bold: true, color: cores.tinta, margin: [0, 2, 0, 4] },
@@ -191,7 +191,7 @@ export async function baixarPdfPriorizacao(matriz: MatrizPriorizacao): Promise<v
       },
     ],
     footer: (atual, total) => ({
-      text: `OrbisOS · Priorização · Página ${atual} de ${total}`,
+      text: `Priorização · Página ${atual} de ${total}`,
       alignment: 'right',
       fontSize: 8,
       color: cores.suave,

@@ -1,4 +1,17 @@
-import type { TDocumentDefinitions } from 'pdfmake/interfaces';
+import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces';
+
+// Ícone oficial (Opção A: anel deslocado), bem pequeno e discreto no canto superior esquerdo da capa
+const SVG_ORBIS_DISCRETO = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24"><path d="M 19 12 A 7 7 0 1 1 12 5" fill="none" stroke="#c3cbd1" stroke-width="2.6" stroke-linecap="butt"/><path d="M 16 2 A 7 7 0 0 1 22 10" fill="none" stroke="#a7bfb3" stroke-width="2.6" stroke-linecap="butt"/></svg>';
+
+export function iconeOrbisDiscretoPdf(): Content
+{
+  return {
+    svg: SVG_ORBIS_DISCRETO,
+    width: 10,
+    alignment: 'left',
+    margin: [0, 0, 0, 4],
+  };
+}
 
 const CHAVES_IGNORADAS = new Set([
   'image', 'font', 'style', 'color', 'fillColor', 'lineColor', 'alignment',
@@ -86,9 +99,13 @@ function higienizarNo(valor: unknown, dentroDeTexto = false): unknown
 
 export function higienizarDocumentoPdf(doc: TDocumentDefinitions): TDocumentDefinitions
 {
+  const higienizado = higienizarNo(doc.content, true) as TDocumentDefinitions['content'];
+  const contentComIcone: TDocumentDefinitions['content'] = Array.isArray(higienizado)
+    ? [iconeOrbisDiscretoPdf(), ...higienizado]
+    : [iconeOrbisDiscretoPdf(), higienizado];
   const copia: TDocumentDefinitions = {
     ...doc,
-    content: higienizarNo(doc.content, true) as TDocumentDefinitions['content'],
+    content: contentComIcone,
   };
   if (typeof doc.header === 'function')
   {

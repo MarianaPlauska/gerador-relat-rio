@@ -24,7 +24,7 @@ import { NOMES_NO_PRAZO, calibracao, configDe, fechamentoDaSemana, slePorTipo, w
 import { fotosDoProjeto } from './visao.ts';
 import { explicarSituacao, formatarEmissao } from './situacao.ts';
 import { MODELOS_EXECUTIVOS, painelExecutivo } from './textosExecutivo.ts';
-import { higienizarDocumentoPdf } from './pdfHigiene.ts';
+import { higienizarDocumentoPdf, higienizarTextoPdf } from './pdfHigiene.ts';
 import { analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi } from './semana/analiseTempo.ts';
 import { analisarSemanaPorCategoria, classificarDemanda, fotoAnteriorDoProjeto } from './semana/classificacao.ts';
 import { dependenciaExplicita, montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas, resolverMotivoAtraso, svgMapaDependencias } from './semana/impactoSemana.ts';
@@ -1121,6 +1121,41 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
           linha.necessario ? { text: 'Necessário', fontSize: 8 } : branco,
         ]), ['*', 70, 55, 55, 62, 62], 'conclusão da semana'));
       }
+    }
+    if (cards.length)
+    {
+      const ordenarHistorico = [...cards].sort((a, b) =>
+      {
+        const ca = estaConcluido(a) ? 1 : 0;
+        const cb = estaConcluido(b) ? 1 : 0;
+        if (ca !== cb) return ca - cb;
+        return a.codigo.localeCompare(b.codigo, 'pt-BR');
+      });
+      conteudo.push(h1('Histórico e acompanhamento das demandas'));
+      conteudo.push(tabela(
+        'Quadro final de demandas da semana',
+        ['Card', 'Item', 'Módulo / Ref.', 'Início / Previsão', 'Situação'],
+        ordenarHistorico.map((card) =>
+        {
+          const inicio = card.abertura ? dataCurta(card.abertura) : '';
+          const prev = (govSemana.prazoAssumido?.[card.codigo] ?? card.vencimento ?? card.previsao ?? '').slice(0, 10);
+          const datas = [inicio, prev ? dataCurta(prev) : ''].filter(Boolean).join(' a ') || '-';
+          const situacao = estaConcluido(card)
+            ? (card.concluidoEm ? `Concluída em ${dataCurta(card.concluidoEm)}` : 'Concluída')
+            : card.situacao === 'atrasado' || card.ritmoPainel === 'atrasado'
+              ? 'Em atraso'
+              : (card.statusCard || 'Em aberto');
+          return [
+            { text: card.codigo, font: 'Maquina', bold: true, fontSize: 7.5 },
+            { text: higienizarTextoPdf(card.titulo || card.assunto || 'Sem título'), fontSize: 7.5 },
+            { text: higienizarTextoPdf(card.sistema || classificarDemanda(card)), fontSize: 7.5 },
+            { text: datas, font: 'Maquina', fontSize: 7.5, alignment: 'center' },
+            { text: higienizarTextoPdf(situacao), fontSize: 7.5, color: estaConcluido(card) ? cores.verde : situacao === 'Em atraso' ? cores.vermelho : cores.tinta },
+          ];
+        }),
+        [48, '*', 74, 72, 68],
+        'leitura da semana e histórico consolidado',
+      ));
     }
   },
   resumo: () =>

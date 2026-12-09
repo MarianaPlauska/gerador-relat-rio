@@ -1,14 +1,84 @@
 <script lang="ts">
-  import { agoraLocal, marcasAtuais, nomesMarca, pontosDoRelatorio, resumirRetornos, type Publicacao, type RespostaInterativa } from '@supervisao/core';
+  import { agoraLocal, estaConcluido, marcasAtuais, nomesMarca, pontosDoRelatorio, resumirRetornos, type CardSnapshot, type Publicacao, type RespostaInterativa } from '@supervisao/core';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { carregar } from '#lib/armazenamento.ts';
-  import { apagarResposta, excluirPublicacao, linkDe, mudarAtivo, minhasPublicacoes, ouvirRespostas } from '#lib/links.ts';
+  import { carregar, salvarAgora, type Dados, type TratativaRetorno } from '#lib/armazenamento.ts';
+  import { apagarResposta, enviarResposta, excluirPublicacao, linkDe, mudarAtivo, minhasPublicacoes, ouvirRespostas } from '#lib/links.ts';
   import { nuvem, textoDoErro } from '#lib/nuvem.svelte.ts';
+  import { cardVinculadoDaResposta, chaveTratativa, sincronizarRetornosComDados } from '#lib/retornosResumo.svelte.ts';
   import { copiar } from '#lib/saidas.ts';
 
-  // garante que a autenticação na nuvem esteja iniciada mesmo abrindo /retornos diretamente
-  carregar();
+  let dados = $state<Dados>(carregar());
+  let rascunhosResposta = $state<Record<string, string>>({});
+  let respondendoId = $state('');
+  let salvandoTratativa = $state('');
+
+  const mapaCards = $derived.by(() =>
+  {
+    const mapa = new Map<string, CardSnapshot>();
+    for (const snap of [...dados.fotos].sort((a, b) => a.data.localeCompare(b.data)))
+    {
+      for (const c of snap.cards ?? []) mapa.set(c.codigo.trim().toUpperCase(), c);
+    }
+    return mapa;
+  });
+
+  function tratativaDe(r: RespostaInterativa): TratativaRetorno | undefined
+  {
+    if (!codigoAberto || !r.id) return undefined;
+    return dados.tratativasRetorno?.[chaveTratativa(codigoAberto, r.id)];
+  }
+
+  function resumoCardVinculado(r: RespostaInterativa): string
+  {
+    const card = cardVinculadoDaResposta(r, mapaCards);
+    if (!card) return '';
+    const status = estaConcluido(card) ? 'Concluída na semana' : (card.statusCard || 'Em aberto');
+    return `${card.codigo}: ${status}`;
+  }
+
+  async function salvarTratativa(r: RespostaInterativa, status: TratativaRetorno['status'], respostaTexto?: string)
+  {
+    if (!codigoAberto || !r.id) return;
+    salvandoTratativa = r.id;
+    try
+    {
+      const chave = chaveTratativa(codigoAberto, r.id);
+      const anterior = dados.tratativasRetorno?.[chave];
+      const limpo = respostaTexto?.trim();
+      dados.tratativasRetorno = {
+        ...dados.tratativasRetorno,
+        [chave]: {
+          status,
+          ...(limpo ? { resposta: limpo } : anterior?.resposta ? { resposta: anterior.resposta } : {}),
+          atualizadoEm: agoraLocal(),
+        },
+      };
+      if (limpo)
+      {
+        const autor = dados.identificacao.elaboradoPor?.trim() || 'Mariana Coutinho';
+        await enviarResposta(codigoAberto, {
+          secaoId: r.secaoId,
+          ...(r.itemId ? { itemId: r.itemId } : {}),
+          texto: `Resposta a ${r.nome}: ${limpo}`,
+          nome: autor,
+          em: agoraLocal(),
+        }).catch(() => {});
+        rascunhosResposta = { ...rascunhosResposta, [r.id]: '' };
+        respondendoId = '';
+      }
+      sincronizarRetornosComDados($state.snapshot(dados) as Dados);
+      await salvarAgora($state.snapshot(dados) as Dados);
+    }
+    catch (e)
+    {
+      erro = textoDoErro(e);
+    }
+    finally
+    {
+      salvandoTratativa = '';
+    }
+  }
 
   type Item = { codigo: string } & Publicacao;
   const chaveVisto = 'orbisos-retornos-visto';
@@ -189,9 +259,41 @@
           <h2>Dúvidas para responder</h2>
           <ul class="simples">
             {#each resumo.duvidas as d (d.id)}
-              <li>
-                <b>{d.nome}</b>: {pontos.find((p) => p.secaoId === d.secaoId && p.itemId === d.itemId)?.rotulo ?? d.secaoId}
-                <span class="dica">{hora(d.em)}</span>
+              {@const trat = tratativaDe(d)}
+              {@const vinculo = resumoCardVinculado(d)}
+              <li class:resolvida={trat?.status === 'resolvido' || trat?.status === 'arquivado'}>
+                <div>
+                  <b>{d.nome}</b>: {pontos.find((p) => p.secaoId === d.secaoId && p.itemId === d.itemId)?.rotulo ?? d.secaoId}
+                  <span class="dica">{hora(d.em)}</span>
+                  {#if vinculo}<span class="dica"> · {vinculo}</span>{/if}
+                  {#if trat?.status && trat.status !== 'aberto'}<span class="dica"> · {trat.status}</span>{/if}
+                  {#if trat?.resposta}<p class="resp-salva">Resposta: {trat.resposta}</p>{/if}
+                </div>
+                <div class="acoes-retorno">
+                  <button class="link" onclick={() => (respondendoId = respondendoId === d.id ? '' : (d.id ?? ''))}>responder</button>
+                  <button class="link" disabled={salvandoTratativa === d.id} onclick={() => salvarTratativa(d, trat?.status === 'resolvido' ? 'aberto' : 'resolvido')}>
+                    {trat?.status === 'resolvido' ? 'reabrir' : 'resolver'}
+                  </button>
+                  <button class="link" disabled={salvandoTratativa === d.id} onclick={() => salvarTratativa(d, trat?.status === 'arquivado' ? 'aberto' : 'arquivado')}>
+                    {trat?.status === 'arquivado' ? 'desarquivar' : 'arquivar'}
+                  </button>
+                </div>
+                {#if respondendoId === d.id && d.id}
+                  <div class="campo-resp">
+                    <input
+                      type="text"
+                      placeholder="Escreva a resposta e confirme"
+                      value={rascunhosResposta[d.id] ?? ''}
+                      oninput={(e) => (rascunhosResposta = { ...rascunhosResposta, [d.id!]: e.currentTarget.value })}
+                    />
+                    <button
+                      disabled={!(rascunhosResposta[d.id] ?? '').trim() || salvandoTratativa === d.id}
+                      onclick={() => salvarTratativa(d, 'resolvido', rascunhosResposta[d.id!])}
+                    >
+                      Enviar e resolver
+                    </button>
+                  </div>
+                {/if}
               </li>
             {/each}
           </ul>
@@ -217,10 +319,38 @@
                 </td>
                 <td>
                   {#each comentarios as c (c.id)}
-                    <p class="comentario" class:novo={c.em > desde}>
-                      <b>{c.nome}</b> <span class="dica">{hora(c.em)}</span><br />{c.texto}
-                      <button class="link" onclick={() => apagar(c)}>apagar</button>
-                    </p>
+                    {@const trat = tratativaDe(c)}
+                    {@const vinculo = resumoCardVinculado(c)}
+                    <div class="comentario" class:novo={c.em > desde} class:resolvida={trat?.status === 'resolvido' || trat?.status === 'arquivado'}>
+                      <b>{c.nome}</b> <span class="dica">{hora(c.em)}</span>{#if vinculo} <span class="dica">· {vinculo}</span>{/if}{#if trat?.status && trat.status !== 'aberto'} <span class="dica">· {trat.status}</span>{/if}<br />{c.texto}
+                      {#if trat?.resposta}<p class="resp-salva">Resposta: {trat.resposta}</p>{/if}
+                      <div class="acoes-retorno">
+                        <button class="link" onclick={() => (respondendoId = respondendoId === c.id ? '' : (c.id ?? ''))}>responder</button>
+                        <button class="link" disabled={salvandoTratativa === c.id} onclick={() => salvarTratativa(c, trat?.status === 'resolvido' ? 'aberto' : 'resolvido')}>
+                          {trat?.status === 'resolvido' ? 'reabrir' : 'resolver'}
+                        </button>
+                        <button class="link" disabled={salvandoTratativa === c.id} onclick={() => salvarTratativa(c, trat?.status === 'arquivado' ? 'aberto' : 'arquivado')}>
+                          {trat?.status === 'arquivado' ? 'desarquivar' : 'arquivar'}
+                        </button>
+                        <button class="link" onclick={() => apagar(c)}>apagar</button>
+                      </div>
+                      {#if respondendoId === c.id && c.id}
+                        <div class="campo-resp">
+                          <input
+                            type="text"
+                            placeholder="Escreva a resposta"
+                            value={rascunhosResposta[c.id] ?? ''}
+                            oninput={(e) => (rascunhosResposta = { ...rascunhosResposta, [c.id!]: e.currentTarget.value })}
+                          />
+                          <button
+                            disabled={!(rascunhosResposta[c.id] ?? '').trim() || salvandoTratativa === c.id}
+                            onclick={() => salvarTratativa(c, 'resolvido', rascunhosResposta[c.id!])}
+                          >
+                            Enviar e resolver
+                          </button>
+                        </div>
+                      {/if}
+                    </div>
                   {/each}
                 </td>
               </tr>
@@ -288,8 +418,25 @@
   {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--size-2);
+    gap: 8px;
   }
+  .acoes-retorno
+  {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 4px;
+  }
+  .campo-resp
+  {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .campo-resp input { flex: 1; min-width: 180px; }
+  .resp-salva { margin: 4px 0 0; font-size: 0.85rem; opacity: 0.85; }
+  .resolvida { opacity: 0.6; }
   .topo-detalhe
   {
     margin-bottom: var(--size-4);

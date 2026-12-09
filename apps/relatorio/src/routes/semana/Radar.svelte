@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { agoraLocal, estaConcluido, vencendoEm48h, type CardSnapshot } from '@supervisao/core';
-  import type { Dados, GovernancaSemana } from '#lib/armazenamento.ts';
+  import { agoraLocal, estaConcluido, somarDias, vencendoEm48h, type CardSnapshot } from '@supervisao/core';
+  import type { AcaoQuartaItem, Dados, GovernancaSemana } from '#lib/armazenamento.ts';
   import { copiar } from '#lib/saidas.ts';
   import { dataCurta } from '#lib/semana.ts';
   import { Button, DataTable, EmptyState, Input, Select, SideDrawer, StatusLozenge } from '#lib/ui/index.ts';
@@ -91,6 +91,65 @@
   let pausar = $state('');
   let editada = $state<string | undefined>();
   let copiado = $state(false);
+  let resumoCopiado = $state(false);
+  let feedbackQuarta = $state('');
+  let notasDestrave = $state<Record<string, string>>({});
+
+  function registrarAcaoQuarta(codigo: string, status: AcaoQuartaItem['status'], nota?: string)
+  {
+    const g = garantirGov();
+    const atual = g.acoesQuarta?.[codigo];
+    const textoNota = (nota ?? notasDestrave[codigo] ?? atual?.nota ?? '').trim();
+    g.acoesQuarta = {
+      ...g.acoesQuarta,
+      [codigo]: {
+        status,
+        ...(textoNota ? { nota: textoNota } : {}),
+        em: agoraLocal(),
+      },
+    };
+    if (status === 'adiado')
+    {
+      g.prazoAssumido = { ...g.prazoAssumido, [codigo]: somarDias(semana, 11) };
+    }
+    publicarGov();
+    gravarAgora();
+    feedbackQuarta = status === 'adiado'
+      ? `${codigo} movido para a próxima semana.`
+      : status === 'cobrado'
+        ? `Cobrança registrada para ${codigo}.`
+        : `${codigo} marcado como encaminhado.`;
+  }
+
+  async function cobrarItem(entrada: ItemRadar)
+  {
+    const resp = nome(dono(entrada.card)).split(' ')[0] ?? 'time';
+    const dep = gov.dependenciaPorItem?.[entrada.card.codigo];
+    const texto = dep
+      ? `Oi ${resp}, tudo bem? Como está o destrave de ${entrada.card.codigo} (${entrada.card.titulo || entrada.card.assunto || 'demanda'}), que depende de ${dep}? Precisamos alinhar ainda hoje para proteger o prazo da semana.`
+      : `Oi ${resp}, tudo bem? Como está o andamento de ${entrada.card.codigo} (${entrada.card.titulo || entrada.card.assunto || 'demanda'})? O prazo vence em ${entrada.diasUteis === 0 ? 'hoje' : `${entrada.diasUteis} dia(s) útil(is)`}. Precisa de algum destrave?`;
+    await copiar(texto);
+    registrarAcaoQuarta(entrada.card.codigo, 'cobrado');
+  }
+
+  async function copiarResumoQuarta()
+  {
+    const linhasResumo = itens.length
+      ? itens.map((entrada) =>
+      {
+        const acao = gov.acoesQuarta?.[entrada.card.codigo];
+        const statusTxt = acao ? ` [${acao.status}${acao.nota ? `: ${acao.nota}` : ''}]` : '';
+        return `- ${entrada.card.codigo} (${nome(dono(entrada.card)).split(' ')[0]}): ${entrada.card.titulo || entrada.card.assunto || 'Sem título'} | ${entrada.motivos.join(', ')}${statusTxt}`;
+      })
+      : ['- Nenhuma entrega em risco crítico na checagem de quarta.'];
+    const texto = [
+      `Resumo de quarta-feira (Radar das 48h) - Semana de ${dataCurta(semana)}`,
+      ...linhasResumo,
+    ].join('\n');
+    await copiar(texto);
+    resumoCopiado = true;
+    setTimeout(() => (resumoCopiado = false), 2200);
+  }
 
   const item = $derived(itens.find((entrada) => entrada.card.codigo === codigoAberto));
   const chamados = $derived(Math.max(0, Number(chamadosTexto) || 0));
@@ -166,27 +225,54 @@
 </script>
 
 <section class="bloco">
-  <p class="nota">{avisoLeitura}</p>
-  <h2>Entregas com prazo em até 2 dias úteis</h2>
-  <p class="nota">Entram as que têm menos de 50% das etapas feitas, bloqueio, ou impacto de Suporte Kitu crítico.</p>
+  <header class="topo-radar">
+    <div>
+      <p class="nota">{avisoLeitura}</p>
+      <h2>Entregas com prazo em até 2 dias úteis</h2>
+      <p class="nota">Entram as que têm menos de 50% das etapas feitas, bloqueio, ou impacto de Suporte Kitu crítico.</p>
+    </div>
+    <Button variant="secondary" size="compact" onclick={copiarResumoQuarta}>
+      {resumoCopiado ? 'Resumo copiado' : 'Copiar resumo de quarta'}
+    </Button>
+  </header>
+  {#if feedbackQuarta}<p class="nota" role="status">{feedbackQuarta}</p>{/if}
   {#if !itens.length}
     <EmptyState title="Nenhuma entrega na janela" text="Nenhum prazo nos próximos 2 dias úteis pede sinalização nesta leitura." />
   {:else}
     <ul>
       {#each itens as entrada (entrada.card.codigo)}
         {@const reneg = gov.renegociacoes?.[entrada.card.codigo]}
+        {@const acao = gov.acoesQuarta?.[entrada.card.codigo]}
         <li>
-          <div>
+          <div class="item-corpo">
             <p><strong>{entrada.card.codigo}</strong> {entrada.card.titulo || entrada.card.assunto || 'Sem título'}</p>
-            <p class="nota">{nome(dono(entrada.card))}. {entrada.diasUteis === 0 ? 'Vence hoje' : `Vence em ${entrada.diasUteis} ${entrada.diasUteis === 1 ? 'dia útil' : 'dias úteis'}`}.</p>
+            <p class="nota">
+              {nome(dono(entrada.card))}. {entrada.diasUteis === 0 ? 'Vence hoje' : `Vence em ${entrada.diasUteis} ${entrada.diasUteis === 1 ? 'dia útil' : 'dias úteis'}`}.
+              {#if acao} · Ação: <strong>{acao.status}</strong>{acao.nota ? ` (${acao.nota})` : ''}{/if}
+            </p>
             <div class="selos">
               {#each entrada.motivos as motivo (motivo)}
                 <StatusLozenge tone="warn">{motivo}</StatusLozenge>
               {/each}
               {#if reneg}<StatusLozenge tone="info">Renegociado (48h)</StatusLozenge>{/if}
             </div>
+            <div class="destrave-linha">
+              <Input
+                label={`Ação de destrave (${entrada.card.codigo})`}
+                value={notasDestrave[entrada.card.codigo] ?? acao?.nota ?? ''}
+                placeholder="Ex.: Cobrado retorno do cliente ou ajuste de escopo"
+                aodigitar={(valor) => (notasDestrave = { ...notasDestrave, [entrada.card.codigo]: valor })}
+              />
+              <div class="acoes-item">
+                <Button variant="ghost" size="compact" onclick={() => registrarAcaoQuarta(entrada.card.codigo, 'encaminhado')}>
+                  {acao?.status === 'encaminhado' ? 'Encaminhado' : 'Marcar encaminhado'}
+                </Button>
+                <Button variant="ghost" size="compact" onclick={() => cobrarItem(entrada)}>Cobrar</Button>
+                <Button variant="ghost" size="compact" onclick={() => registrarAcaoQuarta(entrada.card.codigo, 'adiado')}>Mover p/ próx. semana</Button>
+                <Button variant="secondary" size="compact" onclick={() => abrir(entrada)}>Gerar script (48h)</Button>
+              </div>
+            </div>
           </div>
-          <Button variant="ghost" onclick={() => abrir(entrada)}>Gerar script (48h)</Button>
         </li>
       {/each}
     </ul>
@@ -270,11 +356,25 @@
     border-bottom: 1px solid var(--color-line);
   }
   .selos,
-  .acoes
+  .acoes,
+  .topo-radar,
+  .acoes-item
   {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-8);
+  }
+  .topo-radar
+  {
+    align-items: end;
+    justify-content: space-between;
+  }
+  .item-corpo,
+  .destrave-linha
+  {
+    display: grid;
+    gap: var(--space-8);
+    width: 100%;
   }
   .script
   {

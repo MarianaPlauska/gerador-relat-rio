@@ -30,7 +30,7 @@
   const curto = (texto: string) => (texto.length > 18 ? `${texto.slice(0, 17)}…` : texto);
   const maximo = $derived(Math.max(1, ...series.flatMap((serie) => serie.values)));
   const alturaGrupo = $derived(series.length * (ALTURA_BARRA + ESPACO) + 10);
-  const altura = $derived(Math.max(200, categories.length * alturaGrupo + 8));
+  const altura = $derived(Math.max(72, categories.length * alturaGrupo + 10));
 </script>
 
 <figure>
@@ -82,8 +82,8 @@
     {
       display: block;
       width: 100%;
-      height: 200px;
-      max-height: 220px;
+      height: auto;
+      max-height: 210px;
     }
     .trilho { fill: var(--color-hover); }
     .barra[data-tone='accent'] { fill: var(--color-accent); }
