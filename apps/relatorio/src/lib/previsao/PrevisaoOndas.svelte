@@ -1,12 +1,14 @@
 <script lang="ts">
   import type { CardSnapshot, LinhaHistorico } from '@supervisao/core';
   import { Input, MetricCard, SegmentedControl } from '#lib/ui/index.ts';
+  import type { RegistroMemoriaSemana } from './memoriaHistorica.ts';
   import { montarMotorProbabilistico, type PontoLittle, type RegimeRecesso } from './motorProbabilistico.ts';
 
   let {
     semana,
     historico,
     cardsAbertos = [],
+    memoria = [],
     capacidadeTotal,
     numDevs,
     bufferPct,
@@ -18,6 +20,7 @@
     semana: string;
     historico: LinhaHistorico[];
     cardsAbertos?: CardSnapshot[];
+    memoria?: RegistroMemoriaSemana[];
     capacidadeTotal: number;
     numDevs: number;
     bufferPct: number;
@@ -41,6 +44,7 @@
     semana,
     historico,
     cardsAbertos,
+    memoria,
     capacidadeTotal,
     numDevs,
     bufferPct,
@@ -94,7 +98,7 @@
     <div>
       <h2>Previsão probabilística local</h2>
       <p class="nota">
-        Cálculo 100% local (sem IA externa) com 10.000 simulações baseadas na vazão {previsao.baseHistoricaSemanas >= 3 ? `das últimas ${previsao.baseHistoricaSemanas} semanas` : 'de referência da equipe'} (~{fmt(previsao.vazaoDiariaSistema)} entrega/d.u.).
+        Cálculo 100% local (sem IA externa) com 10.000 simulações baseadas na vazão {previsao.baseHistoricaSemanas >= 3 ? `de ${previsao.baseHistoricaSemanas} semanas acumuladas` : 'de referência da equipe'} (~{fmt(previsao.vazaoDiariaSistema)} entrega/d.u.){previsao.memoriaResumo.semanasRegistradas > 0 ? ` · ${previsao.memoriaResumo.semanasRegistradas} ${previsao.memoriaResumo.semanasRegistradas === 1 ? 'semana na memória histórica' : 'semanas na memória histórica'}` : ''}.
       </p>
     </div>
   </header>
@@ -283,8 +287,13 @@
       {/each}
     </div>
     <p class="nota">
-      Transição diária estimada: {previsao.markov.transicaoRiscoDiarioPct}% de chance de uma tarefa no prazo entrar em risco, e {previsao.markov.transicaoAtrasoDiarioPct}% de uma tarefa em risco atrasar no dia seguinte.
+      Transições estimadas: em andamento para atraso ({previsao.markov.transicaoAndamentoParaAtrasoPct}%), excedente para atraso ({previsao.markov.transicaoExcedenteParaAtrasoPct}%) e em risco para bloqueio/estouro ({previsao.markov.transicaoRiscoParaBloqueioPct}%).
     </p>
+    {#if previsao.markov.porModulo.length}
+      <p class="nota">
+        Módulos com maior recorrência de atraso: {previsao.markov.porModulo.map((m) => `${m.modulo} (${m.probAtrasoPct}%)`).join(' · ')}.
+      </p>
+    {/if}
   </div>
 </section>
 

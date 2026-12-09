@@ -1,6 +1,7 @@
 import { estaConcluido, type CardSnapshot, type LinhaHistorico } from '@supervisao/core';
 import { classificarDemanda } from '../governanca/classificacao.ts';
 import { horasDaDemanda } from '../visao.ts';
+import { resumirMemoriaAcumulada, type RegistroMemoriaSemana, type ResumoMemoriaAcumulada } from './memoriaHistorica.ts';
 
 export type RegimeRecesso = 'recesso_24_31' | 'vesperas_24_31' | 'so_natal';
 
@@ -48,6 +49,13 @@ export interface RiscoTipoMarkov
   quantidade: number;
 }
 
+export interface RiscoModuloMarkov
+{
+  modulo: string;
+  probAtrasoPct: number;
+  ocorrencias: number;
+}
+
 export interface ResultadoMarkov
 {
   probNoPrazoPct: number;
@@ -55,8 +63,12 @@ export interface ResultadoMarkov
   probEstouroPct: number;
   transicaoRiscoDiarioPct: number;
   transicaoAtrasoDiarioPct: number;
+  transicaoAndamentoParaAtrasoPct: number;
+  transicaoExcedenteParaAtrasoPct: number;
+  transicaoRiscoParaBloqueioPct: number;
   fatorPressao: number;
   porTipo: RiscoTipoMarkov[];
+  porModulo: RiscoModuloMarkov[];
   tipoMaiorRisco: string;
   explicacao: string;
 }
@@ -65,6 +77,7 @@ export interface RiscoMarkovCard
 {
   probAtrasoPct: number;
   nivel: 'baixo' | 'medio' | 'alto';
+  sinais: string[];
   explicacao: string;
 }
 
@@ -92,6 +105,7 @@ export interface ResultadoMotorProbabilistico
   impactoWip: ImpactoWipLittle;
   markov: ResultadoMarkov;
   explicacao: ExplicacaoSimplesMotor;
+  memoriaResumo: ResumoMemoriaAcumulada;
 }
 
 export type ResultadoPrevisaoOndas = ResultadoMotorProbabilistico;
@@ -258,11 +272,15 @@ export function simularMonteCarlo(
   };
 }
 
-function amostrasVazaoSistema(historico: LinhaHistorico[]): { sistema: number[]; total: number[]; semanasReais: number }
+function amostrasVazaoSistema(
+  historico: LinhaHistorico[],
+  memoriaVazao: number[] = [],
+): { sistema: number[]; total: number[]; semanasReais: number }
 {
-  const saidasReais = historico
+  const saidasSnapshots = historico
     .map((h) => h.saidas)
     .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
+  const saidasReais = [...saidasSnapshots, ...memoriaVazao.filter((v) => Number.isFinite(v) && v > 0)];
 
   if (saidasReais.length >= 3)
   {
@@ -431,9 +449,10 @@ export function calcularMarkovAtraso(opcoes: {
   excedenteHoras: number;
   excedenteCards: number;
   capacidadeTotal: number;
+  memoriaResumo?: ResumoMemoriaAcumulada;
 }): ResultadoMarkov
 {
-  const { historico, cardsAbertos, wipAtual, wipMeta, excedenteHoras, excedenteCards, capacidadeTotal } = opcoes;
+  const { historico, cardsAbertos, wipAtual, wipMeta, excedenteHoras, excedenteCards, capacidadeTotal, memoriaResumo } = opcoes;
   const abertas = cardsAbertos.filter((c) => !estaConcluido(c));
 
   const comPrazo = historico.filter((h) => h.prazoPct !== undefined);
@@ -444,7 +463,10 @@ export function calcularMarkovAtraso(opcoes: {
 
   const atrasadasAbertas = abertas.filter((c) => c.situacao === 'atrasado' || c.ritmoPainel === 'atrasado').length;
   const taxaAtrasoAtual = abertas.length ? atrasadasAbertas / abertas.length : taxaAtrasoHist;
-  const taxaBaseDesvio = taxaAtrasoHist * 0.6 + taxaAtrasoAtual * 0.4;
+  const ajusteDesvioMemoria = memoriaResumo && memoriaResumo.semanasRegistradas > 0
+    ? limitar((memoriaResumo.taxaDesvioHoras - 1) * 0.25, -0.05, 0.15)
+    : 0;
+  const taxaBaseDesvio = limitar(taxaAtrasoHist * 0.6 + taxaAtrasoAtual * 0.4 + ajusteDesvioMemoria, 0.05, 0.72);
 
   const razaoWip = wipMeta > 0 ? wipAtual / wipMeta : 1;
   const razaoExcedente = capacidadeTotal > 0 ? excedenteHoras / capacidadeTotal : 0;
@@ -455,10 +477,16 @@ export function calcularMarkovAtraso(opcoes: {
   const matrizDia = montarMatrizTransicao(taxaBaseDesvio, fatorPressao);
   const matrizSemana = elevarMatriz(matrizDia, 5);
   const linhaInicio = matrizSemana[0]!;
+  const linhaRisco = matrizSemana[1]!;
 
   const probNoPrazoPct = Math.round(linhaInicio[0]! * 100);
   const probEstouroPct = Math.round(linhaInicio[3]! * 100);
   const probAtrasoPct = Math.round(limitar((linhaInicio[2]! + linhaInicio[3]!) * 100, 5, 95));
+
+  const transicaoAndamentoParaAtrasoPct = probAtrasoPct;
+  const matrizExcedente = elevarMatriz(montarMatrizTransicao(taxaBaseDesvio, fatorPressao * 1.32), 5);
+  const transicaoExcedenteParaAtrasoPct = Math.round(limitar((matrizExcedente[0]![2]! + matrizExcedente[0]![3]!) * 100, 10, 96));
+  const transicaoRiscoParaBloqueioPct = Math.round(limitar((linhaRisco[2]! + linhaRisco[3]!) * 100, 10, 96));
 
   const pesosTipo: Record<'sistema' | 'ajustes' | 'suporte', { label: string; fator: number }> = {
     sistema: { label: 'Sistema', fator: 1.18 },
@@ -485,13 +513,30 @@ export function calcularMarkovAtraso(opcoes: {
     };
   });
 
+  const porModulo: RiscoModuloMarkov[] = Object.entries(memoriaResumo?.modulosRecorrentes ?? {})
+    .filter(([, dadosMod]) => dadosMod.total >= 2)
+    .map(([modulo, dadosMod]) =>
+    {
+      const mMod = elevarMatriz(
+        montarMatrizTransicao(taxaBaseDesvio * 0.45 + dadosMod.taxaAtraso * 0.55, fatorPressao),
+        5,
+      );
+      return {
+        modulo,
+        probAtrasoPct: Math.round(limitar((mMod[0]![2]! + mMod[0]![3]!) * 100, 8, 95)),
+        ocorrencias: dadosMod.total,
+      };
+    })
+    .sort((a, b) => b.probAtrasoPct - a.probAtrasoPct || b.ocorrencias - a.ocorrencias)
+    .slice(0, 4);
+
   const ordenados = [...porTipo].sort((a, b) => b.probAtrasoPct - a.probAtrasoPct);
   const tipoMaiorRisco = ordenados[0]?.label ?? 'Sistema';
 
   const trechoExcedente = excedenteCards > 0
     ? `com ${excedenteCards} ${excedenteCards === 1 ? 'tarefa fora do plano' : 'tarefas fora do plano'}`
     : 'sem tarefas fora do plano';
-  const explicacao = `Pelo histórico do projeto e ${trechoExcedente}, uma tarefa aberta hoje tem ${probAtrasoPct}% de chance de atrasar na semana e ${probEstouroPct}% de estourar o prazo. ${tipoMaiorRisco} concentra o maior risco (${ordenados[0]?.probAtrasoPct ?? probAtrasoPct}%).`;
+  const explicacao = `Pelo histórico acumulado e ${trechoExcedente}, uma tarefa em andamento tem ${transicaoAndamentoParaAtrasoPct}% de chance de atrasar e um excedente tem ${transicaoExcedenteParaAtrasoPct}%. ${tipoMaiorRisco} concentra o maior risco (${ordenados[0]?.probAtrasoPct ?? probAtrasoPct}%).`;
 
   return {
     probNoPrazoPct,
@@ -499,8 +544,12 @@ export function calcularMarkovAtraso(opcoes: {
     probEstouroPct,
     transicaoRiscoDiarioPct: Math.round(matrizDia[0]![1]! * 100),
     transicaoAtrasoDiarioPct: Math.round(matrizDia[1]![2]! * 100),
+    transicaoAndamentoParaAtrasoPct,
+    transicaoExcedenteParaAtrasoPct,
+    transicaoRiscoParaBloqueioPct,
     fatorPressao,
     porTipo,
+    porModulo,
     tipoMaiorRisco,
     explicacao,
   };
@@ -513,6 +562,11 @@ export function estimarRiscoMarkovCard(
     ehExcedente: boolean;
     prazoApertado: boolean;
     precisaFatiar: boolean;
+    dependenciaAberta?: boolean;
+    responsavelNome?: string;
+    diasFolgaPrazo?: number | undefined;
+    memoriaResumo?: ResumoMemoriaAcumulada;
+    excedentesSemana?: number;
   },
 ): RiscoMarkovCard
 {
@@ -520,48 +574,91 @@ export function estimarRiscoMarkovCard(
   const baseTipo = opcoes.markovProjeto.porTipo.find((t) => t.tipo === tipo)?.probAtrasoPct ?? opcoes.markovProjeto.probAtrasoPct;
 
   let prob = baseTipo;
-  const fatores: string[] = [];
+  const sinais: string[] = [];
 
   if (card.situacao === 'atrasado' || card.ritmoPainel === 'atrasado')
   {
     prob += 24;
-    fatores.push('já está em atraso');
+    sinais.push('já está em atraso');
   }
   else if (card.ritmoPainel === 'em_risco' || card.etapaAtualStatus === 'parada_na_fila')
   {
     prob += 14;
-    fatores.push('está parada ou em risco');
+    sinais.push('está parada ou em risco');
+  }
+
+  if (opcoes.dependenciaAberta)
+  {
+    prob += 16;
+    sinais.push('dependência aberta');
   }
 
   if (opcoes.prazoApertado)
   {
     prob += 15;
-    fatores.push('prazo antes da previsão');
+    sinais.push('prazo antes da previsão');
   }
+  else if (opcoes.diasFolgaPrazo !== undefined && opcoes.diasFolgaPrazo <= 1)
+  {
+    prob += 10;
+    sinais.push('folga curta de prazo');
+  }
+  else if (opcoes.diasFolgaPrazo !== undefined && opcoes.diasFolgaPrazo >= 5)
+  {
+    prob -= 6;
+  }
+
   if (opcoes.precisaFatiar)
   {
     prob += 12;
-    fatores.push('escopo grande para uma semana');
+    sinais.push('escopo grande para uma semana');
   }
   if (opcoes.ehExcedente)
   {
-    prob += 10;
-    fatores.push('entrou após o fechamento');
+    prob += 12;
+    sinais.push('entrou após o fechamento');
   }
+  else if ((opcoes.excedentesSemana ?? 0) >= 3)
+  {
+    prob += 6;
+    sinais.push('semana com muitos excedentes');
+  }
+
+  const modChave = (card.sistema ?? '').trim();
+  const histModulo = modChave ? opcoes.memoriaResumo?.modulosRecorrentes[modChave] : undefined;
+  if (histModulo && histModulo.total >= 2 && histModulo.taxaAtraso >= 0.4)
+  {
+    prob += 11;
+    sinais.push(`módulo ${modChave} com recorrência de atraso`);
+  }
+
+  const respChave = (opcoes.responsavelNome ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9/._-]+/g, ' ')
+    .trim();
+  const histResp = respChave ? opcoes.memoriaResumo?.responsaveisHistorico[respChave] : undefined;
+  if (histResp && histResp.total >= 3 && histResp.taxaAtraso >= 0.4)
+  {
+    prob += 8;
+    sinais.push('histórico recente de atraso na fila do responsável');
+  }
+
   if (horasDaDemanda(card) >= 16)
   {
     prob += 8;
-    fatores.push('carga alta em horas');
+    sinais.push('carga alta em horas');
   }
 
   const probAtrasoPct = Math.round(limitar(prob, 5, 96));
   const nivel: RiscoMarkovCard['nivel'] = probAtrasoPct >= 60 ? 'alto' : probAtrasoPct >= 35 ? 'medio' : 'baixo';
 
-  const explicacao = fatores.length
-    ? `Chance estimada de atraso: ${probAtrasoPct}% (${fatores.slice(0, 2).join(' e ')}).`
-    : `Chance estimada de atraso: ${probAtrasoPct}%, acompanhando a média de ${tipo}.`;
+  const explicacao = sinais.length
+    ? `Risco de atraso: ${probAtrasoPct}% (${sinais.slice(0, 3).join(', ')}).`
+    : `Risco de atraso: ${probAtrasoPct}%, dentro da média histórica de ${tipo}.`;
 
-  return { probAtrasoPct, nivel, explicacao };
+  return { probAtrasoPct, nivel, sinais, explicacao };
 }
 
 function ultimoDiaMes(ano: number, mes: number): string
@@ -574,6 +671,7 @@ export function montarMotorProbabilistico(opcoes: {
   semana: string;
   historico: LinhaHistorico[];
   cardsAbertos?: CardSnapshot[];
+  memoria?: RegistroMemoriaSemana[];
   capacidadeTotal: number;
   numDevs: number;
   bufferPct: number;
@@ -590,6 +688,7 @@ export function montarMotorProbabilistico(opcoes: {
     semana,
     historico,
     cardsAbertos = [],
+    memoria = [],
     capacidadeTotal,
     numDevs,
     bufferPct,
@@ -605,8 +704,9 @@ export function montarMotorProbabilistico(opcoes: {
   const capTotal = arred1(capacidadeTotal);
   const margemSuporte = arred1(capTotal * (bufferPct / 100));
   const capacidadePlanejavel = arred1(capTotal - margemSuporte);
+  const memoriaResumo = resumirMemoriaAcumulada(memoria);
 
-  const { sistema, total, semanasReais } = amostrasVazaoSistema(historico);
+  const { sistema, total, semanasReais } = amostrasVazaoSistema(historico, memoriaResumo.vazaoSemanalHistorica);
   const mediaSemanalSistema = sistema.reduce((s, n) => s + n, 0) / sistema.length;
   const mediaSemanalTotal = total.reduce((s, n) => s + n, 0) / total.length;
   const vazaoDiariaSistema = Math.round((mediaSemanalSistema / 5) * 100) / 100;
@@ -725,6 +825,7 @@ export function montarMotorProbabilistico(opcoes: {
     excedenteHoras,
     excedenteCards,
     capacidadeTotal: capTotal,
+    memoriaResumo,
   });
 
   const cabeNoSeguro = escopoOnda <= cenarioAtivo.p85;
@@ -753,6 +854,7 @@ export function montarMotorProbabilistico(opcoes: {
       leiDeLittle: impactoWip.explicacao,
       cadeiaMarkov: markov.explicacao,
     },
+    memoriaResumo,
   };
 }
 
