@@ -14,6 +14,7 @@ export default {
     '!src/routes/modelos/**',
     '!src/routes/vivos/**',
     '!src/routes/ler/**',
+    '!src/routes/dossie/**',
     'src/lib/brand/**',
     'src/lib/brand-lab/**',
     'src/lib/fluxo/**',

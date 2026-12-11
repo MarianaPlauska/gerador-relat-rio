@@ -1,0 +1,118 @@
+@page
+{
+  size: A4 portrait;
+  margin: 18mm 14mm;
+
+  @top-left
+  {
+    content: "OrbisOS | Dossiê Executivo Vivo";
+    font-family: var(--font-ui);
+    font-size: var(--font-size-2xs);
+    color: var(--color-muted);
+  }
+
+  @top-right
+  {
+    content: "Alinhamento de entregas";
+    font-family: var(--font-mono);
+    font-size: var(--font-size-2xs);
+    color: var(--color-muted);
+  }
+
+  @bottom-right
+  {
+    content: "Página " counter(page) " de " counter(pages);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-2xs);
+    color: var(--color-muted);
+  }
+}
+
+@page gantt
+{
+  size: A4 landscape;
+  margin: 12mm;
+
+  @top-left
+  {
+    content: "OrbisOS | Cronograma Executivo por Faixa";
+    font-family: var(--font-ui);
+    font-size: var(--font-size-2xs);
+    color: var(--color-muted);
+  }
+
+  @bottom-right
+  {
+    content: "Página " counter(page) " de " counter(pages);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-2xs);
+    color: var(--color-muted);
+  }
+}
+
+@media print
+{
+  :root
+  {
+    color-scheme: light;
+  }
+
+  body
+  {
+    background: var(--color-canvas);
+    background-image: none;
+  }
+
+  /* Oculta completamente o shell global, sidebar, header, barra de status e controles de edicao */
+  .moldura > header,
+  .moldura > aside,
+  .moldura > nav,
+  .moldura > footer,
+  .sem-impressao
+  {
+    display: none !important;
+  }
+
+  .moldura .miolo
+  {
+    padding: 0 !important;
+    min-height: auto !important;
+  }
+
+  .dossie-pagina
+  {
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .dossie-pagina svg,
+  .dossie-pagina .indicador-status,
+  .dossie-pagina .barra-gantt,
+  .dossie-pagina .barra-ok,
+  .dossie-pagina .barra-alerta,
+  .dossie-pagina .barra-risco
+  {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .dossie-pagina thead
+  {
+    display: table-header-group;
+  }
+
+  .dossie-pagina tr,
+  .dossie-pagina .bloco-grafico,
+  .dossie-pagina .bloco-parecer,
+  .dossie-pagina .bloco-resumo-ondas
+  {
+    break-inside: avoid;
+  }
+
+  .secao-gantt
+  {
+    page: gantt;
+    break-before: page;
+  }
+}

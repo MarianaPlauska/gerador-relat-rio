@@ -58,6 +58,7 @@ export const gruposMenu: GrupoMenu[] = [
     nome: 'Relatórios',
     icone: 'pdf',
     itens: [
+      { href: '/dossie', nome: 'Dossiê Executivo', dica: 'Documento vivo com simulador de ondas, parecer e PDF' },
       { href: '/relatorio', nome: 'Gerar relatório', dica: 'PDF, Excel e link ao vivo' },
       { href: '/vivos', nome: 'Links ao vivo', dica: 'Links públicos que atualizam sozinhos para a gestão' },
       { href: '/consultor', nome: 'Consultor de Métricas', dica: 'Auditoria cruzada do mês, AVANT e Git' },
