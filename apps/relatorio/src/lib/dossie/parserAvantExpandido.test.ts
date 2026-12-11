@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import {
+  calcularDiasUteisJanelaMes,
+  contarDiasUteisDossie,
+  criarItensBaselineDevKitu,
+  extrairChaveCard,
+  parseCsvAvantExpandido,
+} from './parserAvantExpandido.ts';
+import {
+  PARAMETROS_SIMULACAO_PADRAO,
+  ROTULOS_ONDA_DOSSIE,
+  ROTULOS_REGIME_CALENDARIO,
+} from './typesDossie.ts';
+
+describe('chave canônica e deduplicação do CSV expandido', () =>
+{
+  it('normaliza DEV-42 e DEV-042 para a mesma chave numérica inteira 42', () =>
+  {
+    expect(extrairChaveCard('DEV-42')).toEqual({ codigo: 'DEV-042', numeroUnico: 42 });
+    expect(extrairChaveCard('dev-0042')).toEqual({ codigo: 'DEV-042', numeroUnico: 42 });
+    expect(extrairChaveCard('DEV-359')).toEqual({ codigo: 'DEV-359', numeroUnico: 359 });
+    expect(extrairChaveCard('DEV-1042')).toEqual({ codigo: 'DEV-1042', numeroUnico: 1042 });
+  });
+
+  it('deduplica linhas repetidas e classifica ondas, feriados, sem dono e vazamento P2', () =>
+  {
+    const csv = [
+      'ID;Tipo;Abertura;Descricao;Status;Prioridade;Responsavel;Conclusao;Horas;Inicio;Vencimento;Situacao',
+      'DEV-42;Kitu Sistema;01/11/2026;CAT no Hub compromisso DEZ/26;Planejado;Prioridade 1;Mariana;;4,0;01/11/2026;18/12/2026;Vence em 15d',
+      'DEV-042;Kitu Sistema;01/11/2026;CAT no Hub compromisso DEZ/26 atualizado;Em andamento;Prioridade 1;Mariana Coutinho;;5,0;01/11/2026;18/12/2026;Vence em 15d',
+      'DEV-359;Infraestrutura;02/12/2026;Configurar ambiente Staging;Em andamento;Prioridade 1;Rodrigo Cinelli;;6,0;02/12/2026;11/12/2026;Em execucao',
+      'DEV-043;Kitu Sistema;03/11/2026;Acidente Biologico (aguardando GSH Daiane);Planejado;Prioridade 1;Rodrigo Cinelli;;4,0;03/11/2026;21/12/2026;Vence em 15d',
+      'DEV-027;Kitu Sistema;10/12/2026;Davita anexar resultado exame;Planejado;Prioridade 1;Nao consta;;;01/01/2027;01/01/2027;A iniciar',
+      'DEV-007;Kitu Sistema;19/10/2026;Octadesk no Kitu via API;Em execucao;Prioridade 2;Rodrigo Cinelli;;2,5;19/10/2026;01/02/2027;Em execucao',
+      'DEV-065;Kitu Sistema;10/12/2026;Fluxo de exames Carnaval;Planejado;Prioridade 1;Douglas Cerqueira;;3,0;05/02/2027;11/02/2027;A iniciar',
+      'DEV-999;Suporte Kitu;01/12/2026;Ajuste ja entregue;Resolvido;Prioridade 1;Douglas Cerqueira;05/12/2026;1,0;01/12/2026;05/12/2026;Concluido',
+    ].join('\n');
+
+    const resultado = parseCsvAvantExpandido(csv);
+    expect(resultado.resumo.abertosImportados).toBe(6);
+    expect(resultado.resumo.resolvidosIgnorados).toBe(1);
+    expect(resultado.resumo.duplicados).toEqual(['DEV-042']);
+
+    expect(resultado.mapaItens['DEV-042']?.onda).toBe('dezembro');
+    expect(resultado.mapaItens['DEV-042']?.horasNominais).toBe(5);
+    expect(resultado.mapaItens['DEV-359']?.onda).toBe('estabilizacao');
+    expect(resultado.mapaItens['DEV-043']?.onda).toBe('espera');
+    expect(resultado.mapaItens['DEV-007']?.onda).toBe('pausado_p2');
+    expect(resultado.mapaItens['DEV-007']?.vazamentoP2).toBe(true);
+
+    const dev027 = resultado.mapaItens['DEV-027'];
+    expect(dev027?.onda).toBe('janeiro');
+    expect(dev027?.semResponsavel).toBe(true);
+    expect(dev027?.semEstimativa).toBe(true);
+    expect(dev027?.diasUteis).toBe(0);
+    expect(dev027?.anomaliaData).toContain('01/01/2027');
+
+    expect(resultado.mapaItens['DEV-065']?.anomaliaData).toContain('Carnaval');
+  });
+});
+
+describe('calendário útil BR/RJ', () =>
+{
+  it('calcula exatamente os dias úteis de Dez/26 (a partir de 11/12) e Jan/27', () =>
+  {
+    expect(calcularDiasUteisJanelaMes('2026-12', '2026-12-11', { ...PARAMETROS_SIMULACAO_PADRAO, regime: 'recesso_21_31' })).toBe(6);
+    expect(calcularDiasUteisJanelaMes('2026-12', '2026-12-11', { ...PARAMETROS_SIMULACAO_PADRAO, regime: 'recesso_24_31' })).toBe(9);
+    expect(calcularDiasUteisJanelaMes('2026-12', '2026-12-11', { ...PARAMETROS_SIMULACAO_PADRAO, regime: 'sem_24_25_31' })).toBe(12);
+    expect(calcularDiasUteisJanelaMes('2026-12', '2026-12-11', { ...PARAMETROS_SIMULACAO_PADRAO, regime: 'so_natal' })).toBe(14);
+
+    expect(calcularDiasUteisJanelaMes('2027-01', '2027-01-01', { ...PARAMETROS_SIMULACAO_PADRAO, incluirFeriadoRj: true })).toBe(19);
+    expect(calcularDiasUteisJanelaMes('2027-01', '2027-01-01', { ...PARAMETROS_SIMULACAO_PADRAO, incluirFeriadoRj: false })).toBe(20);
+  });
+
+  it('desconta São Sebastião (20/01/2027) e Carnaval (08 e 09/02/2027)', () =>
+  {
+    expect(contarDiasUteisDossie('2027-01-20', '2027-01-20', { incluirFeriadoRj: true })).toBe(0);
+    expect(contarDiasUteisDossie('2027-01-20', '2027-01-20', { incluirFeriadoRj: false })).toBe(1);
+    expect(contarDiasUteisDossie('2027-02-08', '2027-02-10', { incluirFeriadoRj: true })).toBe(1);
+  });
+});
+
+describe('integridade de texto sem travessões e baseline DEV/KITU', () =>
+{
+  it('não contém travessões (— ou –) nos rótulos nem nos itens baseline', () =>
+  {
+    const baseline = criarItensBaselineDevKitu();
+    expect(baseline.itens.length).toBe(21);
+    const tudo = JSON.stringify({
+      baseline: baseline.itens,
+      ondas: ROTULOS_ONDA_DOSSIE,
+      regimes: ROTULOS_REGIME_CALENDARIO,
+    });
+    expect(tudo).not.toMatch(/[—–]/);
+  });
+});
