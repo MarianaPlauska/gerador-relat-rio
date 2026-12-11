@@ -30,7 +30,7 @@ function coletarTextosDiretoria(parecer: ReturnType<typeof gerarParecerAgente>):
     parecer.cruzamentoDezJan,
     ...parecer.gargalos,
     ...parecer.conflitos.flatMap((c) => [c.titulo, c.detalhe]),
-    ...parecer.recomendacoes.flatMap((r) => [r.titulo, r.impactoEsperado, r.impactoSimulado.resumoDelta]),
+    ...parecer.recomendacoes.flatMap((r) => [r.titulo, r.problemaCurto, r.ganhoAntesDepois, r.impactoEsperado, r.impactoSimulado.resumoDelta]),
     ...parecer.equipe.map((e) => `${e.nome} ${e.rotuloStatus}`),
     parecer.fila.explicacao,
     parecer.dezembro.rotuloNivel,

@@ -65,6 +65,8 @@ export interface RecomendacaoAgente
   tipoAcao: TipoAcaoRecomendada;
   eixoDecisao: 'foco_p2' | 'escopo_dezembro' | 'equilibrio_equipe' | 'higiene_agenda';
   titulo: string;
+  problemaCurto: string;
+  ganhoAntesDepois: string;
   impactoEsperado: string;
   codigosAfetados: string[];
   mutacoes: MutacaoItemRecomendada[];
@@ -905,12 +907,28 @@ export function gerarParecerAgente(
     });
 
     const listaCodigos = itensFuturosEmAndamento.map((i) => i.codigo).join(', ');
+    const ganhosP2: string[] = [];
+    for (const p of impactoSimulado.pessoasAfetadas.slice(0, 2))
+    {
+      ganhosP2.push(`${p.nome.split(' ')[0]}: ${fmtNumero(p.horasAntes)}h -> ${fmtNumero(p.horasDepois)}h`);
+    }
+    if (impactoSimulado.ganhoDiasUteis > 0)
+    {
+      ganhosP2.push(`Espera: ${fmtNumero(impactoSimulado.tempoFilaAntesDias)}d -> ${fmtNumero(impactoSimulado.tempoFilaDepoisDias)}d`);
+    }
+    if (!ganhosP2.length)
+    {
+      ganhosP2.push(`Carga ativa: ${fmtNumero(impactoSimulado.horasAtivasAntes)}h -> ${fmtNumero(impactoSimulado.horasAtivasDepois)}h`);
+    }
+
     recomendacoes.push({
       id: 'rec-pausar-p2',
       ordem: recomendacoes.length + 1,
       tipoAcao: 'pausar_p2',
       eixoDecisao: 'foco_p2',
       titulo: limpar(`Estancar ${itensFuturosEmAndamento.length} ${itensFuturosEmAndamento.length === 1 ? 'demanda futura' : 'demandas futuras'} (${listaCodigos}) até fechar dezembro`),
+      problemaCurto: limpar(`${donoTexto} tem ${itensFuturosEmAndamento.length} ${itensFuturosEmAndamento.length === 1 ? 'tarefa de Fev/Mar aberta' : 'tarefas de Fev/Mar abertas'} consumindo ${fmtNumero(horasProjetadas)}h da semana (${listaCodigos}).`),
+      ganhoAntesDepois: limpar(ganhosP2.join(' · ')),
       impactoEsperado: limpar(
         `Libera ${fmtNumero(horasProjetadas)}h projetadas de ${donoTexto} e reduz a espera média por entrega de ${fmtNumero(impactoSimulado.tempoFilaAntesDias)} para ${fmtNumero(impactoSimulado.tempoFilaDepoisDias)} dias úteis.`,
       ),
@@ -958,12 +976,23 @@ export function gerarParecerAgente(
       });
 
       const listaCodigos = candidatas.map((c) => c.codigo).join(', ');
+      const ganhosCorte = [
+        `Chance: ${dezembro.chanceCumprimentoPct}% -> ${impactoSimulado.chanceDezembroDepoisPct}%`,
+        `Entregas Dez: ${impactoSimulado.entregasDezembroAntes} -> ${impactoSimulado.entregasDezembroDepois}`,
+      ];
+      if (impactoSimulado.horasLiberadas > 0)
+      {
+        ganhosCorte.push(`Carga: ${fmtNumero(impactoSimulado.horasAtivasAntes)}h -> ${fmtNumero(impactoSimulado.horasAtivasDepois)}h`);
+      }
+
       recomendacoes.push({
         id: 'rec-mover-excesso-janeiro',
         ordem: recomendacoes.length + 1,
         tipoAcao: 'mover_excesso_janeiro',
         eixoDecisao: 'escopo_dezembro',
         titulo: limpar(`Reprogramar ${candidatas.length} ${candidatas.length === 1 ? 'entrega' : 'entregas'} sem trava contratual para janeiro (${listaCodigos})`),
+        problemaCurto: limpar(`Dezembro tem ${dezembro.entregasPlanejadas} entregas para um teto seguro de ${dezembro.limiteSeguroEntregas} nos ${dezembro.diasUteis} dias úteis restantes (${listaCodigos} podem ir para janeiro).`),
+        ganhoAntesDepois: limpar(ganhosCorte.join(' · ')),
         impactoEsperado: limpar(
           `Eleva a chance de cumprir dezembro de ${dezembro.chanceCumprimentoPct}% para ${impactoSimulado.chanceDezembroDepoisPct}% e alivia ${fmtNumero(impactoSimulado.horasLiberadas)}h projetadas da janela pré-recesso.`,
         ),
@@ -1033,12 +1062,18 @@ export function gerarParecerAgente(
         filaAntes: fila,
       });
 
+      const ganhosTroca = impactoSimulado.pessoasAfetadas
+        .map((p) => `${p.nome.split(' ')[0]}: ${fmtNumero(p.horasAntes)}h -> ${fmtNumero(p.horasDepois)}h`)
+        .join(' · ');
+
       recomendacoes.push({
         id: 'rec-redistribuir-carga',
         ordem: recomendacoes.length + 1,
         tipoAcao: 'redistribuir_carga',
         eixoDecisao: 'equilibrio_equipe',
         titulo: limpar(`Transferir ${itemTransferir.codigo} (${itemTransferir.titulo}) de ${origemSobrecarregada.nome.split(' ')[0]} para ${destinoLivre.nome.split(' ')[0]}`),
+        problemaCurto: limpar(`${origemSobrecarregada.nome.split(' ')[0]} está acima do limite semanal (${fmtNumero(origemSobrecarregada.horasProjetadasAtivas)}h / ${fmtNumero(origemSobrecarregada.capacidadeSaudavelHoras)}h) enquanto ${destinoLivre.nome.split(' ')[0]} tem margem disponível.`),
+        ganhoAntesDepois: limpar(ganhosTroca || `${origemSobrecarregada.nome.split(' ')[0]}: menos ${fmtNumero(horasItemProj)}h`),
         impactoEsperado: limpar(
           `Redistribui ${fmtNumero(horasItemProj)}h projetadas na semana sem adiar a entrega de dezembro (${impactoSimulado.resumoDelta}).`,
         ),
@@ -1075,12 +1110,19 @@ export function gerarParecerAgente(
       });
 
       const codigos = semDonoDezembro.map((i) => i.codigo).join(', ');
+      const pDestino = impactoSimulado.pessoasAfetadas.find((p) => mesmoResponsavelDossie(p.nome, destino.nome));
+      const ganhoAlocar = pDestino
+        ? `Sem dono em Dez: ${semDonoDezembro.length} -> 0 · ${destino.nome.split(' ')[0]}: ${fmtNumero(pDestino.horasAntes)}h -> ${fmtNumero(pDestino.horasDepois)}h`
+        : `Sem dono em Dez: ${semDonoDezembro.length} -> 0`;
+
       recomendacoes.push({
         id: 'rec-alocar-sem-dono',
         ordem: recomendacoes.length + 1,
         tipoAcao: 'alocar_sem_dono',
         eixoDecisao: 'equilibrio_equipe',
         titulo: limpar(`Atribuir ${codigos} para ${destino.nome}`),
+        problemaCurto: limpar(`${codigos} está prevista para dezembro sem responsável definido e pode travar antes do recesso.`),
+        ganhoAntesDepois: limpar(ganhoAlocar),
         impactoEsperado: limpar(
           `Elimina demanda sem responsável em dezembro aproveitando a disponibilidade de ${destino.nome.split(' ')[0]} (${destino.percentualUso}% de uso atual).`,
         ),
@@ -1136,12 +1178,15 @@ export function gerarParecerAgente(
       filaAntes: fila,
     });
 
+    const codigosFeriado = itensFeriadoCritico.map((i) => i.codigo).join(', ');
     recomendacoes.push({
       id: 'rec-corrigir-feriado',
       ordem: recomendacoes.length + 1,
       tipoAcao: 'corrigir_feriado',
       eixoDecisao: 'higiene_agenda',
-      titulo: limpar(`Corrigir datas marcadas em feriado (${itensFeriadoCritico.map((i) => i.codigo).join(', ')})`),
+      titulo: limpar(`Corrigir datas marcadas em feriado (${codigosFeriado})`),
+      problemaCurto: limpar(`${codigosFeriado} tem prazo agendado em feriado ou dia sem expediente (${primeiro.anomaliaData}).`),
+      ganhoAntesDepois: limpar(`Datas inválidas: ${itensFeriadoCritico.length} -> 0 · Janela útil: 0d -> 2d úteis`),
       impactoEsperado: limpar(
         'Move entregas agendadas em feriados ou fins de semana para o próximo dia útil válido no calendário.',
       ),

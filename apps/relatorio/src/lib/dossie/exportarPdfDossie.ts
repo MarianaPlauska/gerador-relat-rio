@@ -129,6 +129,12 @@ function prepararSvgParaVetorPdf(origem: SVGSVGElement): {
         el.setAttribute('font-weight', 'normal');
         el.setAttribute('fill', CORES_PDF.ink);
       }
+      else if (cl.contains('texto-bloco'))
+      {
+        el.setAttribute('font-size', '9.5');
+        el.setAttribute('font-weight', 'bold');
+        el.setAttribute('fill', '#ffffff');
+      }
       else if (cl.contains('valor-barra'))
       {
         el.setAttribute('font-size', '9.5');
@@ -358,9 +364,38 @@ export async function exportarPdfDossieCliente(opcoes: {
     cursorY += 5;
   };
 
+  const renderizarSvgVetorial = async (
+    svgEl: SVGSVGElement,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ): Promise<void> =>
+  {
+    let hospedeiro: HTMLDivElement | undefined;
+    if (typeof document !== 'undefined' && !svgEl.isConnected && document.body)
+    {
+      hospedeiro = document.createElement('div');
+      hospedeiro.setAttribute(
+        'style',
+        'position:fixed;left:-9999px;top:0;width:1200px;height:800px;opacity:0;pointer-events:none;overflow:hidden;',
+      );
+      hospedeiro.appendChild(svgEl);
+      document.body.appendChild(hospedeiro);
+    }
+    try
+    {
+      await svg2pdf(svgEl, doc, { x, y, width, height });
+    }
+    finally
+    {
+      hospedeiro?.remove();
+    }
+  };
+
   // 1. Cabecalho editorial com marca vetorial Orbis (Opcao A)
   const svgMarca = criarSvgMarcaOrbis();
-  await svg2pdf(svgMarca, doc, { x: margemX, y: cursorY - 3.5, width: 4.5, height: 4.5 });
+  await renderizarSvgVetorial(svgMarca, margemX, cursorY - 3.5, 4.5, 4.5);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
@@ -514,11 +549,42 @@ export async function exportarPdfDossieCliente(opcoes: {
     });
   }
 
-  // 6. Graficos executivos vetoriais via svg2pdf.js
+  // 6. Regua de blocos proporcionais por pessoa + graficos executivos vetoriais via svg2pdf.js
   const raizBusca = containerEl ?? document;
+  const barrasPessoas = [...raizBusca.querySelectorAll('svg[data-pdf-svg="regua-pessoa"]')] as SVGSVGElement[];
+  if (barrasPessoas.length > 0)
+  {
+    desenharDivisorSecao('Carga semanal por pessoa (blocos proporcionais às horas)');
+    for (const barraEl of barrasPessoas)
+    {
+      const nomePessoa = barraEl.getAttribute('data-pessoa-nome') ?? 'Equipe';
+      const resumoPessoa = barraEl.getAttribute('data-pessoa-resumo') ?? '';
+      const { svg, larguraVb, alturaVb } = prepararSvgParaVetorPdf(barraEl);
+      const largMm = larguraUtil();
+      const altMm = Math.min(14, Math.max(8.5, (alturaVb / larguraVb) * largMm));
+      garantirEspaco(altMm + 7);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.3);
+      definirCorTexto(CORES_PDF.ink);
+      doc.text(textoSeguroPdfDossie(nomePessoa), margemX, cursorY);
+
+      if (resumoPessoa)
+      {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.8);
+        definirCorTexto(CORES_PDF.muted);
+        doc.text(textoSeguroPdfDossie(resumoPessoa), margemX + largMm, cursorY, { align: 'right' });
+      }
+      cursorY += 1.6;
+
+      await renderizarSvgVetorial(svg, margemX, cursorY, largMm, altMm);
+      cursorY += altMm + 3;
+    }
+  }
+
   const svgsExecutivos = [
     { seletor: 'svg[data-pdf-svg="capacidade"]', titulo: 'Capacidade segura: dezembro e janeiro' },
-    { seletor: 'svg[data-pdf-svg="equipe"]', titulo: 'Equilíbrio de carga semanal por pessoa' },
     { seletor: 'svg[data-pdf-svg="fila"]', titulo: 'Tempo médio de espera por entrega (frentes simultâneas)' },
   ];
 
@@ -545,12 +611,7 @@ export async function exportarPdfDossieCliente(opcoes: {
       doc.text(textoSeguroPdfDossie(item.titulo), margemX, cursorY);
       cursorY += 2.2;
 
-      await svg2pdf(svg, doc, {
-        x: margemX,
-        y: cursorY,
-        width: largMm,
-        height: altMm,
-      });
+      await renderizarSvgVetorial(svg, margemX, cursorY, largMm, altMm);
       cursorY += altMm + 4.5;
     }
   }
@@ -575,7 +636,7 @@ export async function exportarPdfDossieCliente(opcoes: {
     });
   }
 
-  // 8. Visao completa: Cronograma Gantt em paisagem (vetorial via svg2pdf) + tabela detalhada
+  // 8. Cronograma Gantt em paisagem (vetorial via svg2pdf) + tabela detalhada
   const svgGanttDom = raizBusca.querySelector('svg[data-pdf-svg="gantt"]') as SVGSVGElement | null;
   if (profundidade === 'completa' && svgGanttDom)
   {
@@ -603,12 +664,7 @@ export async function exportarPdfDossieCliente(opcoes: {
       largSvgMm = (larguraVb / alturaVb) * altSvgMm;
     }
 
-    await svg2pdf(svg, doc, {
-      x: margemX,
-      y: cursorY,
-      width: largSvgMm,
-      height: altSvgMm,
-    });
+    await renderizarSvgVetorial(svg, margemX, cursorY, largSvgMm, altSvgMm);
   }
 
   if (profundidade === 'completa' && itensOrdenados.length > 0)
