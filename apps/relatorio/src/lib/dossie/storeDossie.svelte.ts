@@ -1,4 +1,4 @@
-import type { CardSnapshot, Pessoa } from '@supervisao/core';
+import { semAcento, type CardSnapshot, type Pessoa } from '@supervisao/core';
 import { firebaseConfig } from '../firebaseConfig.ts';
 import {
   chaveDoEspaco,
@@ -11,6 +11,7 @@ import {
   uidAtual,
 } from '../nuvem.svelte.ts';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
+import { mesmoResponsavelDossie } from './agenteDecisao.ts';
 import {
   converterCardsSnapshotParaItensDossie,
   criarItensBaselineDevKitu,
@@ -245,6 +246,30 @@ function resumirMudancasTexto(mudancas: MudancaRevisaoDossie[], versaoAnterior: 
   return limparTexto(`Em relação à ${versaoAnterior}: ${partes.join(', ')}.`);
 }
 
+function sincronizarEquipeComItens(
+  equipeBase: CapacidadePessoaDossie[],
+  mapaItens: Record<string, ItemDossie>,
+): CapacidadePessoaDossie[]
+{
+  const resultado = clonar(equipeBase);
+  for (const item of Object.values(mapaItens))
+  {
+    const nome = limparTexto(item.responsavel);
+    if (!nome) continue;
+    const jaExiste = resultado.some((p) => mesmoResponsavelDossie(nome, p.nome));
+    if (!jaExiste)
+    {
+      const idBase = semAcento(nome).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || gerarUuidDossie();
+      resultado.push({
+        id: idBase,
+        nome,
+        horasSemanais: 40,
+      });
+    }
+  }
+  return resultado;
+}
+
 function recalcularTodosItens(dossie: DossieVivo): DossieVivo
 {
   const itensAtualizados: Record<string, ItemDossie> = {};
@@ -466,7 +491,7 @@ class StoreDossieVivo
       ordemCodigos = baseline.ordemCodigos;
     }
 
-    const equipe: CapacidadePessoaDossie[] = opcoes.equipe?.length
+    const equipeInicial: CapacidadePessoaDossie[] = opcoes.equipe?.length
       ? clonar(opcoes.equipe)
       : opcoes.pessoasProjeto?.length
         ? opcoes.pessoasProjeto.map((p) => ({
@@ -475,6 +500,7 @@ class StoreDossieVivo
             horasSemanais: p.capacidadeHorasSemana || 40,
           }))
         : clonar(EQUIPE_PADRAO_DEV);
+    const equipe = sincronizarEquipeComItens(equipeInicial, mapaItens);
 
     const narrativaExecutiva: NarrativaExecutivaDossie = {
       abertura: 'Documento vivo para alinhamento de entregas, capacidade da equipe e combinados de prazo.',
@@ -833,6 +859,7 @@ class StoreDossieVivo
     const mesclado: ItemDossie = {
       ...atual,
       ...mudancas,
+      ...(mudancas.horasNominais !== undefined ? { origemHoras: 'informada' } : {}),
     };
     if (mudancas.inicio === '') delete mesclado.inicio;
     if (mudancas.vencimento === '') delete mesclado.vencimento;
@@ -888,14 +915,21 @@ class StoreDossieVivo
     this.agendarAutosave();
   }
 
-  importarCsvParaDossieAtivo(csvTexto: string): ResumoImportacaoAvant | undefined
+  importarCsvParaDossieAtivo(
+    csvTexto: string,
+    opcoes: { dataReferencia?: string } = {},
+  ): ResumoImportacaoAvant | undefined
   {
     const doc = this.estado.ativo;
     if (!doc || somenteLeitura()) return undefined;
+    const novaDataRef = opcoes.dataReferencia && /^\d{4}-\d{2}-\d{2}$/.test(opcoes.dataReferencia)
+      ? opcoes.dataReferencia
+      : doc.dataReferencia;
+
     const parsed = parseCsvAvantExpandido(csvTexto, {
       prefixo: doc.projeto.split('/')[0] || 'DEV',
       parametros: doc.parametros,
-      dataReferencia: doc.dataReferencia,
+      dataReferencia: novaDataRef,
     });
 
     const preservados: Record<string, ItemDossie> = {};
@@ -903,7 +937,7 @@ class StoreDossieVivo
     {
       const antigo = doc.itens[codigo];
       preservados[codigo] = antigo?.notaDecisao
-        ? recalcularItemDossie({ ...novo, notaDecisao: antigo.notaDecisao }, doc.parametros, doc.dataReferencia)
+        ? recalcularItemDossie({ ...novo, notaDecisao: antigo.notaDecisao }, doc.parametros, novaDataRef)
         : novo;
     }
 
@@ -912,8 +946,10 @@ class StoreDossieVivo
       `${Object.keys(doc.itens).length} item(ns)`,
       `${parsed.resumo.abertosImportados} item(ns) importado(s) do CSV expandido`,
     );
+    doc.dataReferencia = novaDataRef;
     doc.itens = preservados;
     doc.ordemCodigos = parsed.ordemCodigos;
+    doc.equipe = sincronizarEquipeComItens(doc.equipe, preservados);
     this.agendarAutosave();
     return parsed.resumo;
   }

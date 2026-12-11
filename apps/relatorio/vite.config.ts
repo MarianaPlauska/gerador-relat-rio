@@ -50,6 +50,9 @@ export default defineConfig({
     ouvirIa('/api/ia/organizar', organizar, 'Não consegui organizar o texto.'),
     ouvirIa('/api/ia/meta', proporMeta, 'Não consegui propor a meta.'),
     ouvirIa('/api/ia/diretoria', redigirDiretoria, 'Não consegui redigir a diretoria.'),
-    sveltekit({ adapter: adapter({ pages: 'build', assets: 'build', fallback: '200.html' }) }),
+    sveltekit({
+      paths: { relative: false },
+      adapter: adapter({ pages: 'build', assets: 'build', fallback: '200.html' }),
+    }),
   ],
 });

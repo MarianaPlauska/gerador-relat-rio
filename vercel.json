@@ -5,8 +5,11 @@
   "buildCommand": "npm run build",
   "outputDirectory": "apps/relatorio/build",
   "cleanUrls": true,
+  "trailingSlash": false,
   "rewrites": [
-    { "source": "/dossie/:id", "destination": "/200.html" }
+    { "source": "/dossie/:id", "destination": "/200" },
+    { "source": "/dossie/:id/:rest*", "destination": "/200" },
+    { "source": "/((?!api/|_app/|favicon\\.svg).*)", "destination": "/200" }
   ],
   "functions": {
     "api/admin.py": {

@@ -16,13 +16,11 @@
     equipe: CapacidadePessoaDossie[];
     parametros: ParametrosSimulacao;
     dataReferencia: string;
-    modoEdicao?: boolean;
-    aoAtualizarItem?: (
+    aoSimularMudancaItem?: (
       codigo: string,
-      mudancas: Partial<Pick<ItemDossie, 'onda' | 'responsavel' | 'notaDecisao'>>,
+      mudancas: Partial<Pick<ItemDossie, 'onda' | 'responsavel' | 'vencimento' | 'notaDecisao'>>,
+      resumoAcao: string,
     ) => void;
-    aoFocarCampo?: (chave: string) => void;
-    aoLiberarCampo?: (chave: string) => void;
   }
 
   let {
@@ -30,21 +28,28 @@
     equipe,
     parametros,
     dataReferencia,
-    modoEdicao = false,
-    aoAtualizarItem,
-    aoFocarCampo,
-    aoLiberarCampo,
+    aoSimularMudancaItem,
   }: Props = $props();
 
-  let itemDestacado = $state<ItemDossie | undefined>(undefined);
+  let codigoFocado = $state<string | undefined>(undefined);
+  let codigoHover = $state<string | undefined>(undefined);
+
+  const itemAtivo = $derived.by(() =>
+  {
+    const alvo = codigoFocado ?? codigoHover;
+    if (!alvo) return undefined;
+    return itens.find((i) => i.codigo === alvo);
+  });
 
   const LARGURA_TOTAL = 960;
-  const COLUNA_ROTULO = 268;
+  const COLUNA_ROTULO = 276;
   const MARGEM_DIREITA = 24;
-  const ALTURA_CABECALHO = 42;
-  const ALTURA_GRUPO = 26;
-  const ALTURA_LINHA = 28;
+  const ALTURA_CABECALHO = 38;
+  const ALTURA_GRUPO = 24;
+  const ALTURA_LINHA = 25;
   const LARGURA_EIXO = LARGURA_TOTAL - COLUNA_ROTULO - MARGEM_DIREITA;
+
+  const fmt = (n: number): string => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
   function dataUtc(iso: string): Date
   {
@@ -57,7 +62,6 @@
     return `${texto.slice(0, limite - 1).trim()}...`;
   }
 
-  // Dominio temporal automatico com folga de 3 dias nas pontas
   const dominioDatas = $derived.by(() =>
   {
     const datas: string[] = [dataReferencia || '2026-12-10', '2026-12-01', '2027-01-31'];
@@ -147,7 +151,7 @@
   });
 
   type LinhaGantt =
-    | { tipo: 'grupo'; onda: OndaDossie; rotulo: string; total: number; y: number }
+    | { tipo: 'grupo'; onda: OndaDossie; rotulo: string; total: number; horasProj: number; y: number }
     | {
         tipo: 'item';
         item: ItemDossie;
@@ -170,11 +174,14 @@
       const grupo = itens.filter((i) => i.onda === onda);
       if (!grupo.length) continue;
 
+      const horasProj = grupo.reduce((s, i) => s + (i.horasNominais ?? 0), 0) * parametros.fatorMargem;
+
       linhas.push({
         tipo: 'grupo',
         onda,
         rotulo: ROTULOS_ONDA_DOSSIE[onda],
         total: grupo.length,
+        horasProj,
         y: yAtual,
       });
       yAtual += ALTURA_GRUPO;
@@ -192,7 +199,9 @@
           && item.vencimento < dataReferencia
           && (item.onda === 'dezembro' || item.onda === 'estabilizacao'),
         );
-        const anomalia = Boolean(item.anomaliaData && (item.diasUteis === 0 || /feriado|expediente|anterior/i.test(item.anomaliaData)));
+        const anomalia = Boolean(
+          item.anomaliaData && (item.diasUteis === 0 || /feriado|expediente|anterior/i.test(item.anomaliaData)),
+        );
 
         linhas.push({
           tipo: 'item',
@@ -209,7 +218,7 @@
 
     return {
       linhas,
-      alturaTotal: Math.max(140, yAtual + 16),
+      alturaTotal: Math.max(130, yAtual + 12),
     };
   });
 
@@ -227,9 +236,9 @@
 <section class="gantt-ondas secao-gantt" aria-label="Cronograma executivo por faixa de entrega">
   <header class="topo-gantt">
     <div>
-      <h3 class="titulo-gantt">Cronograma por faixa de entrega</h3>
+      <h2 class="titulo-gantt">Cronograma por faixa, pessoa e vencimento</h2>
       <p class="subtitulo-gantt">
-        Linha vertical marca a data de referência ({formatarDataBrDossie(dataReferencia)}). Faixas sombreadas indicam recesso e feriados.
+        Referência em {formatarDataBrDossie(dataReferencia)} · Clique em qualquer demanda no gráfico para simular troca de responsável, faixa ou prazo.
       </p>
     </div>
     <div class="legenda-gantt" aria-label="Legenda do cronograma">
@@ -243,13 +252,13 @@
   <div class="moldura-svg">
     <svg
       class="svg-gantt"
+      data-pdf-svg="gantt"
       viewBox={`0 0 ${LARGURA_TOTAL} ${layoutGantt.alturaTotal}`}
       role="img"
       aria-label="Cronograma Gantt das demandas agrupadas por faixa"
     >
-      <!-- Cabecalho de datas -->
       <rect x="0" y="0" width={LARGURA_TOTAL} height={ALTURA_CABECALHO} class="fundo-cabecalho" />
-      <text x="12" y="26" class="texto-cabecalho">Demanda e responsável</text>
+      <text x="12" y="23" class="texto-cabecalho">Demanda e responsável</text>
 
       {#each marcasTempo as marca (marca.chave)}
         <line
@@ -259,10 +268,9 @@
           y2={layoutGantt.alturaTotal}
           class="linha-grade"
         />
-        <text x={marca.x} y="26" text-anchor="middle" class="texto-tick">{marca.rotulo}</text>
+        <text x={marca.x} y="23" text-anchor="middle" class="texto-tick">{marca.rotulo}</text>
       {/each}
 
-      <!-- Faixas de feriados e recesso -->
       {#each faixasFeriado as faixa (faixa.id)}
         <rect
           x={faixa.x}
@@ -271,24 +279,33 @@
           height={layoutGantt.alturaTotal - ALTURA_CABECALHO}
           class="faixa-feriado"
         />
-        <text x={faixa.x + 3} y={ALTURA_CABECALHO + 11} class="rotulo-feriado">{faixa.rotulo}</text>
+        <text x={faixa.x + 3} y={ALTURA_CABECALHO + 10} class="rotulo-feriado">{faixa.rotulo}</text>
       {/each}
 
-      <!-- Linhas agrupadas por faixa -->
-      {#each layoutGantt.linhas as linha, idx (linha.tipo === 'grupo' ? `g-${linha.onda}` : `i-${linha.item.codigo}`)}
+      {#each layoutGantt.linhas as linha (linha.tipo === 'grupo' ? `g-${linha.onda}` : `i-${linha.item.codigo}`)}
         {#if linha.tipo === 'grupo'}
           <rect x="0" y={linha.y} width={LARGURA_TOTAL} height={ALTURA_GRUPO} class="faixa-grupo" />
-          <text x="12" y={linha.y + 17} class="texto-grupo">
-            {linha.rotulo} ({linha.total})
+          <text x="12" y={linha.y + 16} class="texto-grupo">
+            {linha.rotulo} ({linha.total} · {fmt(linha.horasProj)}h proj.)
           </text>
         {:else}
           <g
-            role="group"
+            role="button"
+            tabindex="0"
             aria-label={`${linha.item.codigo}: ${linha.item.titulo}`}
             class="linha-item"
-            class:destacada={itemDestacado?.codigo === linha.item.codigo}
-            onmouseenter={() => (itemDestacado = linha.item)}
-            onmouseleave={() => (itemDestacado = undefined)}
+            class:destacada={itemAtivo?.codigo === linha.item.codigo}
+            onmouseenter={() => (codigoHover = linha.item.codigo)}
+            onmouseleave={() => (codigoHover = undefined)}
+            onclick={() => (codigoFocado = codigoFocado === linha.item.codigo ? undefined : linha.item.codigo)}
+            onkeydown={(e) =>
+            {
+              if (e.key === 'Enter' || e.key === ' ')
+              {
+                e.preventDefault();
+                codigoFocado = codigoFocado === linha.item.codigo ? undefined : linha.item.codigo;
+              }
+            }}
           >
             <line
               x1="0"
@@ -297,20 +314,20 @@
               y2={linha.y + ALTURA_LINHA}
               class="divisor-linha"
             />
-            <text x="12" y={linha.y + 18} class="codigo-item">{linha.item.codigo}</text>
-            <text x="72" y={linha.y + 18} class="titulo-item">
+            <text x="12" y={linha.y + 16} class="codigo-item">{linha.item.codigo}</text>
+            <text x="70" y={linha.y + 16} class="titulo-item">
               {truncar(linha.item.titulo, 26)}
             </text>
-            <text x={COLUNA_ROTULO - 8} y={linha.y + 18} text-anchor="end" class="dono-item">
+            <text x={COLUNA_ROTULO - 8} y={linha.y + 16} text-anchor="end" class="dono-item">
               {linha.item.responsavel ? linha.item.responsavel.split(' ')[0] : 'Sem dono'}
             </text>
 
             <rect
               x={linha.xBarra}
-              y={linha.y + 6}
+              y={linha.y + 5}
               width={linha.larguraBarra}
-              height="15"
-              rx="3"
+              height="14"
+              rx="2"
               class="barra-gantt"
               class:onda-estabilizacao={linha.item.onda === 'estabilizacao'}
               class:onda-dezembro={linha.item.onda === 'dezembro' && !linha.atrasado}
@@ -321,18 +338,17 @@
               class:barra-anomalia={linha.anomalia}
             >
               <title>
-                {linha.item.codigo}: {linha.item.titulo} | {formatarDataBrDossie(linha.item.inicio)} a {formatarDataBrDossie(linha.item.vencimento)} | {linha.item.responsavel || 'Sem responsável'}{linha.item.anomaliaData ? ` | Atenção: ${linha.item.anomaliaData}` : ''}{linha.item.bloqueioExterno ? ` | Espera: ${linha.item.bloqueioExterno}` : ''}
+                {linha.item.codigo}: {linha.item.titulo} | {formatarDataBrDossie(linha.item.inicio)} a {formatarDataBrDossie(linha.item.vencimento)} | {linha.item.responsavel || 'Sem responsável'}
               </title>
             </rect>
 
             {#if linha.anomalia}
-              <text x={linha.xBarra + linha.larguraBarra + 5} y={linha.y + 17} class="tag-anomalia">!</text>
+              <text x={linha.xBarra + linha.larguraBarra + 5} y={linha.y + 16} class="tag-anomalia">!</text>
             {/if}
           </g>
         {/if}
       {/each}
 
-      <!-- Linha vertical de Hoje -->
       {#if xHoje !== undefined}
         <line
           x1={xHoje}
@@ -341,111 +357,93 @@
           y2={layoutGantt.alturaTotal}
           class="linha-hoje"
         />
-        <text x={xHoje + 4} y={ALTURA_CABECALHO - 6} class="rotulo-hoje">Hoje</text>
+        <text x={xHoje + 4} y={ALTURA_CABECALHO - 5} class="rotulo-hoje">Hoje</text>
       {/if}
     </svg>
   </div>
 
-  <!-- Barra de detalhe ao passar o mouse (substitui tooltip com inline style) -->
   <div class="faixa-detalhe sem-impressao" aria-live="polite">
-    {#if itemDestacado}
-      <strong>{itemDestacado.codigo}</strong>
-      <span>{itemDestacado.titulo}</span>
-      <span class="meta-detalhe">
-        {formatarDataBrDossie(itemDestacado.inicio) || 'Sem início'} até {formatarDataBrDossie(itemDestacado.vencimento) || 'Sem prazo'}
-        {#if itemDestacado.diasUteis !== undefined}
-          ({itemDestacado.diasUteis} d.u.)
+    {#if itemAtivo}
+      <div class="resumo-detalhe">
+        <strong class="mono-codigo">{itemAtivo.codigo}</strong>
+        <span>{itemAtivo.titulo}</span>
+        <span class="meta-detalhe">
+          · {fmt((itemAtivo.horasNominais ?? 0) * parametros.fatorMargem)}h proj. ({fmt(itemAtivo.horasNominais ?? 0)}h nom.)
+          · {formatarDataBrDossie(itemAtivo.inicio) || 'Sem início'} a {formatarDataBrDossie(itemAtivo.vencimento) || 'Sem prazo'}
+          {#if itemAtivo.diasUteis !== undefined}
+            ({itemAtivo.diasUteis} d.u.)
+          {/if}
+        </span>
+        {#if itemAtivo.anomaliaData}
+          <span class="alerta-detalhe">· {itemAtivo.anomaliaData}</span>
+        {:else if itemAtivo.bloqueioExterno}
+          <span class="alerta-detalhe">· {itemAtivo.bloqueioExterno}</span>
         {/if}
-      </span>
-      {#if itemDestacado.anomaliaData}
-        <span class="alerta-detalhe">{itemDestacado.anomaliaData}</span>
-      {:else if itemDestacado.bloqueioExterno}
-        <span class="alerta-detalhe">{itemDestacado.bloqueioExterno}</span>
-      {:else if itemDestacado.notaDecisao}
-        <span class="meta-detalhe">{itemDestacado.notaDecisao}</span>
+      </div>
+
+      {#if codigoFocado && aoSimularMudancaItem}
+        <div class="controles-rapidos">
+          <select
+            class="controle-mini"
+            aria-label={`Trocar faixa de ${itemAtivo.codigo}`}
+            value={itemAtivo.onda}
+            onchange={(e) =>
+              aoSimularMudancaItem?.(
+                itemAtivo.codigo,
+                { onda: (e.currentTarget as HTMLSelectElement).value as OndaDossie },
+                `${itemAtivo.codigo} movida para ${ROTULOS_ONDA_DOSSIE[(e.currentTarget as HTMLSelectElement).value as OndaDossie]}`,
+              )}
+          >
+            {#each ORDEM_ONDAS_DOSSIE as onda (onda)}
+              <option value={onda}>{ROTULOS_ONDA_DOSSIE[onda]}</option>
+            {/each}
+          </select>
+
+          <select
+            class="controle-mini"
+            aria-label={`Trocar responsável de ${itemAtivo.codigo}`}
+            value={itemAtivo.responsavel}
+            onchange={(e) =>
+            {
+              const novoResp = (e.currentTarget as HTMLSelectElement).value;
+              aoSimularMudancaItem?.(
+                itemAtivo.codigo,
+                { responsavel: novoResp },
+                `${itemAtivo.codigo} atribuída para ${novoResp || 'Sem responsável'}`,
+              );
+            }}
+          >
+            <option value="">Sem responsável</option>
+            {#each opcoesResponsaveis as nome (nome)}
+              <option value={nome}>{nome}</option>
+            {/each}
+          </select>
+
+          <input
+            class="controle-mini"
+            type="date"
+            aria-label={`Ajustar prazo de ${itemAtivo.codigo}`}
+            value={itemAtivo.vencimento ?? ''}
+            onchange={(e) =>
+            {
+              const novaData = (e.currentTarget as HTMLInputElement).value;
+              aoSimularMudancaItem?.(
+                itemAtivo.codigo,
+                { vencimento: novaData },
+                `Prazo de ${itemAtivo.codigo} ajustado para ${formatarDataBrDossie(novaData) || 'sem data'}`,
+              );
+            }}
+          />
+
+          <button type="button" class="btn-fechar-foco" onclick={() => (codigoFocado = undefined)}>
+            Soltar seleção
+          </button>
+        </div>
       {/if}
     {:else}
-      <span class="meta-detalhe">Passe o cursor sobre uma barra do cronograma para ver detalhes de prazo, bloqueios e decisões.</span>
+      <span class="meta-detalhe">Passe o cursor ou clique em uma barra para inspecionar e simular trocas imediatas de faixa, responsável e prazo.</span>
     {/if}
   </div>
-
-  <!-- Edicao inline de faixa, responsavel e nota em Modo Edicao -->
-  {#if modoEdicao && aoAtualizarItem}
-    <div class="edicao-inline sem-impressao">
-      <h4 class="titulo-edicao">Ajuste rápido ao vivo na reunião</h4>
-      <div class="tabela-wrapper">
-        <table class="tabela-edicao">
-          <thead>
-            <tr>
-              <th>Código</th>
-              <th>Demanda</th>
-              <th>Faixa</th>
-              <th>Responsável</th>
-              <th>Nota de decisão</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each itens as item (item.codigo)}
-              <tr>
-                <td class="cel-mono">{item.codigo}</td>
-                <td class="cel-titulo">{item.titulo}</td>
-                <td>
-                  <select
-                    class="campo-inline"
-                    aria-label={`Faixa de ${item.codigo}`}
-                    value={item.onda}
-                    onfocus={() => aoFocarCampo?.(`item.${item.codigo}.onda`)}
-                    onblur={() => aoLiberarCampo?.(`item.${item.codigo}.onda`)}
-                    onchange={(e) =>
-                      aoAtualizarItem?.(item.codigo, {
-                        onda: (e.currentTarget as HTMLSelectElement).value as OndaDossie,
-                      })}
-                  >
-                    {#each ORDEM_ONDAS_DOSSIE as onda (onda)}
-                      <option value={onda}>{ROTULOS_ONDA_DOSSIE[onda]}</option>
-                    {/each}
-                  </select>
-                </td>
-                <td>
-                  <select
-                    class="campo-inline"
-                    aria-label={`Responsável de ${item.codigo}`}
-                    value={item.responsavel}
-                    onfocus={() => aoFocarCampo?.(`item.${item.codigo}.responsavel`)}
-                    onblur={() => aoLiberarCampo?.(`item.${item.codigo}.responsavel`)}
-                    onchange={(e) =>
-                      aoAtualizarItem?.(item.codigo, {
-                        responsavel: (e.currentTarget as HTMLSelectElement).value,
-                      })}
-                  >
-                    <option value="">Sem responsável</option>
-                    {#each opcoesResponsaveis as nome (nome)}
-                      <option value={nome}>{nome}</option>
-                    {/each}
-                  </select>
-                </td>
-                <td>
-                  <input
-                    class="campo-inline campo-nota"
-                    type="text"
-                    aria-label={`Nota de decisão de ${item.codigo}`}
-                    placeholder="Combinado na reunião..."
-                    value={item.notaDecisao ?? ''}
-                    onfocus={() => aoFocarCampo?.(`item.${item.codigo}.notaDecisao`)}
-                    onblur={() => aoLiberarCampo?.(`item.${item.codigo}.notaDecisao`)}
-                    onchange={(e) =>
-                      aoAtualizarItem?.(item.codigo, {
-                        notaDecisao: (e.currentTarget as HTMLInputElement).value,
-                      })}
-                  />
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  {/if}
 </section>
 
 <style>
@@ -454,7 +452,10 @@
     background: var(--color-surface);
     border: 1px solid var(--color-line);
     border-radius: var(--radius-panel);
-    padding: var(--space-16) var(--space-24);
+    padding: var(--space-16);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-12);
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
@@ -464,9 +465,8 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    align-items: flex-start;
+    align-items: baseline;
     gap: var(--space-12);
-    margin-bottom: var(--space-12);
   }
 
   .titulo-gantt
@@ -505,8 +505,8 @@
 
   .ponto
   {
-    width: 10px;
-    height: 10px;
+    width: 9px;
+    height: 9px;
     border-radius: var(--radius-xs);
     display: inline-block;
   }
@@ -532,10 +532,7 @@
     height: auto;
   }
 
-  .fundo-cabecalho
-  {
-    fill: var(--color-surface);
-  }
+  .fundo-cabecalho { fill: var(--color-surface); }
 
   .texto-cabecalho
   {
@@ -560,10 +557,7 @@
     stroke-dasharray: 2 3;
   }
 
-  .faixa-feriado
-  {
-    fill: var(--alerta-fundo);
-  }
+  .faixa-feriado { fill: var(--alerta-fundo); }
 
   .rotulo-feriado
   {
@@ -572,10 +566,7 @@
     fill: var(--color-warn);
   }
 
-  .faixa-grupo
-  {
-    fill: var(--color-hover);
-  }
+  .faixa-grupo { fill: var(--color-hover); }
 
   .texto-grupo
   {
@@ -593,13 +584,19 @@
 
   .linha-item
   {
-    cursor: default;
+    cursor: pointer;
+  }
+
+  .linha-item:focus-visible
+  {
+    outline: none;
   }
 
   .linha-item.destacada .titulo-item,
   .linha-item.destacada .codigo-item
   {
     font-weight: 700;
+    fill: var(--color-accent);
   }
 
   .codigo-item
@@ -624,40 +621,13 @@
     fill: var(--color-muted);
   }
 
-  .barra-gantt
-  {
-    fill: var(--color-info);
-  }
-
-  .barra-gantt.onda-estabilizacao
-  {
-    fill: var(--color-ok);
-  }
-
-  .barra-gantt.onda-dezembro
-  {
-    fill: var(--color-accent);
-  }
-
-  .barra-gantt.onda-espera
-  {
-    fill: var(--color-warn);
-  }
-
-  .barra-gantt.onda-janeiro
-  {
-    fill: var(--color-info);
-  }
-
-  .barra-gantt.onda-pausado
-  {
-    fill: var(--color-faint);
-  }
-
-  .barra-gantt.barra-atrasada
-  {
-    fill: var(--color-danger);
-  }
+  .barra-gantt { fill: var(--color-info); }
+  .barra-gantt.onda-estabilizacao { fill: var(--color-ok); }
+  .barra-gantt.onda-dezembro { fill: var(--color-accent); }
+  .barra-gantt.onda-espera { fill: var(--color-warn); }
+  .barra-gantt.onda-janeiro { fill: var(--color-info); }
+  .barra-gantt.onda-pausado { fill: var(--color-faint); }
+  .barra-gantt.barra-atrasada { fill: var(--color-danger); }
 
   .barra-gantt.barra-anomalia
   {
@@ -693,9 +663,9 @@
   {
     display: flex;
     flex-wrap: wrap;
+    justify-content: space-between;
     align-items: center;
     gap: var(--space-8);
-    margin-top: var(--space-8);
     padding: var(--space-8) var(--space-12);
     background: var(--color-field);
     border: 1px solid var(--color-line);
@@ -703,7 +673,20 @@
     font-family: var(--font-ui);
     font-size: var(--font-size-xs);
     color: var(--color-ink);
-    min-height: var(--size-control);
+  }
+
+  .resumo-detalhe
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-4);
+  }
+
+  .mono-codigo
+  {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
   }
 
   .meta-detalhe
@@ -718,71 +701,19 @@
     font-weight: 600;
   }
 
-  .edicao-inline
+  .controles-rapidos
   {
-    margin-top: var(--space-16);
-    padding-top: var(--space-16);
-    border-top: 1px solid var(--color-line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
   }
 
-  .titulo-edicao
+  .controle-mini
   {
-    margin: 0 0 var(--space-8);
-    font-family: var(--font-display);
-    font-size: var(--font-size-sm);
-    font-weight: 600;
-    color: var(--color-ink);
-  }
-
-  .tabela-wrapper
-  {
-    overflow-x: auto;
-  }
-
-  .tabela-edicao
-  {
-    width: 100%;
-    border-collapse: collapse;
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-  }
-
-  .tabela-edicao th,
-  .tabela-edicao td
-  {
-    text-align: left;
-    padding: var(--space-8);
-    border-bottom: 1px solid var(--color-line);
-    vertical-align: middle;
-  }
-
-  .tabela-edicao th
-  {
-    color: var(--color-muted);
-    font-weight: 600;
-  }
-
-  .cel-mono
-  {
-    font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
-    color: var(--color-muted);
-    white-space: nowrap;
-  }
-
-  .cel-titulo
-  {
-    color: var(--color-ink);
-    min-width: 180px;
-  }
-
-  .campo-inline
-  {
-    width: 100%;
-    min-width: 140px;
-    height: var(--size-control);
+    height: var(--space-32);
     padding: 0 var(--space-8);
-    background: var(--color-field);
+    background: var(--color-surface);
     color: var(--color-ink);
     border: 1px solid var(--color-line-strong);
     border-radius: var(--radius-control);
@@ -790,32 +721,28 @@
     font-size: var(--font-size-xs);
   }
 
-  .campo-nota
-  {
-    min-width: 200px;
-  }
-
-  .campo-inline:focus-visible
+  .controle-mini:focus-visible
   {
     outline: none;
     box-shadow: var(--shadow-focus);
   }
 
-  @media print
+  .btn-fechar-foco
   {
-    .sem-impressao
-    {
-      display: none;
-    }
+    height: var(--space-32);
+    padding: 0 var(--space-8);
+    background: transparent;
+    color: var(--color-muted);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    cursor: pointer;
+  }
 
-    .moldura-svg
-    {
-      overflow: visible;
-    }
-
-    .svg-gantt
-    {
-      min-width: 0;
-    }
+  .btn-fechar-foco:hover
+  {
+    color: var(--color-ink);
+    background: var(--color-hover);
   }
 </style>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gerarParecerAgente } from './agenteDecisao.ts';
+import { compararPareceresDossie, gerarParecerAgente } from './agenteDecisao.ts';
 import { criarItensBaselineDevKitu, recalcularItemDossie } from './parserAvantExpandido.ts';
 import {
   EQUIPE_PADRAO_DEV,
@@ -27,8 +27,10 @@ function coletarTextosDiretoria(parecer: ReturnType<typeof gerarParecerAgente>):
   return [
     parecer.rotuloSeguranca,
     parecer.resumoCenario,
+    parecer.cruzamentoDezJan,
     ...parecer.gargalos,
-    ...parecer.recomendacoes.flatMap((r) => [r.titulo, r.impactoEsperado]),
+    ...parecer.conflitos.flatMap((c) => [c.titulo, c.detalhe]),
+    ...parecer.recomendacoes.flatMap((r) => [r.titulo, r.impactoEsperado, r.impactoSimulado.resumoDelta]),
     ...parecer.equipe.map((e) => `${e.nome} ${e.rotuloStatus}`),
     parecer.fila.explicacao,
     parecer.dezembro.rotuloNivel,
@@ -122,6 +124,13 @@ describe('agenteDecisao (consultor probabilístico determinístico)', () =>
     const rodrigoAntes = antes.equipe.find((p) => p.id === 'rodrigo')!;
     const rodrigoDepois = depois.equipe.find((p) => p.id === 'rodrigo')!;
     expect(rodrigoDepois.horasProjetadasAtivas).toBeLessThan(rodrigoAntes.horasProjetadasAtivas);
+
+    const delta = compararPareceresDossie(antes, depois);
+    expect(delta.mudou).toBe(true);
+    expect(delta.deltaChanceDezembroPct).toBeGreaterThan(30);
+    expect(delta.texto).not.toMatch(/[—–]/);
+    expect(antes.conflitos.length).toBeGreaterThanOrEqual(3);
+    expect(antes.recomendacoes.every((r) => r.impactoSimulado.resumoDelta.length > 5)).toBe(true);
   });
 
   it('nunca emite termos técnicos banidos nem travessões em nenhum regime de calendário', () =>

@@ -20,6 +20,7 @@
   let origemNovo = $state<'baseline' | 'leitura' | 'csv'>('baseline');
   let csvTexto = $state('');
   let nomeArquivoCsv = $state('');
+  let dataRefCsv = $state<string | undefined>(undefined);
 
   const dadosLocais = $derived(carregar());
   const cardsUltimaFoto = $derived(dadosLocais.fotos.at(-1)?.cards ?? []);
@@ -53,6 +54,8 @@
     const arquivo = input.files?.[0];
     if (!arquivo) return;
     nomeArquivoCsv = arquivo.name;
+    const matchData = arquivo.name.match(/(\d{4}-\d{2}-\d{2})/);
+    dataRefCsv = matchData ? matchData[1] : undefined;
     csvTexto = await arquivo.text();
     origemNovo = 'csv';
   }
@@ -67,6 +70,7 @@
         titulo: tituloNovo,
         periodo: periodoNovo,
         projeto: projetoNovo,
+        ...(origemNovo === 'csv' && dataRefCsv ? { dataReferencia: dataRefCsv } : {}),
         ...(origemNovo === 'csv' && csvTexto.trim()
           ? { csvTexto, usarBaselineDevKitu: false }
           : origemNovo === 'leitura' && cardsUltimaFoto.length > 0

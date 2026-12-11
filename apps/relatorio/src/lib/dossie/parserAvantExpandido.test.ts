@@ -57,6 +57,40 @@ describe('chave canônica e deduplicação do CSV expandido', () =>
 
     expect(resultado.mapaItens['DEV-065']?.anomaliaData).toContain('Carnaval');
   });
+
+  it('lê CSV real do AVANT com Horas vazias nos abertos, extrai prazos contextuais e nunca zera horas', () =>
+  {
+    const csvReal = [
+      'ID,Time,Abertura,Solicitante,Tipo,Descricao,Status,Prioridade,Responsavel,Conclusao,Horas,Solucao,Satisfacao',
+      'DEV-101,DEV,10/11/2026 09:00,,Kitu Sistema,Entrega historica 1,Resolvido,Crítica,Mariana Coutinho,14/11/2026,6,ok,5',
+      'DEV-102,DEV,11/11/2026 09:00,,Kitu Sistema,Entrega historica 2,Resolvido,Normal,Douglas Cerqueira,15/11/2026,4,ok,5',
+      'DEV-103,DEV,12/11/2026 09:00,,Suporte Kitu,Chamado historico,Resolvido,Alta,Rodrigo Cinelli,12/11/2026,2,ok,5',
+      'DEV-343,DEV,26/11/2026 10:00,,Kitu Sistema,"Criação do agendamento automático — data fixada em 10/12/26",Em andamento,Crítica,Mariana Coutinho,,,,',
+      'DEV-289,DEV,04/12/2026 14:20,,Suporte Kitu,Erro cadastro de funcionários SST-124,Em andamento,Alta,Douglas Cerqueira,,,,',
+      'DEV-310,DEV,05/12/2026 11:00,,Kitu Sistema,Relatório gerencial JAN/27,Planejado,Normal,Rodrigo Cinelli,,,,',
+      'DEV-079,DEV,01/12/2026 08:30,,Kitu Sistema,SLA controlar ações futuras,Planejado · começa 22/03/27,Baixa,Mariana Coutinho,,,,',
+    ].join('\n');
+
+    const parsed = parseCsvAvantExpandido(csvReal, { dataReferencia: '2026-12-08' });
+    expect(parsed.resumo.resolvidosIgnorados).toBe(3);
+    expect(parsed.resumo.abertosImportados).toBe(4);
+    expect(parsed.resumo.horasTotaisAtivas).toBeGreaterThanOrEqual(10);
+
+    expect(parsed.mapaItens['DEV-343']?.onda).toBe('dezembro');
+    expect(parsed.mapaItens['DEV-343']?.vencimento).toBe('2026-12-10');
+    expect(parsed.mapaItens['DEV-343']?.compromissoDezembro).toBe(true);
+    expect(parsed.mapaItens['DEV-343']?.horasNominais).toBeGreaterThan(0);
+
+    expect(parsed.mapaItens['DEV-289']?.onda).toBe('dezembro');
+    expect(parsed.mapaItens['DEV-289']?.referenciaSst).toBe('SST-124');
+    expect(parsed.mapaItens['DEV-289']?.horasNominais).toBeGreaterThan(0);
+
+    expect(parsed.mapaItens['DEV-310']?.onda).toBe('janeiro');
+    expect(parsed.mapaItens['DEV-310']?.vencimento).toBe('2027-01-20');
+
+    expect(parsed.mapaItens['DEV-079']?.onda).toBe('pausado_p2');
+    expect(parsed.mapaItens['DEV-079']?.inicio).toBe('2027-03-22');
+  });
 });
 
 describe('calendário útil BR/RJ', () =>

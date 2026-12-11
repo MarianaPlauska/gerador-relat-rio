@@ -10,7 +10,7 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "lint:css": "stylelint \"src/lib/styles/**/*.css\" \"src/lib/ui/**/*.{css,svelte}\" \"src/lib/dossie/**/*.svelte\" \"src/lib/shell/**/*.svelte\" \"src/routes/entrar/**/*.svelte\" \"src/routes/+page.svelte\" \"src/routes/painel/**/*.svelte\" \"src/routes/semana/**/*.svelte\" \"src/routes/ritual/**/*.svelte\" \"src/routes/consultor/**/*.svelte\" \"src/routes/relatorio/**/*.svelte\" \"src/routes/modelos/**/*.svelte\" \"src/routes/vivos/**/*.svelte\" \"src/routes/ler/**/*.svelte\" \"src/routes/dossie/**/*.svelte\"",
     "lint": "eslint \"src/lib/ui/**/*.svelte\" \"src/lib/dossie/**/*.svelte\" \"src/lib/brand-lab/**/*.svelte\" \"src/lib/shell/**/*.svelte\" \"src/routes/brand-lab/**/*.svelte\" \"src/routes/ui-kit/**/*.svelte\" \"src/routes/entrar/**/*.svelte\" \"src/routes/semana/**/*.svelte\" \"src/routes/ritual/**/*.svelte\" \"src/routes/consultor/**/*.svelte\" \"src/routes/relatorio/**/*.svelte\" \"src/routes/modelos/**/*.svelte\" \"src/routes/vivos/**/*.svelte\" \"src/routes/ler/**/*.svelte\" \"src/routes/dossie/**/*.svelte\"",
-    "test": "vitest run src/lib/fluxo"
+    "test": "vitest run src/lib/fluxo src/lib/dossie"
   },
   "dependencies": {
     "@fontsource/courier-prime": "^5.3.0",
@@ -27,9 +27,11 @@
     "d3-scale": "^4.0.3",
     "exceljs": "4.4.0",
     "firebase": "^13.2.0",
+    "jspdf": "^4.2.1",
     "open-props": "^1.7.23",
     "pdfmake": "^0.3.12",
     "read-excel-file": "^9.3.17",
+    "svg2pdf.js": "^2.9.0",
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {

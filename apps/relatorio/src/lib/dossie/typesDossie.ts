@@ -26,12 +26,15 @@ export interface ItemDossie
   inicio?: string;
   vencimento?: string;
   horasNominais?: number;
+  origemHoras?: 'informada' | 'estimada';
   bloqueioExterno?: string;
   anomaliaData?: string;
   notaDecisao?: string;
   diasUteis?: number;
   referenciaSst?: string;
   situacaoOriginal?: string;
+  etapaAtual?: string;
+  progressoEtapas?: string;
   semResponsavel?: boolean;
   semEstimativa?: boolean;
   vazamentoP2?: boolean;
@@ -132,6 +135,8 @@ export interface ResumoImportacaoAvant
   semEstimativa: number;
   vazamentosP2: number;
   bloqueiosExternos: number;
+  horasTotaisAtivas?: number;
+  contagemPorOnda?: Record<OndaDossie, number>;
 }
 
 export const PARAMETROS_SIMULACAO_PADRAO: ParametrosSimulacao = {
