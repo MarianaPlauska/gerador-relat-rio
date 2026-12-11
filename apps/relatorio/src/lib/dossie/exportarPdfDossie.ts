@@ -1,13 +1,26 @@
 import { semAcento } from '@supervisao/core';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
-import type { ParecerAgente } from './agenteDecisao.ts';
+import {
+  classificarComplexidade,
+  classificarNivelEntrega,
+  classificarPrioridade,
+  explicarMetodologia,
+  gerarDiretrizesPorPessoa,
+  legendaReguaCarga,
+  type ParecerAgente,
+} from './agenteDecisao.ts';
 import { formatarDataBrDossie } from './parserAvantExpandido.ts';
 import {
   ORDEM_ONDAS_DOSSIE,
+  ROTULOS_COMPLEXIDADE,
+  ROTULOS_NIVEL_ENTREGA,
   ROTULOS_ONDA_DOSSIE,
+  ROTULOS_PRIORIDADE,
   ROTULOS_REGIME_CALENDARIO,
   type DossieVivo,
   type ItemDossie,
+  type NivelComplexidade,
+  type NivelEntrega,
 } from './typesDossie.ts';
 
 const CORES_PDF = {
@@ -561,7 +574,10 @@ export async function exportarPdfDossieCliente(opcoes: {
       const resumoPessoa = barraEl.getAttribute('data-pessoa-resumo') ?? '';
       // Rotulos dos blocos saem do SVG e sao escritos pelo jsPDF, com posicao controlada em mm
       const rotulos = [...barraEl.querySelectorAll('text')].map((t) => ({
-        x: Number(t.getAttribute('x')) || 0,
+        x: Number(t.getAttribute('data-x') ?? t.getAttribute('x')) || 0,
+        largura: Number(t.getAttribute('data-largura')) || 0,
+        codigo: textoSeguroPdfDossie(t.getAttribute('data-codigo') ?? ''),
+        horas: textoSeguroPdfDossie(t.getAttribute('data-horas') ?? ''),
         texto: textoSeguroPdfDossie(t.textContent ?? ''),
         vazio: t.classList.contains('rotulo-vazio'),
       }));
@@ -596,9 +612,92 @@ export async function exportarPdfDossieCliente(opcoes: {
         doc.setFont('helvetica', r.vazio ? 'normal' : 'bold');
         doc.setFontSize(6.5);
         definirCorTexto(r.vazio ? CORES_PDF.muted : '#ffffff');
-        doc.text(r.texto, margemX + r.x * escala, yRotulo);
+        if (r.vazio || !r.codigo)
+        {
+          doc.text(r.texto, margemX + r.x * escala + 1.2, yRotulo);
+          continue;
+        }
+        // Codigo a esquerda e horas a direita do bloco, cada um no seu canto, sem colar um no outro
+        const xIni = margemX + r.x * escala + 1.2;
+        const xFim = margemX + (r.x + r.largura) * escala - 1.2;
+        const cabeAmbos = doc.getTextWidth(r.codigo) + doc.getTextWidth(r.horas) + 2.5 <= xFim - xIni;
+        if (cabeAmbos)
+        {
+          doc.text(r.codigo, xIni, yRotulo);
+          doc.text(r.horas, xFim, yRotulo, { align: 'right' });
+        }
+        else
+        {
+          const curto = doc.getTextWidth(r.codigo) <= xFim - xIni ? r.codigo : r.codigo.replace(/^[A-Z]+-/, '');
+          if (doc.getTextWidth(curto) <= xFim - xIni) doc.text(curto, xIni, yRotulo);
+        }
       }
       cursorY += altMm + 4;
+    }
+
+    // Legenda explicita das cores e do traco de corte
+    const coresLegenda: Record<string, string> = { dez: CORES_PDF.accent, estouro: CORES_PDF.danger, p2: CORES_PDF.warn };
+    garantirEspaco(20);
+    cursorY += 1;
+    for (const item of legendaReguaCarga(dossie.parametros))
+    {
+      garantirEspaco(5);
+      if (item.tipo === 'traco')
+      {
+        definirCorTraco(CORES_PDF.ink);
+        doc.setLineWidth(0.4);
+        doc.setLineDashPattern([0.8, 0.6], 0);
+        doc.line(margemX + 1.2, cursorY - 2.6, margemX + 1.2, cursorY + 0.4);
+        doc.setLineDashPattern([], 0);
+      }
+      else
+      {
+        definirCorPreenchimento(coresLegenda[item.tipo] ?? CORES_PDF.muted);
+        doc.rect(margemX, cursorY - 2.4, 2.6, 2.6, 'F');
+      }
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.6);
+      definirCorTexto(CORES_PDF.ink);
+      const rotulo = textoSeguroPdfDossie(`${item.rotulo}:`);
+      doc.text(rotulo, margemX + 4.5, cursorY);
+      const xTexto = margemX + 4.5 + doc.getTextWidth(rotulo) + 1.2;
+      doc.setFont('helvetica', 'normal');
+      definirCorTexto(CORES_PDF.muted);
+      const linhas = doc.splitTextToSize(textoSeguroPdfDossie(item.texto), margemX + larguraUtil() - xTexto) as string[];
+      linhas.forEach((l, idx) => doc.text(l, xTexto, cursorY + idx * 3.3));
+      cursorY += Math.max(1, linhas.length) * 3.3 + 1.2;
+    }
+  }
+
+  // Diretrizes de direcionamento por pessoa, com nivel da entrega e complexidade
+  desenharDivisorSecao('Diretrizes de direcionamento, nível de entrega e complexidade por pessoa');
+  for (const d of gerarDiretrizesPorPessoa(dossie))
+  {
+    escreverParagrafo(
+      `${d.nome} · ${fmt(d.horasProjetadas)}h de ${fmt(d.capacidadeHoras)}h (${d.percentualUso}%, ${d.rotuloStatus})`,
+      { tamanho: 8.8, estilo: 'bold', espacoApos: 0.6 },
+    );
+    const niveis = (Object.keys(ROTULOS_NIVEL_ENTREGA) as NivelEntrega[])
+      .map((n) => `${ROTULOS_NIVEL_ENTREGA[n]}: ${d.porNivel[n]}`)
+      .join(' · ');
+    const complexidades = (Object.keys(ROTULOS_COMPLEXIDADE) as NivelComplexidade[])
+      .map((c) => `${ROTULOS_COMPLEXIDADE[c].toLowerCase()} ${d.porComplexidade[c]}`)
+      .join(', ');
+    escreverParagrafo(`${d.totalEntregas} entregas · ${niveis} · Complexidade ${complexidades}`, {
+      tamanho: 7.8,
+      cor: CORES_PDF.muted,
+      recuoX: 3,
+      espacoApos: 0.6,
+    });
+    escreverParagrafo(`Diretriz: ${d.diretriz}`, { tamanho: 8.4, recuoX: 3, espacoApos: 2 });
+  }
+  const diretrizesAplicadas = dossie.narrativaExecutiva.diretrizesAplicadas ?? [];
+  if (diretrizesAplicadas.length)
+  {
+    escreverParagrafo('Diretrizes da supervisão aplicadas ao cronograma', { tamanho: 8.8, estilo: 'bold', espacoApos: 0.6 });
+    for (const registro of diretrizesAplicadas)
+    {
+      escreverParagrafo(`· ${registro}`, { tamanho: 8.2, cor: CORES_PDF.ink, recuoX: 3, espacoApos: 1 });
     }
   }
 
@@ -633,6 +732,15 @@ export async function exportarPdfDossieCliente(opcoes: {
       await renderizarSvgVetorial(svg, margemX, cursorY, largMm, altMm);
       cursorY += altMm + 4.5;
     }
+  }
+
+  desenharDivisorSecao('Metodologia de previsão (probabilidade e Lei de Little)');
+  for (const m of explicarMetodologia(parecer, dossie.parametros))
+  {
+    escreverParagrafo(m.titulo, { tamanho: 8.8, estilo: 'bold', espacoApos: 0.6 });
+    escreverParagrafo(m.formula, { tamanho: 8.2, cor: CORES_PDF.accent, recuoX: 3, espacoApos: 0.6 });
+    escreverParagrafo(`Conta do plano atual: ${m.conta}`, { tamanho: 8.2, recuoX: 3, espacoApos: 0.6 });
+    escreverParagrafo(`Por que funciona: ${m.porque}`, { tamanho: 8.2, cor: CORES_PDF.muted, recuoX: 3, espacoApos: 2 });
   }
 
   // 7. Resumo por faixa de entrega
@@ -695,11 +803,13 @@ export async function exportarPdfDossieCliente(opcoes: {
     // Colunas em mm a partir de margemX; textos longos quebram dentro da propria largura
     const COL = {
       codigo: { x: 1.5 },
-      demanda: { x: 19, largura: 70 },
-      faixa: { x: 92, largura: 33 },
-      responsavel: { x: 127, largura: 28 },
-      horas: { x: 157 },
-      prazo: { x: 169 },
+      demanda: { x: 17, largura: 46 },
+      faixa: { x: 65, largura: 26 },
+      prioridade: { x: 93, largura: 17 },
+      complexidade: { x: 112, largura: 21 },
+      responsavel: { x: 135, largura: 22 },
+      horas: { x: 159 },
+      prazo: { x: 170 },
     } as const;
     const ALTURA_LINHA_TEXTO = 3.4;
 
@@ -709,11 +819,13 @@ export async function exportarPdfDossieCliente(opcoes: {
       definirCorTraco(CORES_PDF.line);
       doc.rect(margemX, cursorY, larguraUtil(), 6.5, 'FD');
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.5);
+      doc.setFontSize(6.5);
       definirCorTexto(CORES_PDF.muted);
       doc.text('CODIGO', margemX + COL.codigo.x, cursorY + 4.4);
       doc.text('DEMANDA', margemX + COL.demanda.x, cursorY + 4.4);
       doc.text('FAIXA', margemX + COL.faixa.x, cursorY + 4.4);
+      doc.text('PRIORIDADE', margemX + COL.prioridade.x, cursorY + 4.4);
+      doc.text('COMPLEXIDADE', margemX + COL.complexidade.x, cursorY + 4.4);
       doc.text('RESPONSAVEL', margemX + COL.responsavel.x, cursorY + 4.4);
       doc.text('HORAS', margemX + COL.horas.x, cursorY + 4.4);
       doc.text('PRAZO', margemX + COL.prazo.x, cursorY + 4.4);
@@ -736,7 +848,18 @@ export async function exportarPdfDossieCliente(opcoes: {
       const notaLinhas = notaTexto ? quebrar(notaTexto, COL.demanda.largura, 6.9) : [];
       const faixaLinhas = quebrar(ROTULOS_ONDA_DOSSIE[item.onda], COL.faixa.largura, 7.4);
       const respLinhas = quebrar(item.responsavel || 'Sem dono', COL.responsavel.largura, 7.4);
-      const totalLinhas = Math.max(tituloLinhas.length + notaLinhas.length, faixaLinhas.length, respLinhas.length);
+      const prioridadeLinhas = quebrar(ROTULOS_PRIORIDADE[classificarPrioridade(item)], COL.prioridade.largura, 7.4);
+      const complexidadeLinhas = [
+        ...quebrar(ROTULOS_COMPLEXIDADE[classificarComplexidade(item)], COL.complexidade.largura, 7.4),
+        ...quebrar(ROTULOS_NIVEL_ENTREGA[classificarNivelEntrega(item)], COL.complexidade.largura, 6.6),
+      ];
+      const totalLinhas = Math.max(
+        tituloLinhas.length + notaLinhas.length,
+        faixaLinhas.length,
+        respLinhas.length,
+        prioridadeLinhas.length,
+        complexidadeLinhas.length,
+      );
       const alturaLinhaMm = Math.max(6.2, totalLinhas * ALTURA_LINHA_TEXTO + 2.4);
 
       if (cursorY + alturaLinhaMm > limiteY())
@@ -773,6 +896,14 @@ export async function exportarPdfDossieCliente(opcoes: {
       definirCorTexto(CORES_PDF.muted);
       escreverLinhas(faixaLinhas, COL.faixa.x, yBase);
       escreverLinhas(respLinhas, COL.responsavel.x, yBase);
+      definirCorTexto(classificarPrioridade(item) === 'critica' ? CORES_PDF.danger : CORES_PDF.ink);
+      escreverLinhas(prioridadeLinhas, COL.prioridade.x, yBase);
+      definirCorTexto(CORES_PDF.ink);
+      escreverLinhas(complexidadeLinhas.slice(0, 1), COL.complexidade.x, yBase);
+      doc.setFontSize(6.6);
+      definirCorTexto(CORES_PDF.muted);
+      escreverLinhas(complexidadeLinhas.slice(1), COL.complexidade.x, yBase + ALTURA_LINHA_TEXTO);
+      doc.setFontSize(7.4);
       doc.text(
         textoSeguroPdfDossie(`${fmt((item.horasNominais ?? 0) * dossie.parametros.fatorMargem)}h`),
         margemX + COL.horas.x,

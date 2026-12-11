@@ -28,6 +28,7 @@ import {
   type ItemDossie,
   type LogAuditoriaDossie,
   type MudancaRevisaoDossie,
+  type MudancasItemDossie,
   type NarrativaExecutivaDossie,
   type OndaDossie,
   type ParametrosSimulacao,
@@ -817,7 +818,7 @@ class StoreDossieVivo
 
   atualizarItemDossie(
     codigo: string,
-    mudancas: Partial<Pick<ItemDossie, 'onda' | 'inicio' | 'vencimento' | 'responsavel' | 'horasNominais' | 'notaDecisao'>>,
+    mudancas: MudancasItemDossie,
     justificativa?: string,
   ): void
   {
@@ -872,7 +873,7 @@ class StoreDossieVivo
   aplicarLoteItensDossie(
     mutacoes: Array<{
       codigo: string;
-      mudancas: Partial<Pick<ItemDossie, 'onda' | 'inicio' | 'vencimento' | 'responsavel' | 'horasNominais' | 'notaDecisao'>>;
+      mudancas: MudancasItemDossie;
     }>,
     justificativa: string,
   ): Record<string, ItemDossie>

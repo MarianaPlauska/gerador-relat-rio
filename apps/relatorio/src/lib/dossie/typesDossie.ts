@@ -39,7 +39,46 @@ export interface ItemDossie
   semEstimativa?: boolean;
   vazamentoP2?: boolean;
   compromissoDezembro?: boolean;
+  nivelEntregaManual?: NivelEntrega;
+  complexidadeManual?: NivelComplexidade;
 }
+
+export type NivelEntrega = 'compromisso_critica' | 'evolucao_estrutural' | 'ajuste_suporte';
+
+export type NivelComplexidade = 'alta' | 'media' | 'baixa';
+
+export type NivelPrioridade = 'critica' | 'alta' | 'normal' | 'baixa';
+
+export type CampoEditavelItemDossie =
+  | 'onda'
+  | 'inicio'
+  | 'vencimento'
+  | 'responsavel'
+  | 'horasNominais'
+  | 'notaDecisao'
+  | 'nivelEntregaManual'
+  | 'complexidadeManual';
+
+export type MudancasItemDossie = Partial<Pick<ItemDossie, CampoEditavelItemDossie>>;
+
+export const ROTULOS_NIVEL_ENTREGA: Record<NivelEntrega, string> = {
+  compromisso_critica: 'Compromisso / Crítica',
+  evolucao_estrutural: 'Evolução estrutural',
+  ajuste_suporte: 'Ajuste / Suporte',
+};
+
+export const ROTULOS_COMPLEXIDADE: Record<NivelComplexidade, string> = {
+  alta: 'Alta',
+  media: 'Média',
+  baixa: 'Baixa',
+};
+
+export const ROTULOS_PRIORIDADE: Record<NivelPrioridade, string> = {
+  critica: 'Crítica',
+  alta: 'Alta',
+  normal: 'Normal',
+  baixa: 'Baixa',
+};
 
 export interface CapacidadePessoaDossie
 {
@@ -55,6 +94,8 @@ export interface NarrativaExecutivaDossie
   gargalosEditados?: string[];
   planoAcaoEditado?: string[];
   observacoesGestao?: string;
+  diretrizesSupervisao?: string;
+  diretrizesAplicadas?: string[];
 }
 
 export interface DossieVivo

@@ -5,16 +5,30 @@
     OBJETIVOS_REORGANIZACAO,
     ORDEM_ONDAS_DOSSIE,
     ROTULOS_ONDA_DOSSIE,
+    ROTULOS_COMPLEXIDADE,
+    ROTULOS_NIVEL_ENTREGA,
+    ROTULOS_PRIORIDADE,
     ROTULOS_REGIME_CALENDARIO,
+    classificarComplexidade,
+    classificarNivelEntrega,
+    classificarPrioridade,
+    descreverDiretriz,
+    explicarMetodologia,
     exportarPdfDossieCliente,
     formatarDataBrDossie,
+    gerarDiretrizesPorPessoa,
     gerarParecerAgente,
+    interpretarDiretrizes,
     mesmoResponsavelDossie,
     planejarReorganizacao,
     storeDossie,
     type ItemDossie,
+    type MudancasItemDossie,
+    type NivelComplexidade,
+    type NivelEntrega,
     type ObjetivoReorganizacao,
     type OndaDossie,
+    type ResultadoDiretrizes,
   } from '#lib/dossie/index.ts';
   import GanttOndas from '#lib/dossie/GanttOndas.svelte';
   import GraficosExecutivos from '#lib/dossie/GraficosExecutivos.svelte';
@@ -53,11 +67,16 @@
   let menuAcoesAberto = $state(false);
   let objetivo = $state<ObjetivoReorganizacao | undefined>(undefined);
   let passoReorgId = $state<string | undefined>(undefined);
+  let resultadoDiretrizes = $state<ResultadoDiretrizes | undefined>(undefined);
+  let diretrizesAplicadasNoPasso = $state(false);
 
   let pilhaSimulacoes = $state<PassoSimulacao[]>([]);
 
   let inputCsv = $state<HTMLInputElement | undefined>(undefined);
   let paginaEl = $state<HTMLElement | undefined>(undefined);
+
+  const NIVEIS_ENTREGA: NivelEntrega[] = ['compromisso_critica', 'evolucao_estrutural', 'ajuste_suporte'];
+  const COMPLEXIDADES: NivelComplexidade[] = ['alta', 'media', 'baixa'];
 
   const fmt = (n: number): string => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
@@ -93,7 +112,10 @@
 
   const temPlanoSeguroPendente = $derived((parecer?.recomendacoes.length ?? 0) > 0);
 
-  const plano = $derived(dossie && objetivo ? planejarReorganizacao(dossie, objetivo) : undefined);
+  const planoObjetivo = $derived(dossie && objetivo ? planejarReorganizacao(dossie, objetivo) : undefined);
+  const plano = $derived(resultadoDiretrizes?.plano ?? planoObjetivo);
+  const diretrizesPessoa = $derived(dossie ? gerarDiretrizesPorPessoa(dossie) : []);
+  const metodologia = $derived(dossie && parecer ? explicarMetodologia(parecer, dossie.parametros) : []);
   const temPlanoReorg = $derived((plano?.linhas.length ?? 0) > 0);
   const passoReorg = $derived(pilhaSimulacoes.find((p) => p.id === passoReorgId));
 
@@ -196,32 +218,70 @@
 
   function aplicarReorganizacao(): void
   {
-    if (!plano || !objetivo || plano.mutacoes.length === 0) return;
-    const rotulo = OBJETIVOS_REORGANIZACAO.find((o) => o.id === objetivo)?.rotulo ?? 'Reorganização';
+    if (!plano || plano.mutacoes.length === 0 || !dossie) return;
+    const porDiretriz = Boolean(resultadoDiretrizes);
+    const rotulo = porDiretriz
+      ? 'diretrizes da supervisão'
+      : (OBJETIVOS_REORGANIZACAO.find((o) => o.id === objetivo)?.rotulo ?? 'Reorganização');
     const backup = storeDossie.aplicarLoteItensDossie(plano.mutacoes, `Reorganização aplicada: ${rotulo}`);
     passoReorgId = registrarPasso({ rotulo: `Reorganização: ${rotulo}`, backup });
+    diretrizesAplicadasNoPasso = porDiretriz && Boolean(passoReorgId);
+    if (diretrizesAplicadasNoPasso)
+    {
+      const texto = dossie.narrativaExecutiva.diretrizesSupervisao?.trim() ?? '';
+      const registro = `${formatarDataBrDossie(new Date().toISOString().slice(0, 10))}: ${texto}`;
+      storeDossie.atualizarNarrativaDossie({
+        diretrizesAplicadas: [...(dossie.narrativaExecutiva.diretrizesAplicadas ?? []), registro],
+      });
+    }
+    resultadoDiretrizes = undefined;
   }
 
   function desfazerReorganizacao(): void
   {
     const alvo = passoReorg;
-    if (!alvo) return;
+    if (!alvo || !dossie) return;
     storeDossie.restaurarBackupItensDossie(alvo.backup, `Desfeita: ${alvo.rotulo}`);
     pilhaSimulacoes = pilhaSimulacoes.filter((p) => p.id !== alvo.id);
     passoReorgId = undefined;
+    if (diretrizesAplicadasNoPasso)
+    {
+      storeDossie.atualizarNarrativaDossie({
+        diretrizesAplicadas: (dossie.narrativaExecutiva.diretrizesAplicadas ?? []).slice(0, -1),
+      });
+      diretrizesAplicadasNoPasso = false;
+    }
   }
 
+  function interpretarESimular(): void
+  {
+    const texto = dossie?.narrativaExecutiva.diretrizesSupervisao?.trim();
+    if (!dossie || !texto) return;
+    objetivo = undefined;
+    resultadoDiretrizes = interpretarDiretrizes(texto, dossie);
+  }
+
+  function escolherObjetivo(id: ObjetivoReorganizacao): void
+  {
+    resultadoDiretrizes = undefined;
+    objetivo = objetivo === id ? undefined : id;
+  }
   function desfazerUltimaAcao(): void
   {
     const topo = pilhaSimulacoes[0];
     if (!topo) return;
+    if (topo.id === passoReorgId)
+    {
+      desfazerReorganizacao();
+      return;
+    }
     storeDossie.restaurarBackupItensDossie(topo.backup, `Desfeita: ${topo.rotulo}`);
     pilhaSimulacoes = pilhaSimulacoes.slice(1);
   }
 
   function simularMudancaIndividual(
     codigo: string,
-    mudancas: Partial<Pick<ItemDossie, 'onda' | 'inicio' | 'vencimento' | 'responsavel' | 'horasNominais' | 'notaDecisao'>>,
+    mudancas: MudancasItemDossie,
     resumoAcao: string,
   ): void
   {
@@ -533,12 +593,56 @@
               type="button"
               class="chip-objetivo"
               aria-pressed={objetivo === obj.id}
-              onclick={() => (objetivo = objetivo === obj.id ? undefined : obj.id)}
+              onclick={() => escolherObjetivo(obj.id)}
             >
               {obj.rotulo}
             </button>
           {/each}
         </div>
+
+        <div class="campo-diretrizes sem-impressao">
+          <label class="rotulo-diretrizes" for="diretrizes-supervisao">Diretrizes da supervisão (reorganizar por comentário)</label>
+          <textarea
+            id="diretrizes-supervisao"
+            class="textarea-combinados"
+            rows="3"
+            placeholder="Ex.: manter DEV-343 e DEV-045 em dezembro, tirar faturamento do Rodrigo, passar tarefas simples pro Douglas e jogar o resto pra janeiro"
+            value={dossie.narrativaExecutiva.diretrizesSupervisao ?? ''}
+            onfocus={() => storeDossie.marcarCampoEmFoco('narrativa.diretrizesSupervisao')}
+            onblur={() => storeDossie.liberarCampoEmFoco('narrativa.diretrizesSupervisao')}
+            oninput={(e) =>
+              storeDossie.atualizarNarrativaDossie({
+                diretrizesSupervisao: (e.currentTarget as HTMLTextAreaElement).value,
+              })}
+          ></textarea>
+          <div>
+            <Button
+              size="compact"
+              variant="secondary"
+              disabled={!dossie.narrativaExecutiva.diretrizesSupervisao?.trim()}
+              onclick={interpretarESimular}
+            >
+              Interpretar e simular
+            </Button>
+          </div>
+        </div>
+
+        {#if resultadoDiretrizes}
+          <div class="leitura-diretrizes">
+            <ul class="lista-leitura">
+              {#each resultadoDiretrizes.diretrizes as d, idx (idx)}
+                <li class:nao-entendida={d.acao === 'nao_entendida'}>{descreverDiretriz(d)}</li>
+              {/each}
+            </ul>
+            {#if resultadoDiretrizes.avisos.length}
+              <ul class="lista-avisos">
+                {#each resultadoDiretrizes.avisos as aviso (aviso)}
+                  <li>{aviso}</li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        {/if}
 
         {#if passoReorg}
           <div class="linha-aplicada sem-impressao" role="status">
@@ -548,14 +652,15 @@
         {/if}
 
         {#if !plano}
-          <p class="dica-agente">Escolha um objetivo para ver o plano completo antes de aplicar.</p>
+          <p class="dica-agente">Escolha um objetivo ou escreva diretrizes para ver o plano completo antes de aplicar.</p>
         {:else if !temPlanoReorg}
-          <p class="estado-equilibrado">Nada a mudar para este objetivo com o cronograma atual.</p>
+          <p class="estado-equilibrado">Nada a mudar com o cronograma atual.</p>
         {:else}
           <div class="previa-plano">
             <p class="linha-numeros">
               <span>Chance de dezembro <strong>{plano.chanceDezembroAntesPct}% -> {plano.chanceDezembroDepoisPct}%</strong></span>
               <span>Entregas em dezembro <strong>{plano.entregasDezembroAntes} -> {plano.entregasDezembroDepois}</strong></span>
+              <span>Espera média <strong>{fmt(plano.esperaAntesDias)}d -> {fmt(plano.esperaDepoisDias)}d</strong></span>
             </p>
             {#if contagensPlano.length}
               <p class="linha-contagens">
@@ -585,6 +690,9 @@
                   <span class="mono">{linha.codigo}</span>
                   <span class="titulo-mudanca">{linha.titulo}</span>
                   <span class="mono antes-depois">{linha.antes} -> <strong>{linha.depois}</strong></span>
+                  {#if linha.motivo}
+                    <span class="motivo-mudanca">Por: {linha.motivo}</span>
+                  {/if}
                 </li>
               {/each}
             </ul>
@@ -646,6 +754,57 @@
             aoSimularMudancaItem={(codigo, mudancas, resumoAcao) =>
               simularMudancaIndividual(codigo, mudancas, resumoAcao)}
           />
+        </div>
+      </details>
+
+      <details class="gaveta-detalhe">
+        <summary class="resumo-gaveta">
+          <span>Diretrizes de direcionamento por pessoa</span>
+          <span class="meta-gaveta">Nível da entrega, complexidade e condução</span>
+        </summary>
+        <div class="corpo-gaveta">
+          {#each diretrizesPessoa as d (d.nome)}
+            <article class="bloco-pessoa">
+              <header class="topo-pessoa">
+                <strong>{d.nome}</strong>
+                <span class="mono" class:texto-risco={d.percentualUso > 105}>
+                  {fmt(d.horasProjetadas)}h de {fmt(d.capacidadeHoras)}h ({d.percentualUso}%) · {d.rotuloStatus}
+                </span>
+              </header>
+              <p class="meta-linha">
+                {d.totalEntregas} entregas · {NIVEIS_ENTREGA.map((n) => `${ROTULOS_NIVEL_ENTREGA[n]}: ${d.porNivel[n]}`).join(' · ')}
+                · Complexidade {COMPLEXIDADES.map((c) => `${ROTULOS_COMPLEXIDADE[c].toLowerCase()} ${d.porComplexidade[c]}`).join(', ')}
+              </p>
+              <p class="texto-diretriz">{d.diretriz}</p>
+            </article>
+          {/each}
+          {#if dossie.narrativaExecutiva.diretrizesAplicadas?.length}
+            <div class="bloco-pessoa">
+              <strong>Diretrizes da supervisão aplicadas</strong>
+              <ul class="lista-leitura">
+                {#each dossie.narrativaExecutiva.diretrizesAplicadas as registro, idx (idx)}
+                  <li>{registro}</li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
+        </div>
+      </details>
+
+      <details class="gaveta-detalhe">
+        <summary class="resumo-gaveta">
+          <span>Por que essas contas funcionam</span>
+          <span class="meta-gaveta">Lei de Little e probabilidade de entrega</span>
+        </summary>
+        <div class="corpo-gaveta">
+          {#each metodologia as m (m.titulo)}
+            <article class="bloco-pessoa">
+              <strong>{m.titulo}</strong>
+              <p class="formula mono">{m.formula}</p>
+              <p class="texto-diretriz">{m.conta}</p>
+              <p class="meta-explica">{m.porque}</p>
+            </article>
+          {/each}
         </div>
       </details>
 
@@ -727,6 +886,8 @@
                   <th>Código</th>
                   <th>Demanda</th>
                   <th>Faixa</th>
+                  <th>Prioridade</th>
+                  <th>Nível e complexidade</th>
                   <th>Responsável</th>
                   <th>Horas nom.</th>
                   <th>Prazo</th>
@@ -767,6 +928,49 @@
                           <option value={onda}>{ROTULOS_ONDA_DOSSIE[onda]}</option>
                         {/each}
                       </select>
+                    </td>
+                    <td class="cel-mono">{ROTULOS_PRIORIDADE[classificarPrioridade(item)]}</td>
+                    <td>
+                      <div class="pilha-controles">
+                        <select
+                          class="controle-tabela"
+                          aria-label={`Nível da entrega de ${item.codigo}`}
+                          value={item.nivelEntregaManual ?? ''}
+                          onchange={(e) =>
+                          {
+                            const valor = (e.currentTarget as HTMLSelectElement).value as NivelEntrega | '';
+                            simularMudancaIndividual(
+                              item.codigo,
+                              { nivelEntregaManual: valor || undefined },
+                              `Nível de ${item.codigo}: ${valor ? ROTULOS_NIVEL_ENTREGA[valor] : 'automático'}`,
+                            );
+                          }}
+                        >
+                          <option value="">Auto: {ROTULOS_NIVEL_ENTREGA[classificarNivelEntrega({ ...item, nivelEntregaManual: undefined })]}</option>
+                          {#each NIVEIS_ENTREGA as nivel (nivel)}
+                            <option value={nivel}>{ROTULOS_NIVEL_ENTREGA[nivel]}</option>
+                          {/each}
+                        </select>
+                        <select
+                          class="controle-tabela"
+                          aria-label={`Complexidade de ${item.codigo}`}
+                          value={item.complexidadeManual ?? ''}
+                          onchange={(e) =>
+                          {
+                            const valor = (e.currentTarget as HTMLSelectElement).value as NivelComplexidade | '';
+                            simularMudancaIndividual(
+                              item.codigo,
+                              { complexidadeManual: valor || undefined },
+                              `Complexidade de ${item.codigo}: ${valor ? ROTULOS_COMPLEXIDADE[valor] : 'automática'}`,
+                            );
+                          }}
+                        >
+                          <option value="">Auto: {ROTULOS_COMPLEXIDADE[classificarComplexidade({ ...item, complexidadeManual: undefined })]}</option>
+                          {#each COMPLEXIDADES as nivel (nivel)}
+                            <option value={nivel}>{ROTULOS_COMPLEXIDADE[nivel]}</option>
+                          {/each}
+                        </select>
+                      </div>
                     </td>
                     <td>
                       <select
@@ -1371,6 +1575,105 @@
   .texto-ok
   {
     color: var(--color-ok);
+  }
+
+  .campo-diretrizes
+  {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .rotulo-diretrizes
+  {
+    font-family: var(--font-ui);
+    font-size: var(--font-size-2xs);
+    font-weight: 600;
+    color: var(--color-muted);
+  }
+
+  .leitura-diretrizes
+  {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+  }
+
+  .lista-leitura,
+  .lista-avisos
+  {
+    margin: 0;
+    padding-left: var(--space-16);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    color: var(--color-ink);
+  }
+
+  .lista-leitura .nao-entendida,
+  .lista-avisos
+  {
+    color: var(--color-warn);
+  }
+
+  .motivo-mudanca
+  {
+    grid-column: 1 / -1;
+    font-size: var(--font-size-2xs);
+    color: var(--color-muted);
+  }
+
+  .bloco-pessoa
+  {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding-bottom: var(--space-12);
+    border-bottom: 1px solid var(--color-line);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    color: var(--color-ink);
+  }
+
+  .bloco-pessoa:last-child
+  {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .topo-pessoa
+  {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-8);
+  }
+
+  .texto-diretriz,
+  .meta-explica,
+  .formula
+  {
+    margin: 0;
+    line-height: 1.45;
+  }
+
+  .meta-explica
+  {
+    color: var(--color-muted);
+  }
+
+  .formula
+  {
+    color: var(--color-accent);
+  }
+
+  .pilha-controles
+  {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
   }
 
   .menu-acoes

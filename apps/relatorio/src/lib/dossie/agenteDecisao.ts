@@ -11,9 +11,14 @@ import {
 import {
   EQUIPE_PADRAO_DEV,
   PARAMETROS_SIMULACAO_PADRAO,
+  ROTULOS_NIVEL_ENTREGA,
   type CapacidadePessoaDossie,
   type DossieVivo,
   type ItemDossie,
+  type MudancasItemDossie,
+  type NivelComplexidade,
+  type NivelEntrega,
+  type NivelPrioridade,
   type ParametrosSimulacao,
   type RegimeCalendario,
 } from './typesDossie.ts';
@@ -30,7 +35,7 @@ export type TipoAcaoRecomendada =
 export interface MutacaoItemRecomendada
 {
   codigo: string;
-  mudancas: Partial<Pick<ItemDossie, 'onda' | 'inicio' | 'vencimento' | 'responsavel' | 'horasNominais' | 'notaDecisao'>>;
+  mudancas: MudancasItemDossie;
 }
 
 export interface ImpactoPessoaSimulado
@@ -1287,6 +1292,7 @@ export interface LinhaPlanoReorganizacao
   titulo: string;
   antes: string;
   depois: string;
+  motivo?: string;
 }
 
 export interface CargaAntesDepois
@@ -1301,8 +1307,12 @@ export interface CargaAntesDepois
 
 export interface PlanoReorganizacao
 {
-  objetivo: ObjetivoReorganizacao;
+  objetivo: ObjetivoReorganizacao | 'diretrizes';
   mutacoes: MutacaoItemRecomendada[];
+  frentesAntes: number;
+  frentesDepois: number;
+  esperaAntesDias: number;
+  esperaDepoisDias: number;
   linhas: LinhaPlanoReorganizacao[];
   mudamDeMes: number;
   ganhamData: number;
@@ -1600,9 +1610,60 @@ export function planejarReorganizacao(
     }
   }
 
-  const itensDepois = estadoAtual();
+  return montarPreviaReorganizacao(dossie, objetivo, mudancas);
+}
+
+export function agendarEmJaneiroDossie(
+  dossie: Pick<DossieVivo, 'itens' | 'parametros' | 'equipe' | 'dataReferencia'>,
+  itens: ItemDossie[],
+): Map<string, { inicio: string; vencimento: string }>
+{
+  const parametros = dossie.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
+  const dataRef = dossie.dataReferencia || '2026-12-10';
+  const ano = Number(dataRef.slice(0, 4));
+  const inicioJaneiro = dataRef.slice(5, 7) === '12'
+    ? proximoDiaUtilPlano(`${ano + 1}-01-01`, parametros)
+    : somarDiasIsoDossie(dataRef, 1);
+  return agendarEmDiasUteis({
+    alvos: itens.map((item) => ({ item: { ...item, onda: 'janeiro' }, inicioMinimo: inicioJaneiro })),
+    todos: Object.values(dossie.itens),
+    equipe: dossie.equipe?.length ? dossie.equipe : EQUIPE_PADRAO_DEV,
+    parametros,
+  });
+}
+
+// Compara o estado atual com o estado apos as mudancas: chance de dezembro, carga por pessoa, fila e lista Antes -> Depois
+export function montarPreviaReorganizacao(
+  dossie: Pick<DossieVivo, 'itens' | 'parametros' | 'equipe' | 'dataReferencia'>,
+  objetivo: ObjetivoReorganizacao | 'diretrizes',
+  mudancas: Map<string, MudancasItemDossie>,
+  motivos?: Map<string, string>,
+): PlanoReorganizacao
+{
+  const parametros = dossie.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
+  const equipeBase = dossie.equipe?.length ? dossie.equipe : EQUIPE_PADRAO_DEV;
+  const dataRef = dossie.dataReferencia || '2026-12-10';
+  const ano = Number(dataRef.slice(0, 4));
+  const itensAntes = Object.values(dossie.itens);
+  const simularDezembro = (itens: ItemDossie[]): AnaliseMesAgente => simularMes({
+    mesReferencia: `${ano}-12`,
+    aPartirDeIso: somarDiasIsoDossie(dataRef, 1),
+    itensDoMes: itens.filter((i) => i.onda === 'dezembro' || i.onda === 'estabilizacao'),
+    dataReferencia: dataRef,
+    parametros,
+    equipe: equipeBase,
+    semente: 20261211,
+    ehDezembro: true,
+  });
+
+  const itensDepois = itensAntes.map((i) =>
+    (mudancas.has(i.codigo) ? recalcularItemDossie({ ...i, ...mudancas.get(i.codigo) }, parametros, dataRef) : i));
+  const dezembroAntes = simularDezembro(itensAntes);
   const dezembroDepois = simularDezembro(itensDepois);
+  const cargaAntes = calcularCargaEquipe(itensAntes, equipeBase, parametros);
   const cargaDepois = calcularCargaEquipe(itensDepois, equipeBase, parametros);
+  const filaAntes = calcularAnaliseFila(itensAntes, equipeBase, parametros);
+  const filaDepois = calcularAnaliseFila(itensDepois, equipeBase, parametros);
   const porCodigoDepois = new Map(itensDepois.map((i) => [i.codigo, i]));
 
   const linhas: LinhaPlanoReorganizacao[] = [];
@@ -1645,13 +1706,20 @@ export function planejarReorganizacao(
       partesDepois.push(descreverPeriodo(depois.inicio, depois.vencimento));
       if (!antes.vencimento) ganhamData += 1;
     }
+    if (antes.nivelEntregaManual !== depois.nivelEntregaManual && depois.nivelEntregaManual)
+    {
+      partesAntes.push(ROTULOS_NIVEL_ENTREGA[classificarNivelEntrega(antes)]);
+      partesDepois.push(ROTULOS_NIVEL_ENTREGA[depois.nivelEntregaManual]);
+    }
     if (!partesDepois.length) continue;
 
+    const motivo = motivos?.get(antes.codigo);
     linhas.push({
       codigo: antes.codigo,
       titulo: limpar(antes.titulo),
       antes: limpar(partesAntes.join(' · ')),
       depois: limpar(partesDepois.join(' · ')),
+      ...(motivo ? { motivo: limpar(motivo) } : {}),
     });
   }
 
@@ -1673,6 +1741,10 @@ export function planejarReorganizacao(
     chanceDezembroDepoisPct: dezembroDepois.chanceCumprimentoPct,
     entregasDezembroAntes: dezembroAntes.entregasPlanejadas,
     entregasDezembroDepois: dezembroDepois.entregasPlanejadas,
+    frentesAntes: filaAntes.tarefasSimultaneasAtual,
+    frentesDepois: filaDepois.tarefasSimultaneasAtual,
+    esperaAntesDias: filaAntes.tempoMedioAtualDias,
+    esperaDepoisDias: filaDepois.tempoMedioAtualDias,
     carga: cargaAntes.map((p) =>
     {
       const d = cargaDepois.find((x) => x.id === p.id) ?? p;
@@ -1686,4 +1758,187 @@ export function planejarReorganizacao(
       };
     }),
   };
+}
+
+const RE_ESTRUTURAL = /refator|arquitet|integra|\bapi\b|automat|migra|planejar|estrutur|assinatura digital|webhook|sincroniz|modulo com|dashboard/;
+
+export function classificarPrioridade(item: ItemDossie): NivelPrioridade
+{
+  const p = semAcento(item.prioridadeOriginal).toLowerCase();
+  if (item.compromissoDezembro || /critic|urgent/.test(p)) return 'critica';
+  if (/baixa|prioridade\s*3/.test(p)) return 'baixa';
+  if (/normal|media|prioridade\s*2/.test(p)) return 'normal';
+  return 'alta';
+}
+
+export const PESO_PRIORIDADE: Record<NivelPrioridade, number> = { critica: 3, alta: 2, normal: 1, baixa: 0 };
+
+export function classificarComplexidade(item: ItemDossie): NivelComplexidade
+{
+  if (item.complexidadeManual) return item.complexidadeManual;
+  const horas = item.horasNominais ?? 3.5;
+  let pontos = horas >= 6 ? 2 : horas >= 3 ? 1 : 0;
+  if (RE_ESTRUTURAL.test(semAcento(`${item.titulo} ${item.modulo}`).toLowerCase())) pontos += 1;
+  if (item.bloqueioExterno) pontos += 1;
+  if (pontos >= 2) return 'alta';
+  return pontos === 1 ? 'media' : 'baixa';
+}
+
+export function classificarNivelEntrega(item: ItemDossie): NivelEntrega
+{
+  if (item.nivelEntregaManual) return item.nivelEntregaManual;
+  if (classificarPrioridade(item) === 'critica') return 'compromisso_critica';
+  if (RE_ESTRUTURAL.test(semAcento(item.titulo).toLowerCase()) || classificarComplexidade(item) === 'alta') return 'evolucao_estrutural';
+  return 'ajuste_suporte';
+}
+
+export interface DiretrizPessoa
+{
+  nome: string;
+  horasProjetadas: number;
+  capacidadeHoras: number;
+  percentualUso: number;
+  rotuloStatus: CargaPessoaAgente['rotuloStatus'];
+  totalEntregas: number;
+  porNivel: Record<NivelEntrega, number>;
+  porComplexidade: Record<NivelComplexidade, number>;
+  diretriz: string;
+}
+
+export function gerarDiretrizesPorPessoa(
+  dossie: Pick<DossieVivo, 'itens' | 'parametros' | 'equipe' | 'dataReferencia'>,
+): DiretrizPessoa[]
+{
+  const parametros = dossie.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
+  const equipeBase = dossie.equipe?.length ? dossie.equipe : EQUIPE_PADRAO_DEV;
+  const itens = Object.values(dossie.itens);
+  const carga = calcularCargaEquipe(itens, equipeBase, parametros);
+
+  return carga.map((pessoa) =>
+  {
+    const daPessoa = itens.filter((i) =>
+      mesmoResponsavelDossie(i.responsavel, pessoa.nome)
+      && (i.onda === 'dezembro' || i.onda === 'estabilizacao' || i.onda === 'janeiro'));
+    const porNivel: Record<NivelEntrega, number> = { compromisso_critica: 0, evolucao_estrutural: 0, ajuste_suporte: 0 };
+    const porComplexidade: Record<NivelComplexidade, number> = { alta: 0, media: 0, baixa: 0 };
+    for (const i of daPessoa)
+    {
+      porNivel[classificarNivelEntrega(i)] += 1;
+      porComplexidade[classificarComplexidade(i)] += 1;
+    }
+
+    const codigos = (lista: ItemDossie[]): string => lista.slice(0, 4).map((i) => i.codigo).join(', ');
+    const criticasDez = daPessoa.filter((i) => i.onda !== 'janeiro' && classificarNivelEntrega(i) === 'compromisso_critica');
+    const estruturais = daPessoa.filter((i) => classificarNivelEntrega(i) === 'evolucao_estrutural');
+    const futuras = itens.filter((i) => ehFuturaEmAndamento(i) && mesmoResponsavelDossie(i.responsavel, pessoa.nome));
+    const frases: string[] = [];
+
+    if (futuras.length)
+    {
+      frases.push(`Estancar ${futuras.length} ${futuras.length === 1 ? 'item futuro aberto' : 'itens futuros abertos'} (${codigos(futuras)}) até fechar dezembro.`);
+    }
+    if (pessoa.status === 'sobrecarregado')
+    {
+      frases.push(criticasDez.length
+        ? `Foco exclusivo nas entregas críticas e compromissos (${codigos(criticasDez)}); repassar ajustes simples para quem tem folga.`
+        : `Carga acima do teto: repassar ou adiar itens sem compromisso até voltar a ${fmtNumero(pessoa.capacidadeSaudavelHoras)}h por semana.`);
+    }
+    else if (pessoa.status === 'com_espaco')
+    {
+      frases.push('Absorver escopos fechados de complexidade baixa e média, com validação ponta a ponta antes de entregar.');
+    }
+    else if (criticasDez.length)
+    {
+      frases.push(`Manter o ritmo nas entregas críticas (${codigos(criticasDez)}) sem abrir novas frentes.`);
+    }
+    if (estruturais.length && pessoa.status !== 'sobrecarregado')
+    {
+      frases.push(`Conduzir as evoluções estruturais (${codigos(estruturais)}) com revisão técnica antes de liberar.`);
+    }
+    if (!frases.length) frases.push('Seguir o cronograma atual; não há desvio de carga nem de foco.');
+
+    return {
+      nome: pessoa.nome,
+      horasProjetadas: pessoa.horasProjetadasAtivas,
+      capacidadeHoras: pessoa.capacidadeSaudavelHoras,
+      percentualUso: pessoa.percentualUso,
+      rotuloStatus: pessoa.rotuloStatus,
+      totalEntregas: daPessoa.length,
+      porNivel,
+      porComplexidade,
+      diretriz: limpar(frases.join(' ')),
+    };
+  });
+}
+
+export interface ExplicacaoMetodologia
+{
+  titulo: string;
+  formula: string;
+  conta: string;
+  porque: string;
+}
+
+export function explicarMetodologia(parecer: ParecerAgente, parametros: ParametrosSimulacao): ExplicacaoMetodologia[]
+{
+  const { fila, dezembro } = parecer;
+  const ritmoDia = fila.tempoMedioAtualDias > 0 ? fila.tarefasSimultaneasAtual / fila.tempoMedioAtualDias : 0;
+  const reserva = parametros.reservaSuportePct;
+
+  return [
+    {
+      titulo: 'Lei de Little: por que menos frentes abertas entregam antes',
+      formula: 'Tempo médio de espera = Frentes abertas / Ritmo diário de entregas',
+      conta: limpar(
+        `Hoje: ${fila.tarefasSimultaneasAtual} frentes / ${fmtNumero(Math.round(ritmoDia * 100) / 100)} entregas por dia útil = ${fmtNumero(fila.tempoMedioAtualDias)} dias úteis. `
+        + `Meta de ${parametros.limiteSimultaneasPorPessoa} tarefas por pessoa: ${fila.tarefasSimultaneasRecomendado} frentes / ${fmtNumero(Math.round(ritmoDia * 100) / 100)} = ${fmtNumero(fila.tempoMedioFocadoDias)} dias úteis.`,
+      ),
+      porque: limpar(
+        'A equipe conclui mais ou menos o mesmo número de entregas por dia, tenha ela 6 ou 12 frentes abertas. '
+        + 'Abrir frentes a mais não aumenta esse ritmo: só alonga a fila, e cada entrega, inclusive as críticas, passa mais dias esperando. '
+        + 'Por isso cortar escopo e limitar o trabalho em paralelo reduz o prazo de todas as entregas de uma vez.',
+      ),
+    },
+    {
+      titulo: 'Probabilidade de entrega: por que o teto seguro usa 85% de confiança',
+      formula: 'Chance = simulações em que todo o escopo cabe / total de simulações',
+      conta: limpar(
+        `Dezembro tem ${dezembro.diasUteis} dias úteis reais (já sem recesso e feriados) e ${reserva}% da capacidade reservada para suporte e imprevistos. `
+        + `Em 10.000 cenários sorteados a partir do ritmo semanal histórico, a equipe entrega pelo menos ${dezembro.limiteSeguroEntregas} itens em 85% deles; na metade dos cenários chega a ${dezembro.entregasMediana}. `
+        + `Com ${dezembro.entregasPlanejadas} entregas planejadas, a chance de cumprir tudo é ${dezembro.chanceCumprimentoPct}%.`,
+      ),
+      porque: limpar(
+        `Planejar pela média (${dezembro.entregasMediana} itens) significa falhar em uma de cada duas vezes. `
+        + `O teto de 85% (${dezembro.limiteSeguroEntregas} itens) só é ultrapassado em cenários raros, então o que for prometido à diretoria dentro dele tende a ser cumprido. `
+        + 'Cada item acima do teto derruba a chance de cumprir o mês inteiro, não só a do item extra.',
+      ),
+    },
+  ];
+}
+
+export function calcularCargaComMudancas(
+  dossie: Pick<DossieVivo, 'itens' | 'parametros' | 'equipe' | 'dataReferencia'>,
+  mudancas: Map<string, MudancasItemDossie>,
+): CargaPessoaAgente[]
+{
+  const parametros = dossie.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
+  const dataRef = dossie.dataReferencia || '2026-12-10';
+  const itens = Object.values(dossie.itens).map((i) =>
+    (mudancas.has(i.codigo) ? recalcularItemDossie({ ...i, ...mudancas.get(i.codigo) }, parametros, dataRef) : i));
+  return calcularCargaEquipe(itens, dossie.equipe?.length ? dossie.equipe : EQUIPE_PADRAO_DEV, parametros);
+}
+
+export function legendaReguaCarga(parametros: ParametrosSimulacao): Array<{ tipo: 'dez' | 'estouro' | 'p2' | 'traco'; rotulo: string; texto: string }>
+{
+  const reserva = parametros.reservaSuportePct;
+  return [
+    { tipo: 'dez', rotulo: 'Verde (Dezembro)', texto: 'Trabalho dentro do limite saudável semanal da pessoa.' },
+    { tipo: 'estouro', rotulo: 'Vermelho (Estouro)', texto: 'Horas que passam da linha de corte e aumentam o risco de atraso.' },
+    { tipo: 'p2', rotulo: 'Âmbar (Desvio futuro ou espera)', texto: 'Itens de meses futuros ou bloqueados que não deveriam consumir a semana atual.' },
+    {
+      tipo: 'traco',
+      rotulo: 'Linha tracejada (Corte saudável)',
+      texto: `Limite de ${100 - reserva}% da jornada semanal; ${reserva}% ficam reservados para suporte, urgências e imprevistos.`,
+    },
+  ];
 }

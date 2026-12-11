@@ -1,6 +1,6 @@
 <script lang="ts">
   import { semAcento } from '@supervisao/core';
-  import { mesmoResponsavelDossie, type CargaPessoaAgente } from './agenteDecisao.ts';
+  import { legendaReguaCarga, mesmoResponsavelDossie, type CargaPessoaAgente } from './agenteDecisao.ts';
   import { formatarDataBrDossie } from './parserAvantExpandido.ts';
   import type { ItemDossie, ParametrosSimulacao } from './typesDossie.ts';
 
@@ -33,6 +33,7 @@
   const GAP_BLOCO = 2;
 
   const fmt = (n: number): string => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  const legendaRegua = $derived(legendaReguaCarga(parametros));
 
   function estaPausada(item: ItemDossie): boolean
   {
@@ -217,13 +218,6 @@
         Clique em qualquer bloco da barra para mover para janeiro, pausar ou trocar o responsável em 1 clique.
       </p>
     </div>
-
-    <div class="legenda-regua" aria-label="Legenda dos blocos">
-      <span class="item-legenda"><span class="amostra amostra-dez"></span>Dezembro</span>
-      <span class="item-legenda"><span class="amostra amostra-estouro"></span>Estouro</span>
-      <span class="item-legenda"><span class="amostra amostra-p2"></span>Desvio P2</span>
-      <span class="item-legenda"><span class="traco-limite"></span>Limite saudável</span>
-    </div>
   </header>
 
   <div class="lista-pessoas">
@@ -311,6 +305,10 @@
                 <text
                   x={bloco.x + 6}
                   y="21"
+                  data-codigo={bloco.item.codigo}
+                  data-horas={`${fmt(bloco.horasProj)}h`}
+                  data-x={bloco.x}
+                  data-largura={bloco.largura}
                   class="texto-bloco"
                   class:texto-escuro={bloco.tom === 'dezembro' || bloco.tom === 'p2'}
                 >
@@ -451,6 +449,22 @@
       </div>
     {/if}
   </div>
+
+  <dl class="legenda-regua" aria-label="Como ler a régua">
+    {#each legendaRegua as item (item.rotulo)}
+      <div class="item-legenda">
+        <dt>
+          {#if item.tipo === 'traco'}
+            <span class="traco-limite"></span>
+          {:else}
+            <span class="amostra amostra-{item.tipo}"></span>
+          {/if}
+          {item.rotulo}
+        </dt>
+        <dd>{item.texto}</dd>
+      </div>
+    {/each}
+  </dl>
 </div>
 
 <style>
@@ -490,20 +504,30 @@
 
   .legenda-regua
   {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-12);
+    margin: 0;
+    padding-top: var(--space-12);
+    border-top: 1px solid var(--color-line);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--space-8) var(--space-16);
     font-family: var(--font-ui);
     font-size: var(--font-size-2xs);
     color: var(--color-muted);
   }
 
-  .item-legenda
+  .item-legenda dt
   {
     display: inline-flex;
     align-items: center;
     gap: var(--space-4);
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+
+  .item-legenda dd
+  {
+    margin: var(--space-4) 0 0;
+    line-height: 1.4;
   }
 
   .amostra

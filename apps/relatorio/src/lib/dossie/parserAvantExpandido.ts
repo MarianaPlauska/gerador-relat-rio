@@ -933,6 +933,8 @@ function limparCamposOpcionais(item: ItemDossie): ItemDossie
   if (item.semEstimativa) saida.semEstimativa = true;
   if (item.vazamentoP2) saida.vazamentoP2 = true;
   if (item.compromissoDezembro) saida.compromissoDezembro = true;
+  if (item.nivelEntregaManual) saida.nivelEntregaManual = item.nivelEntregaManual;
+  if (item.complexidadeManual) saida.complexidadeManual = item.complexidadeManual;
   return saida;
 }
 
