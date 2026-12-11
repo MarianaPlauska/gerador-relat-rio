@@ -418,12 +418,12 @@
   .sub-little
   {
     fill: var(--color-muted);
-    font-size: 10px;
+    font-size: var(--font-size-2xs);
   }
   .rotulo-cenario
   {
     fill: var(--color-ink);
-    font-size: 11px;
+    font-size: var(--font-size-2xs);
     font-weight: 500;
   }
   .rotulo-cenario.ativo { font-weight: 700; }
@@ -435,7 +435,7 @@
   {
     fill: var(--color-ink);
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: var(--font-size-2xs);
     font-weight: 600;
   }
   .linha-escopo
@@ -447,7 +447,7 @@
   .rotulo-escopo
   {
     fill: var(--color-danger);
-    font-size: 10px;
+    font-size: var(--font-size-2xs);
     font-weight: 600;
   }
   .grade-little
@@ -482,7 +482,7 @@
   .rotulo-little
   {
     fill: var(--color-ink);
-    font-size: 10.5px;
+    font-size: var(--font-size-2xs);
     font-weight: 600;
   }
   .sub-little[data-destaque='meta'] { fill: var(--color-accent); }

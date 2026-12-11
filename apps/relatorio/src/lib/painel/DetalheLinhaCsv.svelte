@@ -39,7 +39,7 @@
     grid-template-columns: 1fr 1fr;
     gap: 8px 12px;
     padding: 10px 12px;
-    background: var(--superficie);
+    background: var(--color-surface);
     border-left: 3px solid var(--marca);
     white-space: normal;
   }
@@ -47,7 +47,7 @@
   {
     display: grid;
     gap: 3px;
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
     font-weight: 600;
   }
   .prints
@@ -56,14 +56,14 @@
   }
   .rotulo
   {
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
   }
   textarea
   {
     width: 100%;
     resize: vertical;
     font-weight: 400;
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
   }
   .link
   {
@@ -73,13 +73,13 @@
     padding: 0;
     color: var(--marca);
     text-decoration: underline;
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
   }
   .perigo
   {
-    color: var(--vermelho);
+    color: var(--color-danger);
   }
-  @media (max-width: 700px)
+  @media (width <= 700px)
   {
     .detalhe
     {

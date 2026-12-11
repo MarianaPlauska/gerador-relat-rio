@@ -37,21 +37,21 @@
   h2
   {
     margin: 0 0 4px;
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     font-weight: 600;
   }
   p
   {
     margin: 0;
     color: var(--t-2);
-    font-size: 0.875rem;
+    font-size: var(--font-size-label);
   }
   a
   {
     text-decoration: none;
     white-space: nowrap;
   }
-  @media (max-width: 720px)
+  @media (width <= 720px)
   {
     .vazio
     {

@@ -76,7 +76,7 @@
   .calendario-scroll
   {
     overflow-x: auto;
-    margin-top: var(--size-3);
+    margin-top: var(--space-16);
   }
   .grade
   {
@@ -93,7 +93,7 @@
   .nomes span
   {
     font-family: var(--fonte-maquina);
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--suave);
@@ -120,8 +120,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     text-decoration: none;
-    border-radius: 3px;
-    font-size: 0.72rem;
+    border-radius: var(--radius-control);
+    font-size: var(--font-size-xs);
     line-height: 1.35;
   }
   .barra
@@ -165,7 +165,7 @@
   }
   .dia.selecionado
   {
-    box-shadow: inset 0 0 0 2px var(--marca);
+    box-shadow: var(--shadow-focus);
     background: var(--marca-clara);
   }
   .num-dia, .mais
@@ -203,6 +203,6 @@
   {
     color: var(--suave);
     text-align: left;
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
   }
 </style>

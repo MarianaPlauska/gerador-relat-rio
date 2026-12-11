@@ -77,15 +77,14 @@
   .dica
   {
     margin: 4px 0;
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
   }
   .rolagem
   {
-    overflow-x: hidden;
-    overflow-y: auto;
+    overflow: hidden auto;
     max-height: 420px;
-    border: 1px solid var(--borda);
-    border-radius: 6px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-panel);
     margin: 6px 0;
   }
   table
@@ -93,7 +92,7 @@
     width: 100%;
     table-layout: fixed;
     border-collapse: collapse;
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
   }
   .c-id { width: 7.25rem; }
   .c-status { width: 6.25rem; }
@@ -105,19 +104,19 @@
     text-align: left;
     vertical-align: top;
     padding: 5px 8px;
-    border-bottom: 1px solid var(--borda);
+    border-bottom: 1px solid var(--color-line);
     overflow-wrap: anywhere;
   }
   th
   {
     position: sticky;
     top: 0;
-    z-index: 1;
-    background: var(--superficie);
-    font-family: var(--fonte-maquina);
-    font-size: 0.72rem;
+    z-index: var(--z-status);
+    background: var(--color-surface);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
     text-transform: uppercase;
-    color: var(--suave);
+    color: var(--color-muted);
   }
   .clicavel
   {
@@ -125,7 +124,7 @@
   }
   .clicavel:hover, .aberta
   {
-    background: var(--marca-clara);
+    background: var(--marca-suave);
   }
   .tarefa button:not(:disabled):hover
   {
@@ -146,11 +145,11 @@
   {
     color: var(--marca);
     margin-right: 4px;
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
   }
   .codigo
   {
-    font-family: var(--fonte-maquina);
+    font-family: var(--font-mono);
     white-space: nowrap;
   }
   .tarefa
@@ -166,7 +165,7 @@
   .tarefa small
   {
     display: block;
-    color: var(--suave);
+    color: var(--color-muted);
   }
   .linha-detalhe td
   {

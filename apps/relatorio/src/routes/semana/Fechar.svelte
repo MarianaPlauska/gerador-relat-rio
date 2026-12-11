@@ -5,7 +5,8 @@
   import { acharModelo, blocosDoRelatorio, chaveDoRelatorio } from '#lib/modelos.ts';
   import { baixarPdf } from '#lib/pdf.ts';
   import { registrarMemoriaSemana } from '#lib/previsao/memoriaHistorica.ts';
-  import { contextoDoRelatorio, periodoDaSemana } from '#lib/semana.ts';
+  import { copiar } from '#lib/saidas.ts';
+  import { contextoDoRelatorio, dataCurta, periodoDaSemana } from '#lib/semana.ts';
   import { painelExecutivo } from '#lib/textosExecutivo.ts';
   import { Button, DataTable, EmptyState, Icon, Input, MetricCard, SegmentedControl, Select, StatusLozenge } from '#lib/ui/index.ts';
   import { NOMES_MOTIVO, NOMES_NO_PRAZO, calibracao, fechamentoDaSemana, type ConfigFluxo, type NoPrazo } from '#lib/fluxo/motorFluxo.ts';
@@ -72,6 +73,8 @@
   let emitindo = $state(false);
   let erro = $state('');
   let feedbackFechamento = $state('');
+  let resumoCopiado = $state(false);
+  let motivoLevar = $state<Record<string, MotivoDesvio>>({});
 
   const abertasSemana = $derived(cards.filter((c) => !estaConcluido(c)));
 
@@ -122,6 +125,40 @@
     });
     gravarAgora();
     feedbackFechamento = 'Semana encerrada e snapshot histórico salvo para calibrar Markov e Monte Carlo.';
+  }
+
+  function levarParaProxima(codigo: string)
+  {
+    const motivo = motivoLevar[codigo] ?? 'bloqueio_externo';
+    const g = garantirGov();
+    g.fechamento = { ...g.fechamento, [codigo]: { ...g.fechamento?.[codigo], motivo } };
+    const proxima = somarDias(semana, 7);
+    dados.governancaSemanal ??= {};
+    const seguinte = dados.governancaSemanal[proxima] ?? {};
+    dados.governancaSemanal[proxima] = {
+      ...seguinte,
+      prazoAssumido: { ...seguinte.prazoAssumido, [codigo]: somarDias(proxima, 4) },
+    };
+    publicarGov();
+    gravarAgora();
+    feedbackFechamento = `${codigo} foi para a semana de ${dataCurta(proxima)}, com o motivo registrado.`;
+  }
+
+  async function copiarResumoSemana()
+  {
+    const linhas = gov.extrato
+      ? fechamento.linhas.map((linha) => `- ${linha.codigo}: ${linha.titulo} | estimado ${linha.estimado} | realizado ${linha.realizado} | ${NOMES_NO_PRAZO[linha.noPrazo]}`)
+      : [];
+    const abertas = abertasSemana.map((item) => `- ${item.codigo}: ${item.titulo || item.assunto || 'Sem título'} (ainda em aberto)`);
+    const texto = [
+      `Fechamento da semana de ${dataCurta(semana)}`,
+      gov.observacaoFechamento?.trim() ? `Lição: ${gov.observacaoFechamento.trim()}` : '',
+      ...linhas,
+      ...abertas,
+    ].filter(Boolean).join('\n');
+    await copiar(texto);
+    resumoCopiado = true;
+    setTimeout(() => (resumoCopiado = false), 2200);
   }
 
   function anotar(codigo: string, campo: 'voltouPr' | 'motivo', valor: boolean | MotivoDesvio | undefined)
@@ -200,6 +237,9 @@
     <Button variant="primary" onclick={encerrarESalvarHistorico}>
       Encerrar semana e salvar histórico
     </Button>
+    <Button variant="secondary" onclick={copiarResumoSemana}>
+      {resumoCopiado ? 'Resumo copiado' : 'Copiar resumo da semana'}
+    </Button>
     <Button variant="secondary" loading={emitindo} onclick={exportarFechamento}>
       <Icon name="pdf" />
       Exportar PDF (Fechamento)
@@ -223,6 +263,13 @@
         {#each abertasSemana as item (item.codigo)}
           <li>
             <span><code>{item.codigo}</code> {item.titulo || item.assunto || 'Sem título'}</span>
+            <Select
+              label={`Motivo para levar ${item.codigo}`}
+              value={motivoLevar[item.codigo] ?? 'bloqueio_externo'}
+              options={motivos}
+              aomudar={(valor) => (motivoLevar = { ...motivoLevar, [item.codigo]: valor as MotivoDesvio })}
+            />
+            <Button variant="ghost" size="compact" onclick={() => levarParaProxima(item.codigo)}>Levar para a próxima semana</Button>
             <Button variant="ghost" size="compact" onclick={() => marcarConcluidaNoFechamento(item.codigo)}>Marcar concluída</Button>
           </li>
         {/each}

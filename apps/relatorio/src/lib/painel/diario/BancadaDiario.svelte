@@ -161,7 +161,7 @@
     min-height: 0;
     flex: 1;
     overflow: auto;
-    padding: var(--size-4) var(--size-5) var(--size-5);
+    padding: var(--space-16) var(--space-24) var(--space-24);
   }
   .abas-desktop :global(.tabs)
   {
@@ -172,9 +172,9 @@
     flex: 1 1 0;
     min-width: 0;
     padding: 0 6px;
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
   }
-  @media (max-width: 840px)
+  @media (width <= 840px)
   {
     .bancada
     {

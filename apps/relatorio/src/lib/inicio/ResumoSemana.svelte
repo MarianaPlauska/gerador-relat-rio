@@ -33,14 +33,14 @@
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 10px;
   }
-  @media (max-width: 860px)
+  @media (width <= 860px)
   {
     .resumo
     {
       grid-template-columns: 1fr 1fr;
     }
   }
-  @media (max-width: 520px)
+  @media (width <= 520px)
   {
     .resumo
     {

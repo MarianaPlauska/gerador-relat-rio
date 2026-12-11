@@ -8,6 +8,21 @@ export const retornosResumo = $state<{ total: number; duvidas: number; porCodigo
   porCodigo: {},
 });
 
+export type ItemRetornoSemana = {
+  chave: string;
+  codigoLink: string;
+  id: string;
+  nome: string;
+  texto: string;
+  marca: string;
+  status: TratativaRetorno['status'];
+  resposta?: string;
+  secaoId: string;
+  itemId?: string;
+};
+
+export const retornosItens = $state<{ lista: ItemRetornoSemana[] }>({ lista: [] });
+
 let iniciado = false;
 let canceladores: (() => void)[] = [];
 const respostasBrutas = new Map<string, RespostaInterativa[]>();
@@ -78,6 +93,29 @@ function recalcular()
   retornosResumo.porCodigo = porCodigo;
   retornosResumo.total = total;
   retornosResumo.duvidas = duvidas;
+
+  const lista: ItemRetornoSemana[] = [];
+  for (const [codigo, respostas] of respostasBrutas.entries())
+  {
+    for (const r of respostas)
+    {
+      if (!r.id) continue;
+      const trat = tratativas[chaveTratativa(codigo, r.id)];
+      lista.push({
+        chave: chaveTratativa(codigo, r.id),
+        codigoLink: codigo,
+        id: r.id,
+        nome: r.nome,
+        texto: r.texto,
+        marca: r.marca ?? '',
+        status: trat?.status ?? 'aberto',
+        ...(trat?.resposta ? { resposta: trat.resposta } : {}),
+        secaoId: r.secaoId,
+        ...(r.itemId ? { itemId: r.itemId } : {}),
+      });
+    }
+  }
+  retornosItens.lista = lista;
 }
 
 export function sincronizarRetornosComDados(dados: Dados): void

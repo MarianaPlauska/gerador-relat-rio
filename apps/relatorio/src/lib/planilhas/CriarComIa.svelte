@@ -82,7 +82,7 @@
   .ia
   {
     display: grid;
-    gap: var(--size-3);
+    gap: var(--space-16);
   }
   .ia h2
   {
@@ -94,12 +94,12 @@
     padding: 0;
     margin: 0;
     display: grid;
-    gap: var(--size-4);
+    gap: var(--space-24);
   }
   .passos li
   {
     display: grid;
-    gap: var(--size-2);
+    gap: var(--space-8);
   }
   textarea
   {
@@ -111,12 +111,12 @@
     display: flex;
     flex-wrap: wrap;
     align-items: end;
-    gap: var(--size-3);
+    gap: var(--space-16);
   }
   .linha label
   {
     display: grid;
-    gap: var(--size-1);
+    gap: var(--space-4);
     flex: 1 1 220px;
   }
   .linha label.marca
@@ -124,14 +124,14 @@
     display: flex;
     flex: 0 0 auto;
     align-items: center;
-    gap: var(--size-2);
+    gap: var(--space-8);
   }
   .erros
   {
     margin: 0;
-    padding-left: var(--size-5);
+    padding-left: var(--space-24);
     color: var(--vermelho);
-    font-size: 0.86rem;
+    font-size: var(--font-size-label);
   }
   .arquivo
   {

@@ -158,7 +158,7 @@
   {
     border: 1px solid var(--borda);
     border-left: 3px solid var(--marca);
-    border-radius: 8px;
+    border-radius: var(--radius-panel);
     background: var(--superficie);
   }
   li.texto, li.grafico, li.tabela
@@ -173,7 +173,7 @@
   li.vazio
   {
     padding: 8px;
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
     color: var(--suave);
   }
   .linha
@@ -185,15 +185,15 @@
   }
   .n
   {
-    font-family: var(--fonte-maquina, monospace);
-    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
     color: var(--suave);
     width: 18px;
   }
   .nome
   {
     flex: 1;
-    font-size: 0.86rem;
+    font-size: var(--font-size-label);
     text-align: left;
   }
   .editavel
@@ -203,7 +203,7 @@
     padding: 0;
     color: var(--texto);
     font: inherit;
-    font-size: 0.86rem;
+    font-size: var(--font-size-label);
   }
   .editavel small
   {
@@ -216,7 +216,7 @@
     width: 26px;
     height: 26px;
     padding: 0;
-    font-size: 0.9rem;
+    font-size: var(--font-size-label);
   }
   .edicao
   {
@@ -230,7 +230,7 @@
     display: flex;
     flex-direction: column;
     gap: 3px;
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
   }
   .edicao label.marca
   {
@@ -260,7 +260,7 @@
   }
   .adicionar button, .adicionar select
   {
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
     padding: 5px 9px;
   }
 </style>

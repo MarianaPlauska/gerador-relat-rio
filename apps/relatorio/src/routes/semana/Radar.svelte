@@ -121,6 +121,16 @@
         : `${codigo} marcado como encaminhado.`;
   }
 
+  async function marcarBloqueioTerceiro(entrada: ItemRadar)
+  {
+    const g = garantirGov();
+    const resp = nome(dono(entrada.card)).split(' ')[0] ?? 'time';
+    g.causaPorItem = { ...g.causaPorItem, [entrada.card.codigo]: 'Bloqueio externo' };
+    registrarAcaoQuarta(entrada.card.codigo, 'encaminhado', 'Bloqueio de terceiro');
+    feedbackQuarta = `${entrada.card.codigo} marcado como bloqueio de terceiro.`;
+    await copiar(`Oi ${resp}, ${entrada.card.codigo} (${entrada.card.titulo || entrada.card.assunto || 'demanda'}) está parado por um terceiro. O prazo desta semana fica protegido até o destravarem.`);
+  }
+
   async function cobrarItem(entrada: ItemRadar)
   {
     const resp = nome(dono(entrada.card)).split(' ')[0] ?? 'time';
@@ -268,6 +278,7 @@
                   {acao?.status === 'encaminhado' ? 'Encaminhado' : 'Marcar encaminhado'}
                 </Button>
                 <Button variant="ghost" size="compact" onclick={() => cobrarItem(entrada)}>Cobrar</Button>
+                <Button variant="ghost" size="compact" onclick={() => marcarBloqueioTerceiro(entrada)}>Bloqueio de terceiro</Button>
                 <Button variant="ghost" size="compact" onclick={() => registrarAcaoQuarta(entrada.card.codigo, 'adiado')}>Mover p/ próx. semana</Button>
                 <Button variant="secondary" size="compact" onclick={() => abrir(entrada)}>Gerar script (48h)</Button>
               </div>

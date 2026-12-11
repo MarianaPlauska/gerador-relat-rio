@@ -30,18 +30,18 @@
 <style>
   footer
   {
-    margin-top: var(--size-6);
+    margin-top: var(--space-24);
     flex-shrink: 0;
     background: var(--barra);
     border-top: 1px solid var(--borda-forte);
     color: var(--t-2);
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
   }
   .rodape
   {
     max-width: 1280px;
     margin: 0 auto;
-    padding: 14px var(--size-6);
+    padding: 14px var(--space-24);
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -63,7 +63,7 @@
     gap: 6px;
     font-family: var(--fonte-ui);
     font-weight: 600;
-    font-size: 0.875rem;
+    font-size: var(--font-size-label);
     color: var(--t-1);
     text-decoration: none;
   }
@@ -85,7 +85,7 @@
     text-decoration: none;
     color: var(--t-1);
     font-family: var(--fonte-ui);
-    font-size: 0.76rem;
+    font-size: var(--font-size-sm);
     transition: border-color 0.15s, color 0.15s;
   }
   .link-externo:hover
@@ -99,11 +99,11 @@
     height: 15px;
     flex: none;
   }
-  @media (max-width: 760px)
+  @media (width <= 760px)
   {
     .rodape
     {
-      padding: 14px var(--size-3);
+      padding: 14px var(--space-16);
     }
   }
 </style>

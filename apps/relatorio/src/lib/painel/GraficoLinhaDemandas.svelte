@@ -72,16 +72,16 @@
 
 <style>
   .linha-entre { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
-  .caixa-grafico-linha { background: var(--superficie); border: 1px solid var(--borda); border-radius: 8px; padding: 12px; margin: 12px 0; }
-  .legenda-grafico { display: flex; gap: 14px; font-size: 0.76rem; color: var(--suave); }
+  .caixa-grafico-linha { background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-panel); padding: 12px; margin: 12px 0; }
+  .legenda-grafico { display: flex; gap: 14px; font-size: var(--font-size-sm); color: var(--color-muted); }
   .item-legenda { display: flex; align-items: center; gap: 5px; }
   .cor-linha-est { width: 14px; height: 3px; background: var(--marca); display: inline-block; }
-  .cor-linha-rod { width: 14px; height: 3px; background: var(--amarelo); display: inline-block; }
+  .cor-linha-rod { width: 14px; height: 3px; background: var(--color-warn); display: inline-block; }
   .svg-wrapper { width: 100%; overflow-x: auto; margin-top: 8px; }
   .svg-grafico-linha { width: 100%; min-width: 520px; height: auto; max-height: 230px; }
-  .grade-svg { stroke: var(--borda); stroke-dasharray: 3 3; stroke-width: 1; }
-  .eixo-txt { fill: var(--suave); font-size: 10px; font-family: var(--fonte-maquina); }
-  .valor-ponto { fill: var(--texto); font-size: 10px; font-weight: 700; font-family: var(--fonte-maquina); }
-  .rotulo-x { fill: var(--suave); font-size: 10px; font-family: var(--fonte-maquina); }
+  .grade-svg { stroke: var(--color-line); stroke-dasharray: 3 3; stroke-width: 1; }
+  .eixo-txt { fill: var(--color-muted); font-size: var(--font-size-2xs); font-family: var(--font-mono); }
+  .valor-ponto { fill: var(--color-ink); font-size: var(--font-size-2xs); font-weight: 700; font-family: var(--font-mono); }
+  .rotulo-x { fill: var(--color-muted); font-size: var(--font-size-2xs); font-family: var(--font-mono); }
   .ponto-interativo { cursor: var(--cursor-clique); }
 </style>

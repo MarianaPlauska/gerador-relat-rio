@@ -129,7 +129,7 @@
   ul
   {
     position: absolute;
-    z-index: 5;
+    z-index: var(--z-status);
     left: 0;
     right: 0;
     margin: 4px 0 0;
@@ -154,6 +154,6 @@
     padding: 6px 8px;
   }
   button.ativa, button:hover { background: var(--superficie-2); }
-  b { font-family: var(--fonte-maquina, ui-monospace, monospace); }
+  b { font-family: var(--font-mono); }
   small { color: var(--t-2); }
 </style>

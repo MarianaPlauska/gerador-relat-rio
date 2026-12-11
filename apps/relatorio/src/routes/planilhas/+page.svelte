@@ -128,8 +128,8 @@
   }
   .aviso ul
   {
-    margin: var(--size-1) 0;
-    padding-left: var(--size-5);
+    margin: var(--space-4) 0;
+    padding-left: var(--space-24);
   }
   .link
   {
@@ -143,8 +143,8 @@
   {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--size-1);
-    margin: var(--size-4) 0 var(--size-3);
+    gap: var(--space-4);
+    margin: var(--space-24) 0 var(--space-16);
     border-bottom: 1px solid var(--borda);
   }
   .abas-planilha button
@@ -163,6 +163,6 @@
   }
   .conteudo-aba :global(.cartao)
   {
-    margin-top: var(--size-4);
+    margin-top: var(--space-24);
   }
 </style>

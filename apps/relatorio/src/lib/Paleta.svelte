@@ -156,14 +156,14 @@
   {
     position: fixed;
     inset: 0;
-    z-index: 60;
-    background: rgb(8 11 15 / 60%);
+    z-index: var(--z-header);
+    background: color-mix(in oklch, var(--color-ink) 60%, transparent);
     backdrop-filter: blur(2px);
   }
   :global(.paleta)
   {
     position: fixed;
-    z-index: 61;
+    z-index: var(--z-overlay);
     top: 14vh;
     left: 50%;
     transform: translateX(-50%);
@@ -171,7 +171,7 @@
     background: var(--superficie);
     border: 1px solid var(--borda-forte);
     border-radius: var(--raio);
-    box-shadow: var(--sombra), 0 0 0 1px color-mix(in srgb, var(--marca) 25%, transparent);
+    box-shadow: var(--shadow-focus);
     overflow: hidden;
   }
   :global(.paleta-titulo)
@@ -189,9 +189,9 @@
     border-bottom: 1px solid var(--borda);
     border-radius: 0;
     background: transparent;
-    padding: var(--size-4);
+    padding: var(--space-16);
     font-family: var(--fonte-ui);
-    font-size: 1rem;
+    font-size: var(--font-size-md);
   }
   .paleta-busca:focus
   {
@@ -201,7 +201,7 @@
   {
     list-style: none;
     margin: 0;
-    padding: var(--size-2);
+    padding: var(--space-8);
     max-height: 52vh;
     overflow-y: auto;
   }
@@ -210,15 +210,15 @@
     width: 100%;
     display: grid;
     grid-template-columns: 90px 1fr auto;
-    gap: var(--size-3);
+    gap: var(--space-16);
     align-items: baseline;
     text-align: left;
     border: none;
     background: transparent;
-    padding: var(--size-2) var(--size-3);
+    padding: var(--space-8) var(--space-16);
     border-radius: var(--raio-pequeno);
     font-family: var(--fonte-texto);
-    font-size: 0.92rem;
+    font-size: var(--font-size-md);
   }
   .paleta-lista button.marcado
   {
@@ -227,7 +227,7 @@
   .grupo
   {
     font-family: var(--fonte-ui);
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
     color: var(--t-2);
   }
   .nome
@@ -239,22 +239,22 @@
   .dica-item
   {
     color: var(--suave);
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
   }
   .vazio
   {
-    padding: var(--size-4);
+    padding: var(--space-16);
     color: var(--suave);
-    font-size: 0.9rem;
+    font-size: var(--font-size-label);
   }
   .paleta-rodape
   {
     display: flex;
-    gap: var(--size-4);
-    padding: var(--size-2) var(--size-4);
+    gap: var(--space-16);
+    padding: var(--space-8) var(--space-16);
     border-top: 1px solid var(--borda);
     font-family: var(--fonte-maquina);
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
     color: var(--suave);
   }
 </style>

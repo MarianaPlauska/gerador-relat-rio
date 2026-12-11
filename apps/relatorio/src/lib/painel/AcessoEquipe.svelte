@@ -176,14 +176,14 @@
 </section>
 
 <style>
-  .acesso { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--superficie-2); border: 1px solid var(--borda); border-radius: 6px; }
+  .acesso { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--color-hover); border: 1px solid var(--color-line); border-radius: var(--radius-panel); }
   .linha { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .bloco { display: flex; flex-direction: column; gap: 8px; }
   .campo { display: flex; flex-direction: column; gap: 4px; }
   .largo { min-width: 280px; flex: 1; }
-  .faixa-leitura { margin: 0; padding: 8px 10px; border-left: 3px solid var(--amarelo); background: var(--superficie); font-size: 0.85rem; }
-  .erro { margin: 0; color: var(--vermelho); font-size: 0.85rem; }
-  .aviso-ok { margin: 0; font-size: 0.85rem; }
-  .link { border: none; background: none; padding: 0; text-decoration: underline; font-size: 0.82rem; cursor: var(--cursor-clique); }
-  .perigo { color: var(--vermelho); }
+  .faixa-leitura { margin: 0; padding: 8px 10px; border-left: 3px solid var(--color-warn); background: var(--color-surface); font-size: var(--font-size-label); }
+  .erro { margin: 0; color: var(--color-danger); font-size: var(--font-size-label); }
+  .aviso-ok { margin: 0; font-size: var(--font-size-label); }
+  .link { border: none; background: none; padding: 0; text-decoration: underline; font-size: var(--font-size-label); cursor: var(--cursor-clique); }
+  .perigo { color: var(--color-danger); }
 </style>

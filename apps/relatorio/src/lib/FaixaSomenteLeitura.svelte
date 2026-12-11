@@ -11,5 +11,5 @@
 {/if}
 
 <style>
-  .faixa-leitura { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; padding: 8px 14px; background: var(--superficie-2); border-bottom: 2px solid var(--amarelo); font-size: 0.85rem; text-align: center; }
+  .faixa-leitura { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; padding: 8px 14px; background: var(--superficie-2); border-bottom: 2px solid var(--amarelo); font-size: var(--font-size-label); text-align: center; }
 </style>

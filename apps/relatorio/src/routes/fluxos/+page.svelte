@@ -395,7 +395,7 @@
   }
   .cabecalho-pagina
   {
-    margin-bottom: var(--size-4);
+    margin-bottom: var(--space-24);
   }
   .cabecalho-pagina h1
   {
@@ -405,26 +405,26 @@
   {
     margin: 0;
     color: var(--suave);
-    font-size: 0.92rem;
+    font-size: var(--font-size-md);
   }
   .topo-editor
   {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--size-2);
+    gap: var(--space-8);
     align-items: center;
-    margin: var(--size-2) 0 var(--size-3);
+    margin: var(--space-8) 0 var(--space-16);
   }
   .btn-voltar
   {
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
     padding: 6px 12px;
   }
   .topo-editor .nome
   {
     font-family: var(--fonte-maquina);
     font-weight: 700;
-    font-size: 1.05rem;
+    font-size: var(--font-size-md);
     min-width: 260px;
     background: var(--superficie);
   }
@@ -454,7 +454,7 @@
   }
   .aba-btn
   {
-    font-size: 0.88rem;
+    font-size: var(--font-size-label);
     padding: 8px 16px;
     background: var(--superficie-2);
     border: 1px solid var(--borda);
@@ -493,7 +493,7 @@
   .dica-aba
   {
     margin: 0;
-    font-size: 0.88rem;
+    font-size: var(--font-size-label);
     color: var(--texto);
     font-weight: 500;
   }
@@ -505,16 +505,16 @@
   }
   .rotulo-exemplos
   {
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     color: var(--suave);
   }
   .btn-exemplo
   {
-    font-size: 0.76rem;
+    font-size: var(--font-size-sm);
     padding: 3px 8px;
     background: var(--superficie-2);
     border: 1px dashed var(--borda-forte);
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     cursor: var(--cursor-clique);
     color: var(--texto);
   }
@@ -528,7 +528,7 @@
     width: 100%;
     resize: vertical;
     font-family: var(--fonte-maquina);
-    font-size: 0.86rem;
+    font-size: var(--font-size-label);
     line-height: 1.4;
     padding: 10px 12px;
     box-sizing: border-box;
@@ -536,7 +536,7 @@
   .dica-sintaxe
   {
     margin: 0;
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
     color: var(--suave);
   }
   .dica-sintaxe code
@@ -544,7 +544,7 @@
     font-family: var(--fonte-maquina);
     background: var(--superficie-2);
     padding: 1px 5px;
-    border-radius: 3px;
+    border-radius: var(--radius-control);
     color: var(--texto);
   }
   .acoes-criador
@@ -557,7 +557,7 @@
   }
   .principal.grande
   {
-    font-size: 0.92rem;
+    font-size: var(--font-size-md);
     padding: 8px 18px;
   }
 
@@ -582,13 +582,13 @@
   .card-fonte h3
   {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: var(--font-size-md);
     color: var(--texto);
   }
   .card-fonte p
   {
     margin: 0;
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
     color: var(--suave);
     line-height: 1.35;
   }
@@ -596,7 +596,7 @@
   {
     width: 100%;
     padding: 8px 10px;
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
     background: var(--superficie);
     border: 1px solid var(--borda-forte);
     border-radius: var(--raio-pequeno);
@@ -605,13 +605,13 @@
   }
   .info-hoje
   {
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
     color: var(--suave);
     margin-top: auto;
   }
   .dica-vazio
   {
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
     color: var(--suave);
     font-style: italic;
     margin-top: auto;
@@ -620,20 +620,20 @@
   {
     margin: 0;
     color: var(--vermelho);
-    font-size: 0.88rem;
+    font-size: var(--font-size-label);
   }
 
   /* LISTAGEM DE FLUXOS */
   .secao-meus-fluxos
   {
-    margin-top: var(--size-6);
+    margin-top: var(--space-32);
   }
   .grade-fluxos
   {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: var(--size-3);
-    margin-top: var(--size-3);
+    gap: var(--space-16);
+    margin-top: var(--space-16);
   }
   .cartao-fluxo
   {
@@ -651,7 +651,7 @@
     padding: 8px;
     display: grid;
     place-items: center;
-    background: #ffffff;
+    background: var(--color-surface);
     border-radius: var(--raio-pequeno);
     border: 1px solid var(--borda);
     overflow: hidden;
@@ -671,7 +671,7 @@
   }
   .titulo-fluxo
   {
-    font-size: 0.95rem;
+    font-size: var(--font-size-md);
     color: var(--texto);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -679,7 +679,7 @@
   }
   .meta-fluxo
   {
-    font-size: 0.76rem;
+    font-size: var(--font-size-sm);
     color: var(--suave);
   }
   .botoes-fluxo
@@ -690,7 +690,7 @@
   }
   .botoes-fluxo button
   {
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     padding: 4px 8px;
   }
   .botoes-fluxo .perigo

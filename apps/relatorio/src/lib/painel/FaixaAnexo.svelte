@@ -73,7 +73,7 @@
     border-radius: var(--raio-controle);
     background: var(--s-campo);
     color: var(--t-2);
-    font-size: 0.8125rem;
+    font-size: var(--font-size-label);
     font-weight: 500;
     cursor: pointer;
     transition: border-color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease);
@@ -85,11 +85,11 @@
   {
     padding: 2px 6px;
     border: 1px solid var(--l-divisor);
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     background: var(--s-elevada);
     color: var(--t-3);
     font-family: var(--fonte-mono);
-    font-size: 0.68rem;
+    font-size: var(--font-size-2xs);
     font-weight: 500;
   }
   progress { width: 100%; height: 4px; }
@@ -105,21 +105,21 @@
     border-radius: var(--raio);
     background: var(--s-painel);
     color: var(--t-2);
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
     font-weight: 400;
   }
   .thumb { padding: 0; border: 0; background: transparent; }
-  img { width: 56px; height: 40px; object-fit: cover; border-radius: 3px; display: block; }
+  img { width: 56px; height: 40px; object-fit: cover; border-radius: var(--radius-control); display: block; }
   .tirar
   {
     width: 22px;
     height: 22px;
     padding: 0;
     border: 0;
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     background: transparent;
     color: var(--t-3);
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     line-height: 1;
   }
   .tirar:hover { color: var(--erro); background: var(--erro-fundo); }

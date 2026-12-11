@@ -38,7 +38,7 @@
     padding: 0;
     border: none;
     border-radius: 0;
-    background: rgb(0 0 0 / 48%);
+    background: color-mix(in oklch, var(--color-ink) 48%, transparent);
     backdrop-filter: blur(2px);
   }
   .drawer

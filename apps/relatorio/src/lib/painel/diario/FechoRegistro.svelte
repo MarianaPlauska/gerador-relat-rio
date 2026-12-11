@@ -148,7 +148,7 @@
     margin: 0;
     color: var(--t-2);
     font-family: var(--fonte-mono);
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
     line-height: 1.45;
   }
   textarea
@@ -160,7 +160,7 @@
   {
     margin: 0;
     color: var(--t-2);
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     line-height: 1.4;
   }
   summary
@@ -170,7 +170,7 @@
     justify-content: space-between;
     gap: 8px;
     color: var(--t-2);
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     list-style: none;
   }
   summary::-webkit-details-marker,

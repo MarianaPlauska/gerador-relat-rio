@@ -169,17 +169,17 @@
   .linha, .chips { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .linha-entre { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
   .rolagem { overflow-x: auto; }
-  .modal-backdrop { position: fixed; inset: 0; background: rgba(8, 12, 20, 0.76); backdrop-filter: blur(3px); z-index: 900; display: grid; place-items: center; padding: 18px; overflow-y: auto; }
-  .modal-janela { background: var(--superficie); border: 1px solid var(--borda-forte); border-radius: var(--raio); padding: 18px; width: 100%; max-height: 92vh; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); }
+  .modal-backdrop { position: fixed; inset: 0; background: color-mix(in oklch, var(--color-ink) 76%, transparent); backdrop-filter: blur(3px); z-index: var(--z-modal); display: grid; place-items: center; padding: 18px; overflow-y: auto; }
+  .modal-janela { background: var(--color-surface); border: 1px solid var(--color-line-strong); border-radius: var(--raio); padding: 18px; width: 100%; max-height: 92vh; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--shadow-drawer); }
   .modal-largo { max-width: 1140px; }
-  .modal-alerta-remocao { max-width: 520px; border-color: var(--vermelho); }
-  .modal-topo h2 { margin: 2px 0 0; font-size: 1.15rem; }
-  .tabela-gerenciar-pessoas { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-  .tabela-gerenciar-pessoas th, .tabela-gerenciar-pessoas td { padding: 8px 10px; border-bottom: 1px solid var(--borda); text-align: left; }
-  .historico-removidos-bloco { padding: 10px; background: var(--superficie-2); border-radius: 6px; border: 1px solid var(--borda); }
-  .caixa-periodo-preservado { padding: 12px; background: var(--superficie-2); border-left: 3px solid var(--amarelo); border-radius: 6px; font-size: 0.88rem; line-height: 1.4; }
-  .btn-confirmar-perigo { background: var(--vermelho); color: #fff; border-color: var(--vermelho); }
+  .modal-alerta-remocao { max-width: 520px; border-color: var(--color-danger); }
+  .modal-topo h2 { margin: 2px 0 0; font-size: var(--font-size-md); }
+  .tabela-gerenciar-pessoas { width: 100%; border-collapse: collapse; font-size: var(--font-size-label); }
+  .tabela-gerenciar-pessoas th, .tabela-gerenciar-pessoas td { padding: 8px 10px; border-bottom: 1px solid var(--color-line); text-align: left; }
+  .historico-removidos-bloco { padding: 10px; background: var(--color-hover); border-radius: var(--radius-panel); border: 1px solid var(--color-line); }
+  .caixa-periodo-preservado { padding: 12px; background: var(--color-hover); border-left: 3px solid var(--color-warn); border-radius: var(--radius-panel); font-size: var(--font-size-label); line-height: 1.4; }
+  .btn-confirmar-perigo { background: var(--color-danger); color: var(--color-ink); border-color: var(--color-danger); }
   .curto { width: 80px; }
-  .link { border: none; background: none; padding: 0; margin-left: 6px; text-decoration: underline; font-size: 0.82rem; cursor: var(--cursor-clique); }
-  .perigo { color: var(--vermelho); }
+  .link { border: none; background: none; padding: 0; margin-left: 6px; text-decoration: underline; font-size: var(--font-size-label); cursor: var(--cursor-clique); }
+  .perigo { color: var(--color-danger); }
 </style>

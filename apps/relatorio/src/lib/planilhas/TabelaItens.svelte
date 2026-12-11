@@ -123,8 +123,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: var(--size-3);
-    margin-bottom: var(--size-3);
+    gap: var(--space-16);
+    margin-bottom: var(--space-16);
   }
   .topo h2
   {
@@ -140,14 +140,14 @@
   }
   .grupo
   {
-    margin-bottom: var(--size-5);
+    margin-bottom: var(--space-24);
   }
   .cab-grupo
   {
     display: flex;
     align-items: center;
-    gap: var(--size-3);
-    padding: var(--size-2) var(--size-3);
+    gap: var(--space-16);
+    padding: var(--space-8) var(--space-16);
     background: var(--superficie-2);
     border-left: 3px solid var(--marca);
     border-radius: var(--raio-pequeno);
@@ -156,12 +156,12 @@
   {
     margin-left: auto;
     display: flex;
-    gap: var(--size-1);
+    gap: var(--space-4);
   }
   table input, table select
   {
-    padding: 2px var(--size-1);
-    font-size: 0.82rem;
+    padding: 2px var(--space-4);
+    font-size: var(--font-size-label);
   }
   .largo
   {
@@ -201,7 +201,7 @@
     border: none;
     background: none;
     color: var(--suave);
-    padding: 0 var(--size-2);
+    padding: 0 var(--space-8);
   }
   .x:hover:not(:disabled)
   {
@@ -213,12 +213,12 @@
     background: none;
     color: var(--marca);
     text-decoration: underline;
-    padding: var(--size-2) 0;
-    font-size: 0.84rem;
+    padding: var(--space-8) 0;
+    font-size: var(--font-size-label);
   }
   .novo-grupo
   {
     display: flex;
-    gap: var(--size-2);
+    gap: var(--space-8);
   }
 </style>

@@ -26,12 +26,12 @@
   {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: var(--size-4);
+    gap: var(--space-24);
   }
   .item
   {
     display: grid;
-    gap: var(--size-2);
+    gap: var(--space-8);
     margin-top: 0;
     text-decoration: none;
     color: var(--texto);
@@ -45,7 +45,7 @@
   {
     display: block;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-control);
     background: var(--borda);
     overflow: hidden;
   }

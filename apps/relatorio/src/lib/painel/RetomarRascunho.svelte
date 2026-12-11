@@ -31,8 +31,8 @@
     gap: 10px 16px;
     margin: 0 0 14px;
     padding: 10px 14px;
-    background: var(--superficie);
-    border: 1px solid var(--borda);
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
     border-left: 3px solid var(--marca);
     border-radius: var(--raio);
   }
@@ -40,11 +40,11 @@
   {
     display: grid;
     gap: 2px;
-    font-size: 0.86rem;
+    font-size: var(--font-size-label);
   }
   .texto span
   {
-    color: var(--suave);
+    color: var(--color-muted);
     font-variant-numeric: tabular-nums;
   }
   .acoes
@@ -58,8 +58,8 @@
     border: none;
     background: none;
     padding: 0;
-    color: var(--suave);
+    color: var(--color-muted);
     text-decoration: underline;
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
   }
 </style>

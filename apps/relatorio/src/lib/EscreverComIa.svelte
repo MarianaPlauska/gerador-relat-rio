@@ -131,21 +131,21 @@
   .ia
   {
     display: grid;
-    gap: var(--size-2);
-    margin-top: var(--size-1);
+    gap: var(--space-8);
+    margin-top: var(--space-4);
   }
   .chamada
   {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--size-2) var(--size-3);
+    gap: var(--space-8) var(--space-16);
   }
   .botao-ia
   {
     display: inline-flex;
     align-items: center;
-    gap: var(--size-2);
+    gap: var(--space-8);
     border-color: var(--marca);
     color: var(--marca);
     background: var(--marca-clara);
@@ -167,7 +167,7 @@
     border-color: var(--l-controle);
     background: transparent;
     color: var(--t-2);
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
   }
   .compacto .botao-ia svg
   {
@@ -184,13 +184,13 @@
   {
     flex: 1 1 200px;
     margin: 0;
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
   }
   .barra
   {
     display: block;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-control);
     background: var(--borda);
     overflow: hidden;
   }
@@ -205,27 +205,27 @@
   {
     border: 1px dashed var(--marca);
     border-radius: var(--raio-pequeno);
-    padding: var(--size-3);
+    padding: var(--space-16);
     background: var(--marca-clara);
     display: grid;
-    gap: var(--size-2);
+    gap: var(--space-8);
   }
   .rotulo
   {
     margin: 0;
     font-family: var(--fonte-maquina);
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
     color: var(--marca);
   }
   .item-previa
   {
     display: grid;
-    gap: var(--size-1);
+    gap: var(--space-4);
   }
   .titulo-item
   {
     font-family: var(--fonte-maquina);
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     color: var(--texto);
   }
   pre
@@ -233,23 +233,23 @@
     margin: 0;
     white-space: pre-wrap;
     font-family: var(--fonte-texto);
-    font-size: 0.9rem;
+    font-size: var(--font-size-label);
     color: var(--texto);
   }
   .alerta
   {
-    margin: var(--size-1) 0 0;
-    padding: var(--size-2);
+    margin: var(--space-4) 0 0;
+    padding: var(--space-8);
     border-radius: var(--raio-pequeno);
     background: var(--amarelo-fundo);
     color: var(--amarelo);
-    font-size: 0.84rem;
+    font-size: var(--font-size-label);
   }
   .acoes
   {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--size-2);
-    margin-top: var(--size-1);
+    gap: var(--space-8);
+    margin-top: var(--space-4);
   }
 </style>

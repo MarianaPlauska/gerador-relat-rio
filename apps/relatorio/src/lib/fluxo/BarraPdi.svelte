@@ -52,7 +52,7 @@
     border-radius: var(--raio);
     background: var(--s-painel);
   }
-  .rotulo { color: var(--t-3); font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; }
+  .rotulo { color: var(--t-3); font-size: var(--font-size-2xs); letter-spacing: 0.06em; text-transform: uppercase; }
   .marco
   {
     position: relative;
@@ -66,13 +66,13 @@
     overflow: hidden;
   }
   .marco.atual { outline: 1px solid var(--marca); }
-  .marco span { color: var(--t-2); font-size: 0.74rem; }
-  .marco strong { font-family: var(--fonte-mono); font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+  .marco span { color: var(--t-2); font-size: var(--font-size-sm); }
+  .marco strong { font-family: var(--fonte-mono); font-size: var(--font-size-label); font-variant-numeric: tabular-nums; }
   .marco i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--l-forte); }
   .marco[data-tom='ok'] i { background: var(--marca); }
   .marco[data-tom='abaixo'] i { background: var(--alerta); }
   .marco[data-tom='abaixo'] strong { color: var(--alerta); }
-  @media (max-width: 760px)
+  @media (width <= 760px)
   {
     .pdi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .rotulo { grid-column: 1 / -1; }

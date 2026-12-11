@@ -91,13 +91,13 @@
   }
   .titulo b
   {
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
     font-weight: 500;
   }
   .titulo small
   {
     color: var(--t-3);
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
     font-weight: 400;
   }
   .chevron
@@ -105,7 +105,7 @@
     width: 14px;
     height: 14px;
     color: var(--t-3);
-    transition: transform 0.15s var(--curva);
+    transition: transform 0.15s var(--motion-ease);
   }
   details[open] .chevron
   {
@@ -118,7 +118,7 @@
     display: grid;
     gap: 8px;
     color: var(--t-2);
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
     line-height: 1.5;
   }
   .favorito

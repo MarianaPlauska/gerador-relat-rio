@@ -402,50 +402,50 @@
   {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--size-2);
+    gap: var(--space-8);
   }
   .toast
   {
     position: fixed;
-    right: var(--size-5);
-    bottom: var(--size-5);
-    z-index: 50;
+    right: var(--space-24);
+    bottom: var(--space-24);
+    z-index: var(--z-header);
     background: var(--superficie);
     border: 1px solid var(--marca);
     box-shadow: var(--brilho);
-    padding: var(--size-2) var(--size-4);
+    padding: var(--space-8) var(--space-16);
     border-radius: var(--raio);
     font-family: var(--fonte-maquina);
-    font-size: 0.88rem;
+    font-size: var(--font-size-label);
   }
   .grade-topo
   {
     display: grid;
     grid-template-columns: 2fr 1fr;
-    gap: var(--size-3);
+    gap: var(--space-16);
   }
   .grade-topo label
   {
     display: grid;
-    gap: var(--size-1);
-    font-size: 0.84rem;
+    gap: var(--space-4);
+    font-size: var(--font-size-label);
     color: var(--suave);
   }
   .leitura-executiva
   {
-    margin: var(--size-3) 0 0;
-    padding: var(--size-2) var(--size-3);
+    margin: var(--space-16) 0 0;
+    padding: var(--space-8) var(--space-16);
     background: var(--marca-clara);
     border-left: 3px solid var(--marca);
     border-radius: var(--raio-pequeno);
-    font-size: 0.92rem;
+    font-size: var(--font-size-md);
   }
   .quadrantes-resumo
   {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: var(--size-3);
-    margin: var(--size-4) 0;
+    gap: var(--space-16);
+    margin: var(--space-16) 0;
   }
   .box-q
   {
@@ -453,7 +453,7 @@
     background: var(--superficie);
     border: 1px solid var(--borda);
     border-radius: var(--raio);
-    padding: var(--size-3);
+    padding: var(--space-16);
     display: grid;
     gap: 2px;
   }
@@ -470,19 +470,19 @@
   {
     font-family: var(--fonte-mono);
     font-variant-numeric: tabular-nums;
-    font-size: 1.7rem;
+    font-size: calc(var(--font-size-md) * 1.7);
     line-height: 1.1;
   }
   .box-q small
   {
     color: var(--suave);
     font-family: var(--fonte-texto);
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
   }
   .mapa-wrap
   {
     display: grid;
-    gap: var(--size-3);
+    gap: var(--space-16);
     padding-bottom: 36px;
   }
   .mapa-svg
@@ -505,7 +505,7 @@
   .rotulo-q
   {
     font-family: var(--fonte-maquina);
-    font-size: 10px;
+    font-size: var(--font-size-2xs);
     font-weight: 700;
     letter-spacing: 0.05em;
   }
@@ -513,7 +513,7 @@
   {
     fill: var(--suave);
     font-family: var(--fonte-maquina);
-    font-size: 10px;
+    font-size: var(--font-size-2xs);
   }
   .ponto
   {
@@ -523,7 +523,7 @@
   {
     fill: var(--sobre-marca);
     font-family: var(--fonte-maquina);
-    font-size: 10px;
+    font-size: var(--font-size-2xs);
     font-weight: 700;
     pointer-events: none;
   }
@@ -532,9 +532,9 @@
     background: var(--superficie-2);
     border: 1px solid var(--borda-forte);
     border-radius: var(--raio);
-    padding: var(--size-3);
+    padding: var(--space-16);
     display: grid;
-    gap: var(--size-2);
+    gap: var(--space-8);
   }
   .detalhe-topo
   {
@@ -553,8 +553,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--size-2);
-    margin-bottom: var(--size-3);
+    gap: var(--space-8);
+    margin-bottom: var(--space-16);
   }
   .crescer
   {
@@ -564,8 +564,8 @@
   {
     display: inline-flex;
     align-items: center;
-    gap: var(--size-1);
-    font-size: 0.82rem;
+    gap: var(--space-4);
+    font-size: var(--font-size-label);
     color: var(--suave);
   }
   .mini input, .num
@@ -584,13 +584,13 @@
   th, td
   {
     text-align: left;
-    padding: var(--size-2);
+    padding: var(--space-8);
     border-bottom: 1px solid var(--borda);
   }
   th
   {
     font-family: var(--fonte-maquina);
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     color: var(--suave);
     text-transform: uppercase;
   }
@@ -614,9 +614,9 @@
   .selo-q
   {
     font-family: var(--fonte-maquina);
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
     padding: 2px 8px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     white-space: nowrap;
   }
   .selo-q.ganho_rapido { color: var(--verde); background: var(--verde-fundo); }
@@ -632,7 +632,7 @@
   {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: var(--size-3);
+    gap: var(--space-16);
   }
   .card-matriz
   {
@@ -641,9 +641,9 @@
     background: var(--superficie-2);
     border: 1px solid var(--borda);
     border-radius: var(--raio);
-    padding: var(--size-4);
+    padding: var(--space-16);
     display: grid;
-    gap: var(--size-2);
+    gap: var(--space-8);
   }
   .card-matriz:hover
   {
@@ -654,7 +654,7 @@
     display: flex;
     justify-content: space-between;
     font-family: var(--fonte-maquina);
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     color: var(--suave);
   }
   .tag-modo
@@ -669,13 +669,13 @@
   .ia-bloco
   {
     display: grid;
-    gap: var(--size-3);
+    gap: var(--space-16);
   }
   .linha-acoes
   {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--size-2);
+    gap: var(--space-8);
   }
   textarea
   {
@@ -696,9 +696,9 @@
   {
     color: var(--vermelho);
     margin: 0;
-    padding-left: var(--size-5);
+    padding-left: var(--space-24);
   }
-  @media (max-width: 720px)
+  @media (width <= 720px)
   {
     .grade-topo
     {

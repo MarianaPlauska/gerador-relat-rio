@@ -48,7 +48,7 @@
   .item.ativo
   {
     background: var(--marca-clara);
-    box-shadow: inset 3px 0 0 var(--marca);
+    box-shadow: var(--shadow-deviation);
   }
   .linha
   {
@@ -67,10 +67,10 @@
   {
     font-style: normal;
     font-family: var(--fonte-maquina);
-    font-size: 0.7rem;
+    font-size: var(--font-size-xs);
     background: var(--superficie-2);
     border: 1px solid var(--borda);
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     padding: 0 6px;
   }
   .acoes
@@ -82,7 +82,7 @@
   }
   .acoes button:not(.link)
   {
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     padding: 3px 10px;
   }
   .link
@@ -92,7 +92,7 @@
     color: var(--marca);
     text-decoration: underline;
     padding: 0;
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
   }
   .perigo
   {
@@ -101,7 +101,7 @@
   .descricao
   {
     margin: 0;
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
     color: var(--suave);
   }
 </style>

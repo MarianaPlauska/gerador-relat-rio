@@ -18,6 +18,7 @@
   import { horasDaDemanda, nomeDoDono } from '#lib/visao.ts';
 
   const dados = $state<Dados>(carregar());
+  if (/mplauska/i.test(dados.identificacao.elaboradoPor ?? '')) dados.identificacao.elaboradoPor = 'Mariana Coutinho';
   $effect(() => salvar($state.snapshot(dados)));
   $effect(() =>
   {
@@ -52,8 +53,7 @@
   const nomeSaudacao = $derived.by(() =>
   {
     const candidato = (dados.identificacao.elaboradoPor || lerSessao()?.nome || '').trim();
-    if (!candidato || /mplauska/i.test(candidato)) return 'Mariana Coutinho';
-    return candidato;
+    return candidato || 'Mariana Coutinho';
   });
 
   const ultimaFoto = $derived([...fotosDoProjeto].filter((f) => f.data <= dia).sort((a, b) => a.data.localeCompare(b.data)).at(-1));
@@ -158,7 +158,7 @@
     </div>
     <div class="acoes-topo">
       <Button type="button" variant="primary" size="compact" onclick={() => goto('/semana')}>Ir para Semana</Button>
-      <Button type="button" variant="secondary" size="compact" onclick={() => goto('/atas')}>Atas e resumo</Button>
+      <Button type="button" variant="secondary" size="compact" onclick={() => goto('/dossie')}>Dossiê executivo</Button>
       <Button type="button" variant="ghost" size="compact" onclick={() => (criandoProjeto = !criandoProjeto)}>
         {criandoProjeto ? 'Cancelar' : '+ Novo projeto'}
       </Button>
@@ -179,9 +179,9 @@
       </EmptyState>
     </div>
   {:else}
-    <section class="leitura" aria-label="O que exige atenção hoje">
+    <section class="leitura" aria-label="O que exige decisão hoje">
       <header class="subcabeca">
-        <h2>O que exige atenção hoje</h2>
+        <h2>O que exige decisão hoje</h2>
         <p class="resumo-linha">
           <span class:alerta={atrasadas > 0}>{atrasadas} atrasadas</span>
           <span class="separador" aria-hidden="true">·</span>
@@ -217,9 +217,6 @@
       {:else}
         <p class="vazio">Sem horas estimadas por pessoa nesta leitura.</p>
       {/each}
-      <div class="rodape-equipe">
-        <Button type="button" variant="secondary" size="compact" onclick={() => goto('/painel')}>Abrir diário</Button>
-      </div>
     </aside>
 
     <div class="pdi">
@@ -329,16 +326,7 @@
   .resumo-linha .alerta { color: var(--color-danger); font-weight: 600; }
   .resumo-linha .ok { color: var(--color-ok); }
   .separador { color: var(--color-faint); }
-  .defasada
-  {
-    padding-left: var(--space-12);
-    border-left: var(--size-filete) solid var(--color-warn);
-  }
-  .rodape-equipe
-  {
-    display: flex;
-    padding-top: var(--space-4);
-  }
+  .defasada { color: var(--color-warn); }
   .pdi
   {
     padding-top: var(--space-12);

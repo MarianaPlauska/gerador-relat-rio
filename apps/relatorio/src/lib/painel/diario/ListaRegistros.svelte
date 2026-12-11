@@ -204,11 +204,11 @@
 <style>
   .lista { display: grid; align-content: start; gap: 12px; min-height: 0; }
   header { display: grid; gap: 12px; }
-  .etiqueta { color: var(--t-3); font-family: var(--fonte-mono); font-size: 0.7rem; }
+  .etiqueta { color: var(--t-3); font-family: var(--fonte-mono); font-size: var(--font-size-2xs); }
   h2, h3 { margin: 0; font-family: var(--fonte-display); letter-spacing: -0.02em; }
-  h2 { font-size: 1.15rem; }
-  h3 { font-size: 1rem; }
-  .marcados { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.78rem; }
+  h2 { font-size: var(--font-size-md); }
+  h3 { font-size: var(--font-size-md); }
+  .marcados { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--font-size-ui); }
   ul { list-style: none; margin: 0; padding: 0; }
   .semanas { display: grid; gap: 6px; }
   .semanas li
@@ -218,7 +218,7 @@
     gap: 8px;
     align-items: start;
   }
-  h4 { margin: 4px 0 0; font-family: var(--fonte-display); font-size: 0.95rem; }
+  h4 { margin: 4px 0 0; font-family: var(--fonte-display); font-size: var(--font-size-md); }
   .semanas button
   {
     display: grid;
@@ -231,7 +231,7 @@
     color: var(--t-1);
     text-align: left;
     font: inherit;
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
     transition: border-color 0.15s, background 0.15s;
   }
   .semanas button:hover
@@ -239,12 +239,12 @@
     border-color: var(--marca);
     background: var(--marca-suave);
   }
-  .semanas small { color: var(--t-3); font-family: var(--fonte-mono); font-size: 0.68rem; }
-  .fundo { position: fixed; inset: 0; z-index: 70; background: rgb(18 23 29 / 46%); }
+  .semanas small { color: var(--t-3); font-family: var(--fonte-mono); font-size: var(--font-size-2xs); }
+  .fundo { position: fixed; inset: 0; z-index: var(--z-overlay); background: color-mix(in oklch, var(--color-ink) 46%, transparent); }
   .folha
   {
     position: fixed;
-    z-index: 71;
+    z-index: var(--z-overlay);
     top: 6vh;
     left: 50%;
     transform: translateX(-50%);
@@ -256,7 +256,7 @@
     gap: 12px;
     padding: 22px 24px 28px;
     border: 1px solid var(--l-controle);
-    border-radius: 8px;
+    border-radius: var(--radius-panel);
     background: var(--s-painel);
     box-shadow: var(--sombra-flutuante);
   }
@@ -268,7 +268,7 @@
     gap: 2px;
     padding-bottom: 8px;
     border-bottom: 1px solid var(--l-divisor);
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
   }
   .vazio { color: var(--t-2); overflow-wrap: break-word; }
   .fechar { border: 0; background: transparent; color: var(--t-2); font: inherit; }

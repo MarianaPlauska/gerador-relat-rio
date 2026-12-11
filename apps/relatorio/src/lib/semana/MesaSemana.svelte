@@ -137,35 +137,35 @@
   .mesa { display: grid; gap: 12px; margin: 8px 0 20px; }
   .barra
   {
-    position: sticky; top: var(--header-altura); z-index: 4;
+    position: sticky; top: var(--header-altura); z-index: var(--z-status);
     display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
     padding: 10px 12px; border: 1px solid var(--l-divisor); border-radius: var(--raio); background: var(--s-painel);
   }
   .barra div { flex: 1; min-width: 180px; }
   h2, p { margin: 0; }
-  h2 { font-size: 1rem; }
-  .barra p, .vazio { color: var(--t-3); font-size: 0.78rem; }
-  .check { display: flex; align-items: center; gap: 6px; color: var(--t-2); font-size: 0.78rem; }
+  h2 { font-size: var(--font-size-md); }
+  .barra p, .vazio { color: var(--t-3); font-size: var(--font-size-ui); }
+  .check { display: flex; align-items: center; gap: 6px; color: var(--t-2); font-size: var(--font-size-ui); }
   article { border: 1px solid var(--l-divisor); border-radius: var(--raio); background: var(--s-painel); overflow: hidden; }
   header { display: grid; grid-template-columns: 1fr auto auto; gap: 8px 12px; align-items: center; padding: 10px 12px; background: var(--s-elevada); }
-  header i { grid-column: 1 / -1; display: block; height: 4px; border-radius: 99px; background: var(--marca); }
-  .carga { font-family: var(--fonte-mono); font-size: 0.75rem; color: var(--t-2); }
+  header i { grid-column: 1 / -1; display: block; height: 4px; border-radius: var(--radius-pill); background: var(--marca); }
+  .carga { font-family: var(--fonte-mono); font-size: var(--font-size-sm); color: var(--t-2); }
   .carga.acima { color: var(--erro); }
   .grade
   {
     display: grid; grid-template-columns: minmax(180px, 1.3fr) minmax(160px, 1.2fr) 140px minmax(150px, 0.9fr);
     gap: 8px 10px; align-items: start; padding: 10px 12px;
   }
-  .grade > span { color: var(--t-3); font-size: 0.68rem; text-transform: uppercase; }
+  .grade > span { color: var(--t-3); font-size: var(--font-size-2xs); text-transform: uppercase; }
   .demanda { display: grid; gap: 2px; min-width: 0; }
-  .id { justify-self: start; padding: 0; border: 0; background: transparent; color: var(--t-1); font-family: var(--fonte-mono); font-size: 0.78rem; }
-  .demanda b, .demanda small, .demanda p { font-size: 0.78rem; }
+  .id { justify-self: start; padding: 0; border: 0; background: transparent; color: var(--t-1); font-family: var(--fonte-mono); font-size: var(--font-size-ui); }
+  .demanda b, .demanda small, .demanda p { font-size: var(--font-size-ui); }
   .demanda small, .demanda p { color: var(--t-2); }
-  .etapas { border: 0; background: transparent; color: var(--t-1); padding: 0; font-size: 0.78rem; text-align: left; }
+  .etapas { border: 0; background: transparent; color: var(--t-1); padding: 0; font-size: var(--font-size-ui); text-align: left; }
   .popover { display: grid; gap: 6px; margin-top: 6px; padding: 8px; border: 1px solid var(--l-divisor); border-radius: var(--raio); background: var(--s-campo); }
   .risco { display: grid; gap: 6px; }
-  .badge { width: fit-content; padding: 2px 6px; border-radius: 99px; background: var(--alerta-fundo); color: var(--alerta); font-size: 0.68rem; }
-  @media (max-width: 900px)
+  .badge { width: fit-content; padding: 2px 6px; border-radius: var(--radius-pill); background: var(--alerta-fundo); color: var(--alerta); font-size: var(--font-size-2xs); }
+  @media (width <= 900px)
   {
     .grade { grid-template-columns: 1fr; }
     .grade > span { display: none; }

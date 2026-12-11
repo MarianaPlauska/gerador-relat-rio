@@ -37,7 +37,7 @@
     place-items: center;
     margin-bottom: 4px;
     border: 1px solid var(--l-divisor);
-    border-radius: 50%;
+    border-radius: var(--radius-dot);
     background: var(--s-elevada);
     color: var(--t-3);
   }
@@ -58,7 +58,7 @@
   strong
   {
     font-family: var(--fonte-display);
-    font-size: 0.95rem;
+    font-size: var(--font-size-md);
     font-weight: 500;
   }
   p
@@ -66,7 +66,7 @@
     max-width: 34ch;
     margin: 0;
     color: var(--t-3);
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     line-height: 1.5;
   }
 </style>

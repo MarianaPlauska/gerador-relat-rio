@@ -41,11 +41,11 @@
     border: 1px solid var(--l-divisor);
     border-radius: var(--raio);
     background: var(--s-painel);
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
   }
   p { margin: 0; color: var(--t-2); }
   span.num { margin-left: 8px; font-variant-numeric: tabular-nums; }
   .mono { font-family: var(--fonte-mono); }
   .alerta { color: var(--t-1); padding-left: 8px; border-left: 3px solid var(--alerta); }
-  a { justify-self: start; color: var(--marca); font-size: 0.76rem; }
+  a { justify-self: start; color: var(--marca); font-size: var(--font-size-sm); }
 </style>

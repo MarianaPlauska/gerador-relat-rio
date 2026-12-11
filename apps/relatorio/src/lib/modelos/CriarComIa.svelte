@@ -46,14 +46,14 @@
   h2
   {
     margin: 0;
-    font-size: 1rem;
+    font-size: var(--font-size-md);
   }
   label
   {
     display: flex;
     flex-direction: column;
     gap: 3px;
-    font-size: 0.84rem;
+    font-size: var(--font-size-label);
   }
   textarea
   {
@@ -63,7 +63,7 @@
   .erros
   {
     color: var(--vermelho);
-    font-size: 0.84rem;
+    font-size: var(--font-size-label);
     padding-left: 18px;
     margin: 0;
   }

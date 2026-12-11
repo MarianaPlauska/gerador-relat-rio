@@ -34,8 +34,8 @@
   {
     display: grid;
     grid-template-columns: 92px 1fr;
-    gap: var(--size-3);
-    padding: var(--size-3) 0;
+    gap: var(--space-16);
+    padding: var(--space-16) 0;
     border-bottom: 1px dashed var(--borda);
     align-items: baseline;
   }
@@ -50,11 +50,11 @@
   .marca
   {
     font-family: var(--fonte-maquina);
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
     text-transform: uppercase;
     letter-spacing: 0.05em;
     border: 1px solid var(--borda-forte);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     padding: 1px 8px;
     text-align: center;
     color: var(--suave);

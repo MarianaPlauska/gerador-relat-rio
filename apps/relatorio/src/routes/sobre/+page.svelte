@@ -92,7 +92,7 @@
   nav
   {
     position: fixed;
-    z-index: 5;
+    z-index: var(--z-status);
     top: 50%;
     left: 18px;
     transform: translateY(-50%);
@@ -103,7 +103,7 @@
   {
     color: var(--t-3);
     font-family: var(--fonte-mono);
-    font-size: 0.68rem;
+    font-size: var(--font-size-2xs);
     text-decoration: none;
   }
   nav a.ativo { color: var(--marca); }
@@ -120,7 +120,7 @@
   {
     margin: 18px 0 0;
     font-family: var(--fonte-mono);
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
     letter-spacing: 0.14em;
     text-transform: uppercase;
     color: var(--marca);
@@ -135,7 +135,7 @@
     line-height: 0.95;
     letter-spacing: -0.04em;
   }
-  .lead { margin-top: 22px; color: var(--t-2); font-size: 1.05rem; }
+  .lead { margin-top: 22px; color: var(--t-2); font-size: var(--font-size-md); }
   .capitulo
   {
     border-top: 1px solid var(--l-divisor);
@@ -151,7 +151,7 @@
     margin: 0;
     color: var(--marca);
     font-family: var(--fonte-mono);
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
   }
   h2
   {
@@ -165,10 +165,10 @@
   {
     margin: 0;
     max-width: 38em;
-    font-size: 1.2rem;
+    font-size: var(--font-size-lg);
     line-height: 1.55;
   }
-  @media (max-width: 720px)
+  @media (width <= 720px)
   {
     nav { display: none; }
     .abertura, .capitulo { padding-left: 22px; padding-right: 22px; }

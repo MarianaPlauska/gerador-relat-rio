@@ -78,18 +78,18 @@
   .agenda
   {
     list-style: none;
-    margin: 0 0 var(--size-3);
+    margin: 0 0 var(--space-16);
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--size-2);
+    gap: var(--space-8);
   }
   .agenda li
   {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--size-2);
+    gap: var(--space-8);
   }
   .agenda a
   {
@@ -98,29 +98,29 @@
   }
   .pilula
   {
-    border-radius: var(--radius-round);
+    border-radius: var(--radius-pill);
   }
   .nova
   {
     display: grid;
     grid-template-columns: 1fr auto auto;
-    gap: var(--size-2);
+    gap: var(--space-8);
     align-items: center;
-    padding-top: var(--size-3);
+    padding-top: var(--space-16);
     border-top: 1px dashed var(--borda);
   }
   .nova h3
   {
     grid-column: 1 / -1;
     margin: 0;
-    font-size: 0.9rem;
+    font-size: var(--font-size-label);
   }
   .nova label
   {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 0.84rem;
+    font-size: var(--font-size-label);
   }
   .nova .largo
   {
@@ -133,13 +133,13 @@
     padding: 0;
     color: var(--marca);
     text-decoration: underline;
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
   }
   .perigo
   {
     color: var(--vermelho);
   }
-  @media (max-width: 640px)
+  @media (width <= 640px)
   {
     .nova
     {

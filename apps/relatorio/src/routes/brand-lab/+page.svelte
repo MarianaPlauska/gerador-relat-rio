@@ -51,13 +51,13 @@
 <style>
   .laboratorio
   {
-    --cor-desvio: oklch(0.460 0.095 152);
+    --cor-desvio: var(--color-ok);
     min-height: 100vh;
-    background: oklch(0.925 0.010 210);
-    color: oklch(0.200 0.018 220);
-    font-family: "Source Sans 3", sans-serif;
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
   }
-  .laboratorio[data-modo='escuro'] { --cor-desvio: oklch(0.760 0.125 150); }
+  .laboratorio[data-modo='escuro'] { --cor-desvio: var(--color-ok); }
   .portao
   {
     display: flex;
@@ -69,12 +69,12 @@
     margin: 0 auto;
     padding: 28px 24px 8px;
   }
-  .portao p { margin: 0 0 4px; font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; }
+  .portao p { margin: 0 0 4px; font-size: var(--font-size-sm); letter-spacing: 0.04em; text-transform: uppercase; }
   .portao h1
   {
     margin: 0;
-    font-family: "Schibsted Grotesk", "Source Sans 3", sans-serif;
-    font-size: 1.5rem;
+    font-family: var(--font-display);
+    font-size: var(--font-size-lg);
     font-weight: 600;
     letter-spacing: -0.03em;
   }
@@ -84,14 +84,14 @@
     height: 36px;
     padding: 0 14px;
     border: 1px solid currentColor;
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     background: transparent;
     color: inherit;
     font: inherit;
-    font-size: 0.9rem;
+    font-size: var(--font-size-label);
   }
   .modos button + button { margin-left: 8px; }
-  .modos button[aria-pressed='true'] { background: oklch(0.200 0.018 220); color: oklch(0.960 0.006 210); }
+  .modos button[aria-pressed='true'] { background: var(--color-canvas); color: var(--color-ink); }
   .escolha
   {
     display: grid;
@@ -105,10 +105,10 @@
     display: grid;
     gap: 12px;
     padding: 20px;
-    border-radius: 6px;
-    background: oklch(0.995 0.002 210);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface);
   }
-  .escolha h2 { margin: 0; font-family: "Schibsted Grotesk", sans-serif; font-size: 1.2rem; font-weight: 600; }
+  .escolha h2 { margin: 0; font-family: var(--font-display); font-size: var(--font-size-lg); font-weight: 600; }
   .escolha p { margin: 0; }
   .abas { display: flex; gap: 12px; flex-wrap: wrap; }
   .aba
@@ -119,12 +119,12 @@
     min-width: 160px;
     height: 32px;
     padding: 0 10px;
-    border-radius: 6px 6px 0 0;
-    font-size: 0.78rem;
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    font-size: var(--font-size-ui);
   }
-  .aba.clara { background: oklch(0.940 0.004 210); color: oklch(0.250 0.015 220); }
-  .aba.escura { background: oklch(0.280 0.012 230); color: oklch(0.920 0.008 180); }
+  .aba.clara { background: var(--color-surface); color: var(--color-ink); }
+  .aba.escura { background: var(--color-canvas); color: var(--color-ink); }
   .usos { display: flex; gap: 28px; align-items: end; }
   figure { margin: 0; display: grid; gap: 6px; justify-items: center; }
-  figcaption { font-family: "Martian Mono", ui-monospace, monospace; font-size: 0.62rem; }
+  figcaption { font-family: var(--font-mono); font-size: var(--font-size-2xs); }
 </style>

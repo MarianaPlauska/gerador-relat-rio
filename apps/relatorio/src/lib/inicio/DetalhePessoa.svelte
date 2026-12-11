@@ -100,7 +100,7 @@
     gap: 0;
     background: var(--fundo);
     border-top: 1px solid var(--borda);
-    font-size: 0.86rem;
+    font-size: var(--font-size-label);
   }
   section
   {
@@ -159,10 +159,10 @@
     display: inline-block;
     margin-left: 4px;
     padding: 0 7px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--superficie-2);
     color: var(--suave);
-    font-size: 0.74rem;
+    font-size: var(--font-size-sm);
   }
   .chips
   {
@@ -206,7 +206,7 @@
   {
     height: 4px;
     background: var(--borda);
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     overflow: hidden;
   }
   .enchimento
@@ -222,7 +222,7 @@
     list-style: disc;
     color: var(--suave);
   }
-  @media (max-width: 760px)
+  @media (width <= 760px)
   {
     .duas
     {

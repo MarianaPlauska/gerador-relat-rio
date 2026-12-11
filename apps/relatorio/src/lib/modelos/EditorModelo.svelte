@@ -69,7 +69,7 @@
   {
     flex: 1;
     font-weight: 700;
-    font-size: 1rem;
+    font-size: var(--font-size-md);
   }
   .abas
   {
@@ -84,7 +84,7 @@
     border-radius: 0;
     background: none;
     padding: 6px 10px;
-    font-size: 0.84rem;
+    font-size: var(--font-size-label);
     color: var(--suave);
   }
   .abas button.ativa
@@ -96,7 +96,7 @@
   .resumo
   {
     margin: 0;
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
   }
   .campos
   {
@@ -109,7 +109,7 @@
     display: flex;
     flex-direction: column;
     gap: 3px;
-    font-size: 0.84rem;
+    font-size: var(--font-size-label);
   }
   .campos .largo
   {
@@ -128,6 +128,6 @@
     color: var(--marca);
     text-decoration: underline;
     padding: 0;
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
   }
 </style>

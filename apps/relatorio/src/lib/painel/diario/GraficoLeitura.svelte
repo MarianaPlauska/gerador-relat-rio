@@ -73,14 +73,14 @@
 <style>
   .grafico { display: grid; gap: 14px; }
   header { display: grid; gap: 2px; }
-  h3 { margin: 0; color: var(--t-1); font-size: 0.875rem; font-weight: 600; }
-  p { margin: 0; color: var(--t-3); font-size: 0.78rem; }
+  h3 { margin: 0; color: var(--t-1); font-size: var(--font-size-label); font-weight: 600; }
+  p { margin: 0; color: var(--t-3); font-size: var(--font-size-ui); }
   .legenda { display: flex; align-items: center; gap: 6px; }
   .legenda i, .quem i
   {
     width: 10px;
     height: 10px;
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     background: var(--marca);
   }
   .legenda .limite
@@ -114,13 +114,13 @@
     height: 140px;
     display: flex;
     align-items: end;
-    border-radius: 4px 4px 0 0;
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
     background: var(--s-hover);
   }
   .barra
   {
     width: 100%;
-    border-radius: 4px 4px 0 0;
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
     background: var(--marca);
     transition: height var(--motion-normal) var(--motion-ease);
   }
@@ -138,17 +138,17 @@
   {
     color: var(--t-3);
     font-family: var(--fonte-mono);
-    font-size: 0.68rem;
+    font-size: var(--font-size-2xs);
     font-variant-numeric: tabular-nums;
   }
-  .nome, .quem { color: var(--t-2); font-size: 0.75rem; }
+  .nome, .quem { color: var(--t-2); font-size: var(--font-size-sm); }
   .nome, .cap { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
   li { display: grid; gap: 4px; }
   .quem { display: flex; align-items: center; gap: 6px; }
-  .pilha { display: flex; height: 8px; overflow: hidden; border-radius: 99px; background: var(--s-hover); }
+  .pilha { display: flex; height: 8px; overflow: hidden; border-radius: var(--radius-pill); background: var(--s-hover); }
   .ok { background: var(--ok); }
   .risco { background: var(--alerta); }
   .atraso { background: var(--erro); }
-  .vazio { color: var(--t-3); font-size: 0.8125rem; }
+  .vazio { color: var(--t-3); font-size: var(--font-size-label); }
 </style>

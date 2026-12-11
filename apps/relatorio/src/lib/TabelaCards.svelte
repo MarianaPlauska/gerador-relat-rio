@@ -96,7 +96,7 @@
 <style>
   .explica
   {
-    font-size: 0.84rem;
+    font-size: var(--font-size-label);
     color: var(--suave);
     margin: 10px 0 6px;
   }
@@ -133,12 +133,12 @@
   {
     display: block;
     color: var(--suave);
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
     white-space: nowrap;
   }
   .avisos
   {
     color: var(--vermelho);
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
   }
 </style>

@@ -154,18 +154,18 @@
   {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--size-4);
+    gap: var(--space-24);
   }
   .kpi
   {
     display: flex;
     flex-direction: column;
-    gap: var(--size-1);
+    gap: var(--space-4);
     background: var(--superficie);
     border: 1px solid var(--borda);
     border-top: 2px solid var(--marca);
     border-radius: var(--raio);
-    padding: var(--size-4);
+    padding: var(--space-24);
     min-height: 120px;
   }
   .kpi.alerta
@@ -175,13 +175,13 @@
   .kpi .valor
   {
     font-family: var(--fonte-maquina);
-    font-size: 2.2rem;
+    font-size: var(--font-size-lg);
     font-weight: 700;
     line-height: 1;
   }
   .kpi .detalhe
   {
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
     color: var(--suave);
   }
   .kpi .detalhe b
@@ -196,15 +196,15 @@
   {
     display: grid;
     grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-    gap: var(--size-4);
+    gap: var(--space-24);
     align-items: start;
-    margin-top: var(--size-4);
+    margin-top: var(--space-24);
   }
   .coluna
   {
     display: flex;
     flex-direction: column;
-    gap: var(--size-4);
+    gap: var(--space-24);
     min-width: 0;
   }
   .coluna .cartao
@@ -234,11 +234,11 @@
   .frases li
   {
     display: flex;
-    gap: var(--size-2);
+    gap: var(--space-8);
     align-items: baseline;
-    padding: var(--size-2) 0;
+    padding: var(--space-8) 0;
     border-bottom: 1px dashed var(--borda);
-    font-size: 0.9rem;
+    font-size: var(--font-size-label);
     background: none;
     color: var(--texto);
   }
@@ -250,7 +250,7 @@
   {
     flex: 0 0 9px;
     height: 9px;
-    border-radius: 50%;
+    border-radius: var(--radius-dot);
   }
   .frases i.atencao
   {
@@ -269,7 +269,7 @@
     color: var(--vermelho);
     font-weight: 700;
   }
-  @media (max-width: 900px)
+  @media (width <= 900px)
   {
     .kpis
     {

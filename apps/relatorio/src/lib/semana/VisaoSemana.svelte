@@ -161,7 +161,7 @@
   }
   h2 { margin: 0 0 8px; }
   textarea, input { width: 100%; }
-  .busca { display: block; margin: 12px 0 8px; font-size: 0.82rem; }
+  .busca { display: block; margin: 12px 0 8px; font-size: var(--font-size-label); }
   ul
   {
     list-style: none;
@@ -183,8 +183,8 @@
     padding: 6px 8px;
   }
   li input { width: auto; }
-  .codigo { font-family: var(--fonte-mono, ui-monospace, monospace); font-size: 0.82rem; }
-  .dono { color: var(--t-2, var(--suave)); font-size: 0.8rem; }
+  .codigo { font-family: var(--font-mono); font-size: var(--font-size-label); }
+  .dono { color: var(--t-2, var(--suave)); font-size: var(--font-size-ui); }
   .vazio { padding: 10px; }
   aside
   {
@@ -198,7 +198,7 @@
   .formula { display: block; margin: 10px 0; }
   .erro { color: var(--erro); }
   button { margin-right: 8px; }
-  @media (max-width: 800px)
+  @media (width <= 800px)
   {
     .miolo { grid-template-columns: 1fr; }
   }

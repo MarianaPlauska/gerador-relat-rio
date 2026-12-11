@@ -81,12 +81,12 @@
     padding: 6px 12px;
     box-sizing: border-box;
     text-align: center;
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
     line-height: 1.25;
     color: var(--texto);
     background: var(--superficie);
     border: 1.5px solid var(--borda-forte);
-    border-radius: 12px;
+    border-radius: var(--radius-panel);
     transition: box-shadow 0.15s, border-color 0.15s, transform 0.15s;
     user-select: none;
   }
@@ -109,17 +109,17 @@
     transform: translateX(-50%);
     white-space: nowrap;
     font-family: var(--fonte-maquina);
-    font-size: 0.66rem;
+    font-size: var(--font-size-2xs);
     padding: 1px 7px;
     border: 1px solid var(--borda-forte);
     background: var(--superficie-2);
     color: var(--suave);
-    border-radius: 3px;
+    border-radius: var(--radius-control);
   }
   .gargalo
   {
     border-color: var(--vermelho);
-    box-shadow: 0 0 0 3px var(--vermelho-fundo);
+    box-shadow: var(--shadow-focus);
   }
   .gargalo .tempo
   {
@@ -131,22 +131,22 @@
     position: absolute;
     top: 3px;
     right: 5px;
-    font-size: 0.65rem;
+    font-size: var(--font-size-2xs);
     color: var(--marca);
     opacity: 0.8;
   }
   .inicio, .fim
   {
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     font-family: var(--fonte-maquina);
     font-weight: 700;
     letter-spacing: 0.5px;
   }
   .inicio
   {
-    background: rgba(16, 185, 129, 0.12);
-    border-color: #10b981;
-    color: #34d399;
+    background: var(--ok-fundo);
+    border-color: var(--color-ok);
+    color: var(--color-ok);
   }
   .fim
   {
@@ -156,15 +156,15 @@
   }
   .passo
   {
-    border: 1.5px solid #38bdf8;
-    background: rgba(56, 189, 248, 0.06);
+    border: 1.5px solid var(--color-info);
+    background: var(--info-fundo);
   }
   .decisao
   {
     background: none;
     border: none;
     padding: 10px 34px;
-    color: #fef3c7;
+    color: var(--color-warn);
     font-weight: 600;
   }
   .losango
@@ -177,8 +177,8 @@
   }
   .losango polygon
   {
-    fill: #2f2518;
-    stroke: #f59e0b;
+    fill: var(--color-ink);
+    stroke: var(--color-accent);
     stroke-width: 1.5;
     vector-effect: non-scaling-stroke;
   }
@@ -188,13 +188,13 @@
     border-style: dashed;
     font-style: italic;
     color: var(--suave);
-    border-radius: 6px;
+    border-radius: var(--radius-panel);
   }
   .selecionado
   {
     border-color: var(--marca);
-    box-shadow: 0 0 0 3px var(--marca-clara), 0 4px 12px rgba(0, 0, 0, 0.3);
-    z-index: 10;
+    box-shadow: var(--shadow-focus);
+    z-index: var(--z-status);
   }
   .decisao.selecionado
   {
@@ -207,14 +207,14 @@
   }
   .percorrendo
   {
-    border-color: #10b981 !important;
-    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.4), 0 0 20px rgba(16, 185, 129, 0.6) !important;
+    border-color: var(--color-ok) !important;
+    box-shadow: var(--shadow-focus);
     animation: pulso 1.5s infinite;
-    z-index: 20;
+    z-index: var(--z-status);
   }
   .decisao.percorrendo .losango polygon
   {
-    stroke: #10b981 !important;
+    stroke: var(--color-ok) !important;
     stroke-width: 3 !important;
   }
   @keyframes pulso
@@ -235,8 +235,9 @@
     background: var(--fundo);
     color: var(--texto);
     border: 1px solid var(--marca);
-    border-radius: 6px;
+    border-radius: var(--radius-panel);
   }
+
   /* bolinhas do lado só aparecem com o mouse em cima ou selecionado */
   .no :global(.lateral)
   {

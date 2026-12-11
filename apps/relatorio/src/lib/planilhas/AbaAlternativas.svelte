@@ -48,12 +48,12 @@
   .rolagem
   {
     overflow-x: auto;
-    margin-bottom: var(--size-3);
+    margin-bottom: var(--space-16);
   }
   table input
   {
-    padding: 2px var(--size-1);
-    font-size: 0.82rem;
+    padding: 2px var(--space-4);
+    font-size: var(--font-size-label);
     width: 130px;
   }
   .largo
@@ -74,7 +74,7 @@
     border: none;
     background: none;
     color: var(--suave);
-    padding: 0 var(--size-2);
+    padding: 0 var(--space-8);
   }
   .x:hover
   {

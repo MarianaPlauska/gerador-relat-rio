@@ -60,34 +60,34 @@
   .carta[data-modo='claro']
   {
     color-scheme: light;
-    --canvas: oklch(0.960 0.006 210);
-    --tinta: oklch(0.200 0.018 220);
-    --mudo: oklch(0.420 0.020 210);
-    --acento: oklch(0.460 0.095 152);
-    --sobre: oklch(0.985 0.004 150);
+    --canvas: var(--color-ink);
+    --tinta: var(--color-ink);
+    --mudo: var(--color-ink);
+    --acento: var(--color-ok);
+    --sobre: var(--color-ink);
   }
   .carta[data-modo='escuro']
   {
     color-scheme: dark;
-    --canvas: oklch(0.170 0.012 220);
-    --tinta: oklch(0.920 0.010 180);
-    --mudo: oklch(0.750 0.015 180);
-    --acento: oklch(0.760 0.125 150);
-    --sobre: oklch(0.150 0.025 152);
+    --canvas: var(--color-ink);
+    --tinta: var(--color-ink);
+    --mudo: var(--color-line);
+    --acento: var(--color-ok);
+    --sobre: var(--color-ink);
   }
   .olho, .sub, small { margin: 0; color: var(--mudo); }
-  .wordmark { margin: 4px 0; font-family: var(--display); font-size: 2.4rem; font-weight: 600; letter-spacing: -0.04em; line-height: 0.95; }
-  .capa h2 { margin: 28px 0 8px; font-family: var(--display); font-size: 1.8rem; font-weight: 500; letter-spacing: -0.03em; }
-  .capa p { margin: 0; font-size: 1.05rem; }
+  .wordmark { margin: 4px 0; font-family: var(--display); font-size: calc(var(--font-size-md) * 2.4); font-weight: 600; letter-spacing: -0.04em; line-height: 0.95; }
+  .capa h2 { margin: 28px 0 8px; font-family: var(--display); font-size: calc(var(--font-size-md) * 1.8); font-weight: 500; letter-spacing: -0.03em; }
+  .capa p { margin: 0; font-size: var(--font-size-md); }
   .amostras { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; margin-top: 28px; }
-  .amostras p { display: grid; grid-template-columns: 28px 1fr; gap: 2px 10px; margin: 0; font-size: 0.8rem; }
-  .amostras i { width: 28px; height: 28px; grid-row: span 4; border-radius: 6px; }
+  .amostras p { display: grid; grid-template-columns: 28px 1fr; gap: 2px 10px; margin: 0; font-size: var(--font-size-ui); }
+  .amostras i { width: 28px; height: 28px; grid-row: span 4; border-radius: var(--radius-panel); }
   .amostras p[data-swatch='0'] i { background: var(--tinta); }
   .amostras p[data-swatch='1'] i { background: var(--acento); }
   .amostras p[data-swatch='2'] i { background: var(--tinta); }
   .amostras p[data-swatch='3'] i { background: var(--sobre); border: 1px solid var(--mudo); }
   .amostras code, .amostras small, .silencio b { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-  .amostras code, .amostras small { color: var(--mudo); font-size: 0.62rem; }
+  .amostras code, .amostras small { color: var(--mudo); font-size: var(--font-size-2xs); }
   ul { list-style: none; margin: 28px 0 0; padding: 0; }
   li
   {
@@ -97,23 +97,23 @@
     padding: 9px 0 9px 12px;
     font-variant-numeric: tabular-nums;
   }
-  li.fora { box-shadow: inset var(--size-filete, 2px) 0 0 var(--acento); }
+  li.fora { box-shadow: var(--shadow-focus); }
   .meridiano { display: grid; gap: 6px; margin: 16px 0 18px; font-variant-numeric: tabular-nums; }
-  .meridiano i { display: block; height: 8px; width: 46.25%; border-radius: 4px; background: var(--acento); }
+  .meridiano i { display: block; height: 8px; width: 46.25%; border-radius: var(--radius-control); background: var(--acento); }
   button
   {
     border: 0;
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     background: var(--acento);
     color: var(--sobre);
     font-family: var(--ui);
-    font-size: 0.95rem;
+    font-size: var(--font-size-md);
     height: 36px;
     padding: 0 16px;
     cursor: pointer;
   }
   button:focus-visible { outline: 2px solid var(--tinta); outline-offset: 3px; }
-  @media (max-width: 800px)
+  @media (width <= 800px)
   {
     .carta { padding: 28px 16px 40px; }
     .amostras { grid-template-columns: 1fr; }

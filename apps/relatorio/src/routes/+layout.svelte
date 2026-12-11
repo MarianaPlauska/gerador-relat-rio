@@ -29,7 +29,7 @@
   let semanaBarra = $state(segundaDaSemana(hoje()));
 
   const aberta = $derived(page.url.pathname === '/entrar' || page.url.pathname === '/ler' || page.url.pathname === '/comecar' || page.url.pathname === '/brand-lab' || page.url.pathname === '/ui-kit');
-  const nome = $derived(page.url.pathname && (lerSessao()?.nome ?? ''));
+  const nome = $derived(page.url.pathname && (lerSessao()?.nome ?? '').replace(/MPlauska/gi, 'Mariana Coutinho'));
   const projetoTravado = $derived(page.url.pathname === '/painel');
 
   $effect(() => aoSalvar((salvos) =>

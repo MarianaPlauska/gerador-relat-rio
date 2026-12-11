@@ -1,20 +1,23 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { agoraLocal, estaConcluido, segundaDaSemana, somarDias } from '@supervisao/core';
-  import { carregar, salvar, salvarAgora, type Dados, type GovernancaSemana } from '#lib/armazenamento.ts';
+  import { agoraLocal, estaConcluido, nomesMarca, segundaDaSemana, somarDias, type MarcaInterativa } from '@supervisao/core';
+  import { carregar, salvar, salvarAgora, type Dados, type GovernancaSemana, type TratativaRetorno } from '#lib/armazenamento.ts';
   import { chaveLinkVivo } from '#lib/exportacao/linkVivo.ts';
   import { capacidadeComBuffer, configDe, slePorTipo } from '#lib/fluxo/motorFluxo.ts';
-  import { metaDoMes } from '#lib/governanca.ts';
+  import { enviarResposta } from '#lib/links.ts';
+  import { textoDoErro } from '#lib/nuvem.svelte.ts';
   import { criaCicloDependencia, montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas } from '#lib/governanca/impactoSemana.ts';
+  import { metaDoMes } from '#lib/governanca.ts';
   import { analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi } from '#lib/previsao/analiseTempo.ts';
   import { consolidarMemoriaProjeto } from '#lib/previsao/memoriaHistorica.ts';
   import { montarMotorProbabilistico } from '#lib/previsao/motorProbabilistico.ts';
   import PrevisaoOndas from '#lib/previsao/PrevisaoOndas.svelte';
-  import { retornosResumo } from '#lib/retornosResumo.svelte.ts';
+  import { retornosItens, retornosResumo, sincronizarRetornosComDados, type ItemRetornoSemana } from '#lib/retornosResumo.svelte.ts';
   import { dataCurta } from '#lib/semana.ts';
+  import AjudaFormula from '#lib/semana/AjudaFormula.svelte';
   import MapaDependencias from '#lib/semana/MapaDependencias.svelte';
   import { lerContextoBarra } from '#lib/shell/contexto.ts';
-  import { BarChart, Button, DataTable, Icon, LineChart, MetricCard, SegmentedControl, Select, SideDrawer, Tabs } from '#lib/ui/index.ts';
+  import { BarChart, Button, DataTable, Icon, Input, LineChart, MetricCard, SegmentedControl, Select, SideDrawer, Tabs } from '#lib/ui/index.ts';
   import { fotosDoProjeto, leituraParaPlanejar } from '#lib/visao.ts';
   import Fechar from './Fechar.svelte';
   import { aplicarEtapas } from './etapas.ts';
@@ -53,6 +56,9 @@
   let gavetaPdf = $state(false);
   let gavetaLinkVivo = $state(false);
   let gavetaDependencias = $state(false);
+  let gavetaRetornos = $state(false);
+  let rascunhoRetorno = $state<Record<string, string>>({});
+  let erroRetorno = $state('');
   let novaDepOrigem = $state('');
   let novaDepBloqueador = $state('');
   let erroDep = $state('');
@@ -61,7 +67,6 @@
   let abertoDependencias = $state(false);
   let abertoPrevisao = $state(false);
   let abertoGraficos = $state(false);
-  let ajudaProb = $state<'' | 'markov' | 'little' | 'mc'>('');
 
   const sexta = $derived(somarDias(semana, 4));
   const leitura = $derived(leituraParaPlanejar(dados, semana, sexta, projeto));
@@ -114,6 +119,12 @@
   const cadeiasDependencia = $derived(montarCadeiasDependencia(cardsComEtapas, gov, dados.pessoas, hoje));
   const quadroPessoas = $derived(montarQuadroPessoas(cardsComEtapas, gov, dados.pessoas, hoje, excedenteSemana.codigosExcedente));
   const fmtHoras = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  const fmt2 = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  // mesmas parcelas que calcularMarkovAtraso e analisarImpactoWip usam, para a ajuda mostrar a conta real
+  const wipMetaEquipe = $derived((pessoas.length || 1) * Math.max(1, config.wipMax));
+  const pressaoFila = $derived(Math.max(0, abertas.length / wipMetaEquipe - 1) * 0.45);
+  const pressaoExcedente = $derived((motorProb.capacidadeTotal > 0 ? excedenteSemana.totalHoras / motorProb.capacidadeTotal : 0) * 0.85 + Math.min(0.25, excedenteSemana.totalCards * 0.04));
+  const taxaLittle = $derived(Math.max(0.15, motorProb.vazaoDiariaSistema));
 
   const tabelaExcedentes = $derived(excedentesImpacto.map((item) => ({
     id: item.codigo,
@@ -243,6 +254,59 @@
     publicarGov();
     gravarAgora();
   }
+
+  const retornosNaSemana = $derived(
+    retornosItens.lista
+      .filter((item) => item.status !== 'arquivado')
+      .sort((a, b) => Number(a.status !== 'aberto') - Number(b.status !== 'aberto')),
+  );
+
+  function nomeMarca(marca: string): string
+  {
+    if (marca === 'ciente' || marca === 'concordo' || marca === 'duvida') return nomesMarca[marca as MarcaInterativa];
+    return 'Comentário';
+  }
+
+  async function tratarRetorno(item: ItemRetornoSemana, status: TratativaRetorno['status'], enviar: boolean)
+  {
+    erroRetorno = '';
+    const digitado = rascunhoRetorno[item.chave];
+    const texto = (digitado ?? item.resposta ?? '').trim();
+    if (enviar && status === 'aberto' && !texto)
+    {
+      erroRetorno = 'Escreva a resposta antes de enviar.';
+      return;
+    }
+    try
+    {
+      dados.tratativasRetorno = {
+        ...dados.tratativasRetorno,
+        [item.chave]: {
+          status,
+          ...(texto ? { resposta: texto } : {}),
+          atualizadoEm: agoraLocal(),
+        },
+      };
+      if (enviar && texto)
+      {
+        const autor = dados.identificacao.elaboradoPor?.trim() || 'Mariana Coutinho';
+        await enviarResposta(item.codigoLink, {
+          secaoId: item.secaoId,
+          ...(item.itemId ? { itemId: item.itemId } : {}),
+          texto: `Resposta a ${item.nome}: ${texto}`,
+          nome: autor,
+          em: agoraLocal(),
+        }).catch(() => {});
+        rascunhoRetorno = { ...rascunhoRetorno, [item.chave]: '' };
+      }
+      sincronizarRetornosComDados($state.snapshot(dados) as Dados);
+      gravarAgora();
+    }
+    catch (falha)
+    {
+      erroRetorno = textoDoErro(falha);
+    }
+  }
 </script>
 
 <svelte:head><title>Semana · OrbisOS</title></svelte:head>
@@ -268,7 +332,7 @@
           />
         </div>
       {/if}
-      <Button variant={retornosResumo.duvidas > 0 ? 'danger' : 'ghost'} size="compact" onclick={() => goto('/retornos')}>
+      <Button variant={retornosResumo.duvidas > 0 ? 'danger' : 'ghost'} size="compact" onclick={() => (gavetaRetornos = true)}>
         Ver retornos ({retornosResumo.total})
       </Button>
       <Button variant="secondary" onclick={() => (gavetaLinkVivo = true)}>
@@ -351,66 +415,60 @@
         <div class="prob-item">
           <div class="prob-topo">
             <span class="prob-rotulo">Risco de atraso (Markov)</span>
-            <button
-              type="button"
-              class="ajuda-inline"
-              aria-label="Como calculamos o risco de atraso (Markov)"
-              aria-expanded={ajudaProb === 'markov'}
-              title={`Transição de estados calibrada pelo histórico (${motorProb.baseHistoricaSemanas} semanas), fila aberta (${motorProb.impactoWip.wipAtual}) e excedente (${excedenteSemana.totalCards} tarefas / ${fmtHoras(excedenteSemana.totalHoras)}h).`}
-              onclick={() => (ajudaProb = ajudaProb === 'markov' ? '' : 'markov')}
-            >?</button>
+            <AjudaFormula
+              rotulo="Como calculamos o risco de atraso"
+              conta={`Fator de pressão = 0,85 base + ${fmt2(pressaoFila)} pela fila + ${fmt2(pressaoExcedente)} pelo excedente = ${fmt2(motorProb.markov.fatorPressao)}. Com esse fator, ${motorProb.markov.probAtrasoPct}% de risco de atraso em 5 dias úteis.`}
+              termos={[
+                { nome: 'Histórico', valor: `${motorProb.baseHistoricaSemanas} semanas`, definicao: 'fechadas que dão a taxa normal de atraso da equipe.' },
+                { nome: 'Fila aberta', valor: `${abertas.length} de ${wipMetaEquipe}`, definicao: `tarefas abertas contra o limite da equipe (${pessoas.length || 1} pessoas x ${config.wipMax}). Acima do limite, soma ${fmt2(pressaoFila)}.` },
+                { nome: 'Excedente', valor: `${excedenteSemana.totalCards} tarefas, ${fmtHoras(excedenteSemana.totalHoras)}h`, definicao: `entraram depois de congelar a segunda, sobre ${fmtHoras(motorProb.capacidadeTotal)}h de capacidade. Soma ${fmt2(pressaoExcedente)}.` },
+                { nome: 'Fator de pressão', valor: fmt2(motorProb.markov.fatorPressao), definicao: 'multiplica a chance diária de atrasar; acima de 1 a semana está mais apertada que o normal.' },
+                { nome: 'Risco de atraso', valor: `${motorProb.markov.probAtrasoPct}%`, definicao: 'chance de uma tarefa hoje no prazo terminar a semana atrasada.' },
+                { nome: 'Estouro', valor: `${motorProb.markov.probEstouroPct}%`, definicao: 'parte desse risco que passa do prazo e não recupera na semana.' },
+              ]}
+            />
           </div>
           <strong class="prob-valor" class:perigo={motorProb.markov.probAtrasoPct >= 55} class:atencao={motorProb.markov.probAtrasoPct >= 30 && motorProb.markov.probAtrasoPct < 55}>
             {motorProb.markov.probAtrasoPct}%
           </strong>
           <span class="prob-detalhe">Estouro na semana: {motorProb.markov.probEstouroPct}% · Maior risco: {motorProb.markov.tipoMaiorRisco}</span>
-          {#if ajudaProb === 'markov'}
-            <p class="prob-ajuda">
-              <strong>Histórico</strong> = {motorProb.baseHistoricaSemanas} semanas fechadas · <strong>WIP</strong> = {motorProb.impactoWip.wipAtual} tarefas abertas agora (meta {motorProb.impactoWip.wipMeta}) · <strong>Excedente</strong> = {excedenteSemana.totalCards} tarefas fora do combinado ({fmtHoras(excedenteSemana.totalHoras)}h). Esses 3 pesos resultam em {motorProb.markov.probAtrasoPct}% de risco de atraso.
-            </p>
-          {/if}
         </div>
         <div class="prob-item">
           <div class="prob-topo">
             <span class="prob-rotulo">Ciclo médio (Lei de Little)</span>
-            <button
-              type="button"
-              class="ajuda-inline"
-              aria-label="Como calculamos o ciclo médio pela Lei de Little"
-              aria-expanded={ajudaProb === 'little'}
-              title={`Ciclo = WIP / Vazão diária = ${motorProb.impactoWip.wipAtual} / ${fmtHoras(motorProb.vazaoDiariaSistema)} entregas/d.u. = ${fmtHoras(motorProb.impactoWip.cicloAtualDias)} d.u.`}
-              onclick={() => (ajudaProb = ajudaProb === 'little' ? '' : 'little')}
-            >?</button>
+            <AjudaFormula
+              rotulo="Como calculamos o ciclo médio"
+              conta={`Tempo médio = ${motorProb.impactoWip.wipAtual} tarefas abertas / ${fmt2(taxaLittle)} entregas por dia = ${fmtHoras(motorProb.impactoWip.cicloAtualDias)} dias úteis`}
+              termos={[
+                { nome: 'Tarefas abertas', valor: String(motorProb.impactoWip.wipAtual), definicao: 'em andamento ou na fila agora (WIP).' },
+                { nome: 'Entregas por dia', valor: fmt2(taxaLittle), definicao: taxaLittle > motorProb.vazaoDiariaSistema ? 'piso de 0,15 usado porque a média medida ficou abaixo disso.' : `média de ${fmtHoras(motorProb.vazaoDiariaSistema * 5)} entregas de sistema por semana dividida por 5 dias úteis.` },
+                { nome: 'Tempo médio', valor: `${fmtHoras(motorProb.impactoWip.cicloAtualDias)} dias úteis`, definicao: 'quanto uma tarefa leva, em média, da entrada até a entrega.' },
+                { nome: 'Na meta', valor: `${motorProb.impactoWip.wipMeta} tarefas, ${fmtHoras(motorProb.impactoWip.cicloMetaDias)} dias úteis`, definicao: `mesma conta com a fila no limite de ${config.wipMax} por pessoa.` },
+              ]}
+            />
           </div>
           <strong class="prob-valor" class:atencao={motorProb.impactoWip.wipAtual > motorProb.impactoWip.wipMeta}>
             {fmtHoras(motorProb.impactoWip.cicloAtualDias)} d.u.
           </strong>
           <span class="prob-detalhe">Fila aberta: {motorProb.impactoWip.wipAtual} · Meta ({motorProb.impactoWip.wipMeta}): {fmtHoras(motorProb.impactoWip.cicloMetaDias)} d.u.</span>
-          {#if ajudaProb === 'little'}
-            <p class="prob-ajuda">
-              <strong>WIP</strong> = {motorProb.impactoWip.wipAtual} tarefas abertas agora · <strong>Vazão diária</strong> = {fmtHoras(motorProb.vazaoDiariaSistema)} entregas concluídas por dia útil · <strong>d.u.</strong> = dias úteis. Conta: {motorProb.impactoWip.wipAtual} / {fmtHoras(motorProb.vazaoDiariaSistema)} = {fmtHoras(motorProb.impactoWip.cicloAtualDias)} d.u. (na meta de {motorProb.impactoWip.wipMeta} tarefas: {fmtHoras(motorProb.impactoWip.cicloMetaDias)} d.u.).
-            </p>
-          {/if}
         </div>
         <div class="prob-item">
           <div class="prob-topo">
             <span class="prob-rotulo">Janela de entrega (Monte Carlo)</span>
-            <button
-              type="button"
-              class="ajuda-inline"
-              aria-label="Como calculamos a janela de entrega (Monte Carlo)"
-              aria-expanded={ajudaProb === 'mc'}
-              title={`10.000 simulações diárias em ${motorProb.cenarioAtivo.diasUteis} d.u. com vazão média de ${fmtHoras(motorProb.vazaoDiariaSistema)} entrega/d.u. (P85 = 85% de confiança, P50 = mediana).`}
-              onclick={() => (ajudaProb = ajudaProb === 'mc' ? '' : 'mc')}
-            >?</button>
+            <AjudaFormula
+              rotulo="Como calculamos a janela de entrega"
+              conta={`Média esperada = ${fmt2(motorProb.vazaoDiariaSistema)} entregas por dia x ${motorProb.cenarioAtivo.diasUteis} dias úteis = cerca de ${fmtHoras(motorProb.vazaoDiariaSistema * motorProb.cenarioAtivo.diasUteis)} entregas. Em 10.000 sorteios: P50 = ${motorProb.cenarioAtivo.p50}, P85 = ${motorProb.cenarioAtivo.p85}.`}
+              termos={[
+                { nome: 'Histórico', valor: `${motorProb.baseHistoricaSemanas} semanas`, definicao: motorProb.baseHistoricaSemanas >= 3 ? 'de entregas reais sorteadas dia a dia em cada simulação.' : 'menos de 3 semanas medidas; a simulação usa a faixa padrão de 2 a 7 entregas por semana.' },
+                { nome: 'Entregas por dia', valor: fmt2(motorProb.vazaoDiariaSistema), definicao: 'média de entregas de sistema por dia útil.' },
+                { nome: 'Dias úteis', valor: String(motorProb.cenarioAtivo.diasUteis), definicao: `da janela ${motorProb.cenarioAtivo.rotulo}, já sem recesso e feriados.` },
+                { nome: 'P85', valor: `${motorProb.cenarioAtivo.p85} entregas`, definicao: '85% das simulações entregam pelo menos isso. Use para prometer.' },
+                { nome: 'P50', valor: `${motorProb.cenarioAtivo.p50} entregas`, definicao: 'metade das simulações entrega pelo menos isso. Cenário mediano.' },
+              ]}
+            />
           </div>
           <strong class="prob-valor">P85: {motorProb.cenarioAtivo.p85} · P50: {motorProb.cenarioAtivo.p50}</strong>
           <span class="prob-detalhe">{motorProb.cenarioAtivo.diasUteis} d.u. ({motorProb.cenarioAtivo.rotulo})</span>
-          {#if ajudaProb === 'mc'}
-            <p class="prob-ajuda">
-              <strong>P85</strong> = cenário seguro, 85% de chance de cumprir ({motorProb.cenarioAtivo.p85} entregas) · <strong>P50</strong> = cenário mediano, 50% de chance ({motorProb.cenarioAtivo.p50} entregas) · <strong>d.u.</strong> = {motorProb.cenarioAtivo.diasUteis} dias úteis descontando recesso/feriados ({motorProb.cenarioAtivo.rotulo}), simulados 10.000 vezes com {fmtHoras(motorProb.vazaoDiariaSistema)}/d.u.
-            </p>
-          {/if}
         </div>
       </section>
       {#if quadroPessoas.length}
@@ -512,6 +570,40 @@
           {:else}
             <p class="nota">Nenhum vínculo manual registrado nesta semana.</p>
           {/if}
+        </div>
+      </SideDrawer>
+
+      <SideDrawer bind:open={gavetaRetornos} title="Retornos">
+        <div class="editor-dep">
+          <p class="nota">Responda aqui ou marque como resolvido. A resposta vai para quem comentou no link.</p>
+          {#if erroRetorno}<p class="erro-dep">{erroRetorno}</p>{/if}
+          {#if retornosNaSemana.length}
+            <ul class="lista-retornos">
+              {#each retornosNaSemana as item (item.chave)}
+                <li>
+                  <p><strong>{item.nome}</strong> · {nomeMarca(item.marca)}{item.status === 'resolvido' ? ' · Resolvido' : ''}</p>
+                  <p class="nota">{item.texto}</p>
+                  {#if item.resposta}<p class="nota">Resposta salva: {item.resposta}</p>{/if}
+                  {#if item.status === 'aberto'}
+                    <Input
+                      label={`Resposta para ${item.nome}`}
+                      value={rascunhoRetorno[item.chave] ?? ''}
+                      aodigitar={(valor) => (rascunhoRetorno = { ...rascunhoRetorno, [item.chave]: valor })}
+                    />
+                    <div class="acoes-retorno">
+                      <Button variant="ghost" size="compact" onclick={() => tratarRetorno(item, 'aberto', true)}>Enviar resposta</Button>
+                      <Button variant="secondary" size="compact" onclick={() => tratarRetorno(item, 'resolvido', true)}>Marcar resolvido</Button>
+                    </div>
+                  {:else}
+                    <Button variant="ghost" size="compact" onclick={() => tratarRetorno(item, 'aberto', false)}>Reabrir</Button>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="nota">Nenhum retorno em aberto nesta conta.</p>
+          {/if}
+          <Button variant="ghost" size="compact" onclick={() => goto('/retornos')}>Abrir a tela de retornos</Button>
         </div>
       </SideDrawer>
       <section class="bloco-recolhivel" aria-label="Previsão de ondas e Monte Carlo">
@@ -721,6 +813,31 @@
     font-size: var(--font-size-xs);
     font-weight: 600;
   }
+  .lista-retornos
+  {
+    display: grid;
+    gap: var(--space-16);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .lista-retornos li
+  {
+    display: grid;
+    gap: var(--space-8);
+    padding-bottom: var(--space-12);
+    border-bottom: 1px solid var(--color-line);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+  }
+  .lista-retornos p { margin: 0; }
+  .acoes-retorno
+  {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+  }
   .cabeca-recolhivel
   {
     display: flex;
@@ -893,31 +1010,6 @@
     align-items: baseline;
     justify-content: space-between;
     gap: var(--space-8);
-  }
-  .ajuda-inline
-  {
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--color-muted);
-    font-family: var(--font-mono);
-    font-size: var(--font-size-xs);
-    line-height: 1;
-    cursor: pointer;
-  }
-  .ajuda-inline:hover { color: var(--color-ink); }
-  .ajuda-inline:focus-visible
-  {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 2px;
-  }
-  .prob-ajuda
-  {
-    margin: var(--space-4) 0 0;
-    color: var(--color-muted);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    line-height: 1.4;
   }
   .prob-rotulo
   {

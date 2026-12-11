@@ -125,14 +125,14 @@
   {
     display: flex;
     align-items: center;
-    gap: var(--size-2);
+    gap: var(--space-8);
   }
   .mes-atual
   {
     min-width: 12rem;
     text-align: center;
     font-family: var(--fonte-display);
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     font-weight: 500;
     letter-spacing: -0.02em;
     color: var(--t-1);
@@ -146,8 +146,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--size-2);
-    margin: var(--size-3) 0;
+    gap: var(--space-8);
+    margin: var(--space-16) 0;
   }
   .filtro
   {
@@ -176,7 +176,7 @@
   {
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-dot);
     background: var(--t-3);
   }
   .ponto.vencimento { background: var(--erro); }
@@ -193,8 +193,8 @@
   {
     display: inline-flex;
     align-items: center;
-    gap: var(--size-1);
-    margin-left: var(--size-2);
+    gap: var(--space-4);
+    margin-left: var(--space-8);
   }
   .vazio-datas
   {
@@ -204,6 +204,6 @@
     background: var(--s-elevada);
     border-left: 2px solid var(--l-controle);
     color: var(--t-2);
-    font-size: 0.8125rem;
+    font-size: var(--font-size-label);
   }
 </style>

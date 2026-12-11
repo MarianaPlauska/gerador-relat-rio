@@ -194,7 +194,7 @@
   }
   .chip
   {
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     border: 1px solid var(--borda-forte);
     background: var(--superficie);
     padding: 4px 12px;
@@ -210,18 +210,18 @@
     overflow-x: auto;
     background: var(--superficie);
     border: 1px solid var(--borda);
-    border-radius: 8px;
+    border-radius: var(--radius-panel);
   }
   table
   {
     border-collapse: collapse;
     width: 100%;
-    font-size: 0.9rem;
+    font-size: var(--font-size-label);
   }
   th
   {
     text-transform: uppercase;
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
     letter-spacing: 0.05em;
     color: var(--suave);
     text-align: left;
@@ -240,7 +240,7 @@
   {
     display: inline-block;
     border: 1px solid var(--borda-forte);
-    border-radius: 6px;
+    border-radius: var(--radius-panel);
     padding: 4px 8px;
     font-weight: 600;
     white-space: nowrap;
@@ -295,9 +295,9 @@
   }
   .pilula
   {
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     padding: 2px 10px;
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
     white-space: nowrap;
   }
   .no_ritmo
@@ -324,7 +324,7 @@
   }
   .painel
   {
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
     font-style: italic;
   }
   .link
@@ -338,6 +338,6 @@
   .dica
   {
     color: var(--suave);
-    font-size: 0.9rem;
+    font-size: var(--font-size-label);
   }
 </style>

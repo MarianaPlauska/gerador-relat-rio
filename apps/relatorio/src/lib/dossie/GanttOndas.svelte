@@ -45,7 +45,7 @@
   const COLUNA_ROTULO = 320;
   const X_TITULO = 70;
   const LARGURA_DONO = 62;
-  // Tamanho de fonte usado no PDF (svg2pdf), o pior caso entre tela e papel
+  // Tamanho de fonte usado no PDF, o pior caso entre tela e papel
   const FONTE_TITULO = 10.5;
   const MARGEM_DIREITA = 24;
   const ALTURA_CABECALHO = 38;

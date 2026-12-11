@@ -72,19 +72,19 @@
 
 <style>
   .kpis-auto-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 10px 0; }
-  .kpi-auto-card { background: var(--superficie); border: 1px solid var(--borda); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
-  .kpi-auto-card.alerta-kpi { border-left: 3px solid var(--amarelo); }
-  .kpi-auto-card b { font-size: 1.02rem; color: var(--texto); }
-  .kpi-auto-card small { font-size: 0.75rem; color: var(--suave); }
+  .kpi-auto-card { background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-panel); padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+  .kpi-auto-card.alerta-kpi { border-left: 3px solid var(--color-warn); }
+  .kpi-auto-card b { font-size: var(--font-size-md); color: var(--color-ink); }
+  .kpi-auto-card small { font-size: var(--font-size-sm); color: var(--color-muted); }
 
   .grade-atencao-gargalos { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin: 10px 0; }
-  .caixa-atencao { background: var(--superficie); border: 1px solid var(--borda); border-radius: 8px; padding: 10px 12px; }
-  .lista-pontos-atencao { margin: 6px 0 0 18px; padding: 0; font-size: 0.82rem; display: flex; flex-direction: column; gap: 4px; }
+  .caixa-atencao { background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-panel); padding: 10px 12px; }
+  .lista-pontos-atencao { margin: 6px 0 0 18px; padding: 0; font-size: var(--font-size-label); display: flex; flex-direction: column; gap: 4px; }
   .lista-gargalos { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-  .item-gargalo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; background: var(--superficie-2); border-radius: 4px; font-size: 0.8rem; }
-  .motivo-gargalo { font-size: 0.76rem; color: var(--suave); }
+  .item-gargalo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; background: var(--color-hover); border-radius: var(--radius-control); font-size: var(--font-size-ui); }
+  .motivo-gargalo { font-size: var(--font-size-sm); color: var(--color-muted); }
 
-  .pilula.prio-crítica, .pilula.prio-critica, .pilula.prio-urgente { background: var(--vermelho-fundo); color: var(--vermelho); }
-  .pilula.prio-alta { background: var(--amarelo-fundo); color: var(--amarelo); }
-  .pilula.prio-baixa { background: var(--superficie-2); color: var(--suave); }
+  .pilula.prio-crítica, .pilula.prio-critica, .pilula.prio-urgente { background: var(--erro-fundo); color: var(--color-danger); }
+  .pilula.prio-alta { background: var(--alerta-fundo); color: var(--color-warn); }
+  .pilula.prio-baixa { background: var(--color-hover); color: var(--color-muted); }
 </style>

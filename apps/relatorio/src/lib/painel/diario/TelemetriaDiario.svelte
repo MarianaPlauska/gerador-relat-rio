@@ -104,7 +104,7 @@
   {
     margin: 0;
     color: var(--t-1);
-    font-size: 0.875rem;
+    font-size: var(--font-size-label);
     font-weight: 600;
   }
   ul
@@ -127,7 +127,7 @@
     justify-content: space-between;
     gap: 8px;
     color: var(--t-2);
-    font-size: 0.8125rem;
+    font-size: var(--font-size-label);
   }
   .maquina
   {
@@ -139,9 +139,9 @@
   {
     margin: 0;
     color: var(--t-3);
-    font-size: 0.8125rem;
+    font-size: var(--font-size-label);
   }
-  @media (max-width: 560px)
+  @media (width <= 560px)
   {
     .grade
     {

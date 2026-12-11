@@ -34,14 +34,14 @@
   {
     display: flex;
     align-items: center;
-    gap: var(--size-2);
-    margin-top: var(--size-3);
+    gap: var(--space-8);
+    margin-top: var(--space-16);
   }
   .campo
   {
     display: grid;
-    gap: var(--size-1);
-    margin-top: var(--size-3);
+    gap: var(--space-4);
+    margin-top: var(--space-16);
   }
   textarea
   {

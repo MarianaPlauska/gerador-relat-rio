@@ -210,13 +210,13 @@
   {
     position: fixed;
     inset: 0;
-    z-index: 900;
-    background: rgb(8 12 20 / 76%);
+    z-index: var(--z-modal);
+    background: color-mix(in oklch, var(--color-ink) 76%, transparent);
   }
   .modal
   {
     position: fixed;
-    z-index: 901;
+    z-index: var(--z-modal);
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
@@ -229,8 +229,8 @@
     background: var(--s-painel);
     color: var(--t-1);
     border: 1px solid var(--l-controle);
-    border-radius: 12px;
-    box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-focus);
   }
   header, footer
   {
@@ -241,8 +241,8 @@
     gap: 12px;
   }
   footer { margin-top: 12px; }
-  h2 { margin: 2px 0 0; font-size: 1.25rem; }
-  .etiqueta { color: var(--t-3); font-size: 0.72rem; }
+  h2 { margin: 2px 0 0; font-size: var(--font-size-lg); }
+  .etiqueta { color: var(--t-3); font-size: var(--font-size-xs); }
   .dica { margin: 12px 0 0; }
   .rolagem
   {
@@ -255,7 +255,7 @@
     display: flex;
     justify-content: space-between;
     margin: 16px 0 0;
-    font-size: 0.92rem;
+    font-size: var(--font-size-md);
   }
   h3 span { color: var(--t-3); font-weight: 500; }
   .linha
@@ -291,9 +291,9 @@
     padding: 10px;
     background: var(--s-campo);
     border: 1px solid var(--l-controle);
-    border-radius: 8px;
+    border-radius: var(--radius-panel);
   }
-  span, .dica { color: var(--t-2); font-size: 0.82rem; }
+  span, .dica { color: var(--t-2); font-size: var(--font-size-label); }
   label { display: grid; gap: 4px; margin-top: 8px; }
   textarea { width: 100%; background: var(--s-canvas); }
   .aviso { color: var(--erro); }
@@ -304,7 +304,7 @@
     background: none;
     padding: 0;
     color: var(--t-2);
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
     text-decoration: underline;
   }
 </style>

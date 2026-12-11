@@ -67,11 +67,11 @@
     transition: background var(--motion-fast) var(--motion-ease);
   }
   .item:hover { background: var(--s-hover); }
-  span { color: var(--t-3); font-size: 0.68rem; letter-spacing: 0.04em; text-transform: uppercase; }
-  strong { font-family: var(--fonte-mono); font-size: 1.1rem; font-variant-numeric: tabular-nums; }
-  small { color: var(--t-2); font-size: 0.72rem; }
+  span { color: var(--t-3); font-size: var(--font-size-2xs); letter-spacing: 0.04em; text-transform: uppercase; }
+  strong { font-family: var(--fonte-mono); font-size: var(--font-size-md); font-variant-numeric: tabular-nums; }
+  small { color: var(--t-2); font-size: var(--font-size-xs); }
   .item[data-alerta='true'] strong { color: var(--alerta); }
   .termometro i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--marca); }
   .termometro[data-alerta='true'] i { background: var(--alerta); }
-  @media (max-width: 760px) { .saude { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (width <= 760px) { .saude { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

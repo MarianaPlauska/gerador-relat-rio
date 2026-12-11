@@ -56,10 +56,10 @@
 </div>
 
 <style>
-  .ausencias { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--borda); }
-  .pessoa-ausencia { display: grid; gap: 4px; padding: 8px 10px; background: var(--superficie-2); border: 1px solid var(--borda); border-radius: var(--raio-pequeno); }
+  .ausencias { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--color-line); }
+  .pessoa-ausencia { display: grid; gap: 4px; padding: 8px 10px; background: var(--color-hover); border: 1px solid var(--color-line); border-radius: var(--raio-pequeno); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .novo-periodo { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
   .novo-periodo .motivo { flex: 1 1 160px; }
-  .dica-curta { color: var(--suave); font-size: 0.78rem; }
+  .dica-curta { color: var(--color-muted); font-size: var(--font-size-ui); }
 </style>

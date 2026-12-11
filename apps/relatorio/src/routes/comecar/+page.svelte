@@ -116,11 +116,11 @@
   {
     position: fixed;
     inset: 0;
-    z-index: 100;
+    z-index: var(--z-modal);
     display: grid;
     place-items: center;
     overflow: auto;
-    padding: var(--size-6);
+    padding: var(--space-24);
     background: var(--fundo);
   }
   .caixa-comecar
@@ -130,14 +130,14 @@
   }
   .caixa-comecar > h1
   {
-    margin-bottom: var(--size-4);
+    margin-bottom: var(--space-16);
   }
   .caixa-inicio
   {
     display: grid;
-    gap: var(--size-5);
-    padding: var(--size-6);
-    font-size: 1.05rem;
+    gap: var(--space-24);
+    padding: var(--space-24);
+    font-size: var(--font-size-md);
   }
   .passos
   {
@@ -158,15 +158,15 @@
     height: 32px;
     display: grid;
     place-items: center;
-    border-radius: 50%;
+    border-radius: var(--radius-dot);
     border: 1px solid var(--borda-forte);
     background: var(--superficie-2);
-    font-size: 0.9rem;
+    font-size: var(--font-size-label);
     font-weight: 700;
   }
   .rotulo-passo
   {
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
     white-space: nowrap;
   }
   .passo.feito .bolha
@@ -203,14 +203,14 @@
   .opcoes-uso
   {
     display: grid;
-    gap: var(--size-3);
+    gap: var(--space-16);
   }
   .opcoes-uso label
   {
     display: grid;
     grid-template-columns: auto 1fr;
-    column-gap: var(--size-3);
-    padding: var(--size-4);
+    column-gap: var(--space-16);
+    padding: var(--space-16);
     background: var(--superficie-2);
     border: 1px solid var(--borda);
     border-radius: var(--raio-pequeno);
@@ -233,7 +233,7 @@
   .opcoes-uso small
   {
     color: var(--suave);
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
   }
   .campo
   {
@@ -243,12 +243,12 @@
   }
   .campo > span
   {
-    font-size: 0.9rem;
+    font-size: var(--font-size-label);
     font-weight: 600;
   }
   .campo input, .campo textarea
   {
-    font-size: 1rem;
+    font-size: var(--font-size-md);
   }
   .campo textarea
   {
@@ -264,7 +264,7 @@
   .botoes-nav
   {
     display: flex;
-    gap: var(--size-2);
+    gap: var(--space-8);
   }
   .link
   {

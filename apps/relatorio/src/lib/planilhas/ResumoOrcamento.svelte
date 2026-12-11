@@ -102,21 +102,21 @@
   .campo
   {
     display: grid;
-    gap: var(--size-1);
+    gap: var(--space-4);
     max-width: 280px;
-    margin-bottom: var(--size-4);
+    margin-bottom: var(--space-24);
   }
   .cenarios
   {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: var(--size-3);
+    gap: var(--space-16);
   }
   .cenario
   {
     display: grid;
-    gap: var(--size-1);
-    padding: var(--size-3);
+    gap: var(--space-4);
+    padding: var(--space-16);
     border: 1px solid var(--borda);
     border-radius: var(--raio-pequeno);
     background: var(--superficie-2);
@@ -129,7 +129,7 @@
   {
     display: block;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-control);
     background: var(--borda);
     overflow: hidden;
   }
@@ -145,12 +145,12 @@
   }
   .cortes
   {
-    margin-top: var(--size-4);
+    margin-top: var(--space-24);
   }
   .cortes ul
   {
-    margin: 0 0 var(--size-2);
-    padding-left: var(--size-5);
+    margin: 0 0 var(--space-8);
+    padding-left: var(--space-24);
   }
   .cortes h3
   {

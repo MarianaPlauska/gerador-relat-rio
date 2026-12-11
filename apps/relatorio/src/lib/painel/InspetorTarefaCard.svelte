@@ -281,37 +281,37 @@
 <style>
   .inspetor-conteiner { display: flex; flex-direction: column; gap: 12px; }
   .linha-entre { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
-  .topo-painel-direita h3 { margin: 2px 0 0; font-size: 1rem; display: flex; align-items: center; gap: 6px; }
-  .modo-modal .topo-painel-direita h3 { font-size: 1.15rem; }
+  .topo-painel-direita h3 { margin: 2px 0 0; font-size: var(--font-size-md); display: flex; align-items: center; gap: 6px; }
+  .modo-modal .topo-painel-direita h3 { font-size: var(--font-size-md); }
   .acoes-topo-direita { display: flex; align-items: center; gap: 6px; }
-  .btn-ampliar-modal { font-size: 0.76rem; padding: 4px 10px; background: var(--marca-clara); border: 1px solid var(--marca); color: var(--marca); font-weight: 600; cursor: var(--cursor-clique); }
-  .btn-fechar-direita { font-size: 1.1rem; padding: 2px 8px; line-height: 1; }
+  .btn-ampliar-modal { font-size: var(--font-size-sm); padding: 4px 10px; background: var(--marca-suave); border: 1px solid var(--marca); color: var(--marca); font-weight: 600; cursor: var(--cursor-clique); }
+  .btn-fechar-direita { font-size: var(--font-size-md); padding: 2px 8px; line-height: 1; }
   .grade-campos-card-direita { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  .grade-campos-card-direita label { display: flex; flex-direction: column; gap: 3px; font-size: 0.78rem; font-weight: 600; }
+  .grade-campos-card-direita label { display: flex; flex-direction: column; gap: 3px; font-size: var(--font-size-ui); font-weight: 600; }
   .bloco-campo-direita { display: flex; flex-direction: column; gap: 6px; }
-  textarea { width: 100%; background: var(--superficie-2); font-size: 0.88rem; margin: 2px 0; }
+  textarea { width: 100%; background: var(--color-hover); font-size: var(--font-size-label); margin: 2px 0; }
   .lista-etapas-editor { display: flex; flex-direction: column; gap: 6px; }
-  .item-etapa-editor { padding: 8px; border-radius: 6px; background: var(--superficie-2); border: 1px solid var(--borda); display: flex; flex-direction: column; gap: 5px; }
-  .item-etapa-editor.concluida { border-left: 3px solid var(--verde); }
-  .check-etapa-titulo { display: flex; align-items: center; gap: 6px; font-size: 0.82rem; cursor: var(--cursor-clique); }
+  .item-etapa-editor { padding: 8px; border-radius: var(--radius-panel); background: var(--color-hover); border: 1px solid var(--color-line); display: flex; flex-direction: column; gap: 5px; }
+  .item-etapa-editor.concluida { border-left: 3px solid var(--color-ok); }
+  .check-etapa-titulo { display: flex; align-items: center; gap: 6px; font-size: var(--font-size-label); cursor: var(--cursor-clique); }
   .controles-etapa-mini { display: flex; align-items: center; gap: 6px; }
-  .controles-etapa-mini select { font-size: 0.74rem; padding: 2px 4px; }
-  .input-desc-etapa { width: 100%; font-size: 0.78rem; padding: 4px 6px; }
+  .controles-etapa-mini select { font-size: var(--font-size-sm); padding: 2px 4px; }
+  .input-desc-etapa { width: 100%; font-size: var(--font-size-ui); padding: 4px 6px; }
   .nova-etapa-inline { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 6px; margin-top: 4px; }
-  .nova-etapa-inline input { font-size: 0.78rem; padding: 4px 6px; }
-  .rotulo-bloco { margin: 6px 0 0; padding-top: 10px; border-top: 1px dashed var(--borda); font-family: var(--fonte-maquina); font-size: 0.74rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--suave); }
-  .caixa-impacto-correlacao summary { cursor: var(--cursor-clique); color: var(--marca); font-weight: 600; font-size: 0.82rem; }
-  .caixa-impacto-correlacao {padding: 8px 10px; background: var(--superficie-2); border-radius: 6px; border: 1px solid var(--borda); }
-  .texto-impacto-semana { margin: 0; font-size: 0.78rem; color: var(--texto); line-height: 1.35; }
+  .nova-etapa-inline input { font-size: var(--font-size-ui); padding: 4px 6px; }
+  .rotulo-bloco { margin: 6px 0 0; padding-top: 10px; border-top: 1px dashed var(--color-line); font-family: var(--font-mono); font-size: var(--font-size-sm); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-muted); }
+  .caixa-impacto-correlacao summary { cursor: var(--cursor-clique); color: var(--marca); font-weight: 600; font-size: var(--font-size-label); }
+  .caixa-impacto-correlacao {padding: 8px 10px; background: var(--color-hover); border-radius: var(--radius-panel); border: 1px solid var(--color-line); }
+  .texto-impacto-semana { margin: 0; font-size: var(--font-size-ui); color: var(--color-ink); line-height: 1.35; }
   .chips-relacionados { display: flex; flex-wrap: wrap; gap: 6px; }
-  .pilula-rel-card { display: inline-flex; align-items: center; gap: 4px; background: var(--superficie); border: 1px solid var(--marca); }
-  .btn-ir-card, .btn-rem-rel { border: none; background: none; padding: 0; font-size: 0.75rem; cursor: var(--cursor-clique); color: var(--marca); }
-  .btn-rem-rel { color: var(--vermelho); font-weight: 700; }
+  .pilula-rel-card { display: inline-flex; align-items: center; gap: 4px; background: var(--color-surface); border: 1px solid var(--marca); }
+  .btn-ir-card, .btn-rem-rel { border: none; background: none; padding: 0; font-size: var(--font-size-sm); cursor: var(--cursor-clique); color: var(--marca); }
+  .btn-rem-rel { color: var(--color-danger); font-weight: 700; }
   .linha-vincular-rel { display: flex; gap: 6px; align-items: center; }
-  .linha-vincular-rel select { flex: 1; font-size: 0.76rem; padding: 3px 6px; }
-  .link { border: none; background: none; padding: 0; margin-left: 6px; text-decoration: underline; font-size: 0.82rem; cursor: var(--cursor-clique); }
-  .perigo { color: var(--vermelho); }
-  .pilula.prio-crítica, .pilula.prio-critica, .pilula.prio-urgente { background: var(--vermelho-fundo); color: var(--vermelho); }
-  .pilula.prio-alta { background: var(--amarelo-fundo); color: var(--amarelo); }
-  .pilula.prio-baixa { background: var(--superficie-2); color: var(--suave); }
+  .linha-vincular-rel select { flex: 1; font-size: var(--font-size-sm); padding: 3px 6px; }
+  .link { border: none; background: none; padding: 0; margin-left: 6px; text-decoration: underline; font-size: var(--font-size-label); cursor: var(--cursor-clique); }
+  .perigo { color: var(--color-danger); }
+  .pilula.prio-crítica, .pilula.prio-critica, .pilula.prio-urgente { background: var(--erro-fundo); color: var(--color-danger); }
+  .pilula.prio-alta { background: var(--alerta-fundo); color: var(--color-warn); }
+  .pilula.prio-baixa { background: var(--color-hover); color: var(--color-muted); }
 </style>

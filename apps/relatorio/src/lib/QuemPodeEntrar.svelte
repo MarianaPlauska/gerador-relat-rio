@@ -142,7 +142,7 @@
 <style>
   .lista-acesso { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .lista-acesso li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: var(--superficie-2); border: 1px solid var(--borda); border-radius: var(--raio-pequeno); }
-  .link { border: none; background: none; padding: 0; margin-left: auto; text-decoration: underline; font-size: 0.82rem; cursor: var(--cursor-clique); }
+  .link { border: none; background: none; padding: 0; margin-left: auto; text-decoration: underline; font-size: var(--font-size-label); cursor: var(--cursor-clique); }
   .perigo { color: var(--vermelho); }
   .ok { color: var(--verde); }
   .ruim { color: var(--vermelho); }

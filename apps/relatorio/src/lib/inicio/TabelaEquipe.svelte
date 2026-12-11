@@ -121,7 +121,7 @@
   h2
   {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: var(--font-size-md);
   }
   .contagem
   {
@@ -134,7 +134,7 @@
   header a
   {
     color: var(--suave);
-    font-size: 0.84rem;
+    font-size: var(--font-size-label);
     text-decoration: none;
   }
   header a:hover
@@ -214,7 +214,7 @@
     display: inline-block;
     width: 14px;
     color: var(--suave);
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
   }
   .livre td:not(:first-child)
   {
@@ -227,7 +227,7 @@
   .mudo
   {
     color: var(--suave);
-    font-size: 0.84rem;
+    font-size: var(--font-size-label);
   }
   .ritmo
   {
@@ -235,7 +235,7 @@
     gap: 2px;
     width: 64px;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-control);
     overflow: hidden;
     background: var(--borda);
   }
@@ -258,7 +258,7 @@
   .mini
   {
     padding: 1px 8px;
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     color: var(--suave);
   }
   .pilula

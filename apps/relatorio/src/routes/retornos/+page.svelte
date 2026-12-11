@@ -405,12 +405,12 @@
   {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: var(--size-3);
+    gap: var(--space-16);
   }
   .grade article
   {
     display: grid;
-    gap: var(--size-2);
+    gap: var(--space-8);
     margin-top: 0;
     align-content: start;
   }
@@ -435,15 +435,15 @@
     margin-top: 6px;
   }
   .campo-resp input { flex: 1; min-width: 180px; }
-  .resp-salva { margin: 4px 0 0; font-size: 0.85rem; opacity: 0.85; }
+  .resp-salva { margin: 4px 0 0; font-size: var(--font-size-label); opacity: 0.85; }
   .resolvida { opacity: 0.6; }
   .topo-detalhe
   {
-    margin-bottom: var(--size-4);
+    margin-bottom: var(--space-24);
   }
   .botoes button, .botoes a
   {
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
     padding: 5px 10px;
   }
   .perigo
@@ -454,14 +454,14 @@
   {
     color: var(--suave);
     font-weight: 400;
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
   }
   .kpis
   {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-    gap: var(--size-3);
-    margin: var(--size-3) 0;
+    gap: var(--space-16);
+    margin: var(--space-16) 0;
   }
   .kpis .cartao
   {
@@ -472,7 +472,7 @@
   .kpis strong
   {
     font-family: var(--fonte-maquina);
-    font-size: 1.8rem;
+    font-size: var(--font-size-lg);
   }
   .kpis small
   {
@@ -489,9 +489,9 @@
   .simples
   {
     margin: 0;
-    padding-left: var(--size-4);
+    padding-left: var(--space-24);
     display: grid;
-    gap: var(--size-1);
+    gap: var(--space-4);
   }
   .ponto
   {
@@ -518,11 +518,11 @@
   }
   .comentario
   {
-    margin: 0 0 var(--size-2);
-    padding: var(--size-2);
+    margin: 0 0 var(--space-8);
+    padding: var(--space-8);
     background: var(--superficie-2);
     border-radius: var(--raio-pequeno);
-    font-size: 0.88rem;
+    font-size: var(--font-size-label);
   }
   .comentario.novo
   {
@@ -535,7 +535,7 @@
     padding: 0;
     color: var(--suave);
     text-decoration: underline;
-    font-size: 0.78rem;
-    margin-left: var(--size-2);
+    font-size: var(--font-size-ui);
+    margin-left: var(--space-8);
   }
 </style>

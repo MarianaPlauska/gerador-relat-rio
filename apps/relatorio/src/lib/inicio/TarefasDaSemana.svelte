@@ -86,7 +86,7 @@
   h2
   {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: var(--font-size-md);
   }
   .contagem
   {
@@ -100,7 +100,7 @@
   {
     display: flex;
     gap: 14px;
-    font-size: 0.84rem;
+    font-size: var(--font-size-label);
   }
   nav a
   {
@@ -116,7 +116,7 @@
   {
     margin: 12px 0 4px;
     color: var(--suave);
-    font-size: 0.9rem;
+    font-size: var(--font-size-label);
   }
   ul
   {
@@ -142,13 +142,13 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 8px;
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
   }
   .codigo
   {
     font-family: var(--fonte-maquina);
     font-weight: 700;
-    font-size: 0.86rem;
+    font-size: var(--font-size-label);
   }
   .pilula.neutra
   {
@@ -167,12 +167,12 @@
     color: var(--suave);
     font-family: var(--fonte-maquina);
     font-variant-numeric: tabular-nums;
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
   }
   .titulo
   {
     font-weight: 500;
-    font-size: 0.92rem;
+    font-size: var(--font-size-md);
     overflow-wrap: anywhere;
   }
   .meta
@@ -181,7 +181,7 @@
     flex-wrap: wrap;
     gap: 2px 14px;
     color: var(--suave);
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
   }
   .meta b
   {
@@ -198,7 +198,7 @@
     margin-top: 6px;
     padding-top: 10px;
     border-top: 1px solid var(--borda);
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
   }
   .venc b
   {

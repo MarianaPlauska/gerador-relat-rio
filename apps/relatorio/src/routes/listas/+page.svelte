@@ -691,12 +691,12 @@
   }
   h2
   {
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     margin: 0;
   }
   h3
   {
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
     margin: 0 0 8px;
   }
   .cartao
@@ -716,7 +716,7 @@
   }
   .abas button
   {
-    font-size: 0.84rem;
+    font-size: var(--font-size-label);
   }
   .abas .ativa
   {
@@ -743,7 +743,7 @@
     display: flex;
     flex-direction: column;
     gap: 3px;
-    font-size: 0.84rem;
+    font-size: var(--font-size-label);
     margin-bottom: 8px;
   }
   label.inline, label.marca
@@ -771,7 +771,7 @@
   .titulo
   {
     font-family: var(--fonte-maquina);
-    font-size: 1.2rem;
+    font-size: var(--font-size-lg);
     font-weight: 700;
     border: none;
     background: none;
@@ -786,7 +786,7 @@
     background: none;
     padding: 0;
     color: var(--suave);
-    font-size: 0.86rem;
+    font-size: var(--font-size-label);
   }
   .resumo
   {
@@ -795,7 +795,7 @@
     align-items: center;
     gap: 6px 16px;
     margin-top: 12px;
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
   }
   .resumo .alerta b
   {
@@ -807,7 +807,7 @@
     min-width: 120px;
     height: 7px;
     background: var(--borda);
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     overflow: hidden;
   }
   .barra span, .mini-barra span
@@ -857,17 +857,16 @@
     align-items: center;
     gap: 3px;
     text-align: center;
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
   }
   .cronograma .no
   {
     width: 22px;
     height: 22px;
-    border-radius: 50%;
+    border-radius: var(--radius-dot);
     border: 3px solid var(--borda-forte);
     background: var(--superficie);
     position: relative;
-    z-index: 1;
     margin-bottom: 6px;
   }
   .cronograma .concluida .no
@@ -879,7 +878,7 @@
   {
     background: var(--laranja);
     border-color: var(--laranja-fundo);
-    box-shadow: 0 0 0 4px var(--laranja-fundo);
+    outline: 4px solid var(--laranja-fundo);
   }
   .cronograma .atrasada .no
   {
@@ -887,7 +886,7 @@
   }
   .situacao-fase
   {
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
     font-weight: 600;
     color: var(--suave);
   }
@@ -907,10 +906,10 @@
   {
     position: absolute;
     top: -30px;
-    font-size: 0.66rem;
+    font-size: var(--font-size-2xs);
     background: var(--marca-escura);
-    color: #fff;
-    border-radius: 10px;
+    color: var(--color-ink);
+    border-radius: var(--radius-control);
     padding: 2px 8px;
     white-space: nowrap;
   }
@@ -931,7 +930,7 @@
   .n
   {
     font-family: var(--fonte-maquina);
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
     color: var(--suave);
     width: 20px;
   }
@@ -947,7 +946,7 @@
     color: var(--marca);
     text-decoration: underline;
     padding: 0;
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
   }
   .perigo
   {
@@ -965,9 +964,9 @@
     margin-top: 12px;
     padding: 12px 14px;
     border: 1px solid var(--marca);
-    border-radius: 10px;
+    border-radius: var(--radius-panel);
     background: var(--marca-clara);
-    font-size: 0.86rem;
+    font-size: var(--font-size-label);
   }
   .previa p
   {
@@ -979,14 +978,14 @@
     flex-wrap: wrap;
     gap: 4px 14px;
     margin: 8px 0;
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
   }
   .ok
   {
     background: var(--verde-fundo);
-    border-radius: 8px;
+    border-radius: var(--radius-panel);
     padding: 8px 12px;
-    font-size: 0.86rem;
+    font-size: var(--font-size-label);
   }
   .filtros
   {
@@ -999,7 +998,7 @@
   }
   .legenda
   {
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     margin: 6px 0 0;
   }
   .fase
@@ -1026,7 +1025,7 @@
   }
   .cabeca-fase b
   {
-    font-size: 1.05rem;
+    font-size: var(--font-size-md);
   }
   .seta
   {
@@ -1043,9 +1042,9 @@
   }
   .chip
   {
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
     border: 1px solid var(--borda);
-    border-radius: 10px;
+    border-radius: var(--radius-control);
     padding: 1px 8px;
     color: var(--suave);
   }
@@ -1076,7 +1075,7 @@
   }
   th
   {
-    font-size: 0.68rem;
+    font-size: var(--font-size-2xs);
     text-transform: uppercase;
     letter-spacing: 0.04em;
     text-align: left;
@@ -1132,19 +1131,19 @@
   }
   .marcador
   {
-    font-size: 0.66rem;
+    font-size: var(--font-size-2xs);
     font-weight: 600;
     text-transform: uppercase;
     border: 1px solid var(--borda);
-    border-radius: 6px;
+    border-radius: var(--radius-control);
     padding: 0 6px;
   }
   .tem-nota
   {
-    font-size: 0.66rem;
+    font-size: var(--font-size-2xs);
     color: var(--marca);
     border: 1px solid var(--marca);
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     padding: 0 4px;
   }
   .celula-td
@@ -1157,11 +1156,11 @@
     width: 30px;
     height: 30px;
     padding: 0;
-    border-radius: 7px;
+    border-radius: var(--radius-control);
     border: 1.5px solid var(--borda-forte);
     background: var(--superficie);
     font-family: var(--fonte-maquina);
-    font-size: 0.68rem;
+    font-size: var(--font-size-2xs);
     font-weight: 700;
     color: var(--suave);
     display: inline-grid;
@@ -1198,12 +1197,12 @@
     background: var(--vermelho-fundo);
     border-color: var(--vermelho);
     color: var(--vermelho);
-    font-size: 0.9rem;
+    font-size: var(--font-size-label);
   }
   .menu
   {
     position: absolute;
-    z-index: 20;
+    z-index: var(--z-overlay);
     top: 40px;
     left: 50%;
     transform: translateX(-50%);
@@ -1213,14 +1212,14 @@
     padding: 10px;
     background: var(--superficie);
     border: 1px solid var(--borda);
-    border-radius: 10px;
+    border-radius: var(--radius-panel);
     box-shadow: var(--sombra);
     text-align: left;
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
   }
   .menu button
   {
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
     padding: 5px 8px;
   }
   .menu .travar
@@ -1231,9 +1230,9 @@
   .situacao
   {
     display: inline-block;
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
     padding: 2px 8px;
-    border-radius: 6px;
+    border-radius: var(--radius-control);
     background: var(--fundo);
     white-space: nowrap;
   }
@@ -1255,7 +1254,7 @@
   {
     display: block;
     color: var(--suave);
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
   }
   .detalhe td
   {
@@ -1277,7 +1276,7 @@
   }
   .etapas-ficha .linha
   {
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
     margin-bottom: 4px;
   }
   .etapas-ficha .linha > span:first-child
@@ -1289,7 +1288,7 @@
     list-style: none;
     padding: 0;
     margin: 8px 0;
-    font-size: 0.84rem;
+    font-size: var(--font-size-label);
   }
   .diario-item li, .dia li
   {
@@ -1312,14 +1311,14 @@
   .hora
   {
     color: var(--suave);
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
     margin-right: 6px;
   }
   .de-lista
   {
-    font-size: 0.7rem;
+    font-size: var(--font-size-xs);
     border: 1px solid var(--borda);
-    border-radius: 6px;
+    border-radius: var(--radius-control);
     padding: 0 6px;
     margin-right: 6px;
   }
@@ -1349,17 +1348,17 @@
     position: fixed;
     left: 50%;
     transform: translateX(-50%);
-    z-index: 30;
+    z-index: var(--z-overlay);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
     padding: 10px 16px;
-    border-radius: 12px;
+    border-radius: var(--radius-panel);
     background: var(--marca-escura);
-    color: #fff;
-    box-shadow: 0 10px 30px rgb(0 0 0 / 25%);
-    font-size: 0.86rem;
+    color: var(--color-ink);
+    box-shadow: var(--shadow-drawer);
+    font-size: var(--font-size-label);
     max-width: calc(100vw - 32px);
   }
   .barra-massa
@@ -1377,9 +1376,9 @@
   }
   .barra-massa .link, .nota-rapida .link
   {
-    color: #9fe3bd;
+    color: var(--color-accent);
   }
-  @media (max-width: 900px)
+  @media (width <= 900px)
   {
     .duas, .ficha
     {

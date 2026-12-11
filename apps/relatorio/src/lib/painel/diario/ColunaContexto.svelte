@@ -117,13 +117,13 @@
   {
     display: grid;
     gap: 8px;
-    font-size: 0.8125rem;
+    font-size: var(--font-size-label);
     color: var(--t-2);
   }
   h2
   {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--font-size-label);
     font-weight: 600;
     color: var(--t-1);
   }
@@ -156,7 +156,7 @@
     align-items: center;
     gap: 4px;
     color: var(--t-3);
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
   }
   .carga input
   {
@@ -171,7 +171,7 @@
     width: 1px;
     height: 1px;
     overflow: hidden;
-    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
   }
   .nome
   {
@@ -182,13 +182,13 @@
     color: var(--t-1);
     text-align: left;
     padding: 6px 0;
-    font-size: 0.8125rem;
+    font-size: var(--font-size-label);
   }
   .nome[aria-pressed='true']
   {
     color: var(--t-1);
     background: var(--s-hover);
-    box-shadow: inset 2px 0 var(--marca);
+    box-shadow: var(--shadow-deviation);
   }
   .nome:hover:not(:disabled), button.texto:hover:not(:disabled)
   {
@@ -208,7 +208,7 @@
     background: transparent;
     color: var(--t-2);
     padding: 0;
-    font-size: 0.8125rem;
+    font-size: var(--font-size-label);
   }
   button.texto
   {
@@ -222,12 +222,12 @@
   {
     margin: 0;
     color: var(--t-2);
-    font-size: 0.8125rem;
+    font-size: var(--font-size-label);
   }
   .gaveta
   {
     position: fixed;
-    z-index: 80;
+    z-index: var(--z-drawer);
     top: var(--header-altura);
     bottom: var(--status-altura);
     left: 0;

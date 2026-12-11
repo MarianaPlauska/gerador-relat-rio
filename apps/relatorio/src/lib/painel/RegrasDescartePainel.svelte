@@ -154,16 +154,16 @@
 
 <style>
   .regras-descarte-box { padding: 10px 14px; margin-bottom: 12px; }
-  summary { cursor: var(--cursor-clique); color: var(--t-1); font-weight: 600; font-size: 0.875rem; }
-  .dica { margin: 8px 0 6px; font-size: 0.82rem; color: var(--suave); }
+  summary { cursor: var(--cursor-clique); color: var(--t-1); font-weight: 600; font-size: var(--font-size-label); }
+  .dica { margin: 8px 0 6px; font-size: var(--font-size-label); color: var(--color-muted); }
   .linha-regras-input { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
-  .zona-regras { width: 100%; background: var(--superficie-2); border: 1.5px dashed var(--borda-forte); border-radius: var(--raio-pequeno); padding: 8px 10px; font-size: 0.84rem; resize: vertical; }
+  .zona-regras { width: 100%; background: var(--color-hover); border: 1.5px dashed var(--color-line-strong); border-radius: var(--raio-pequeno); padding: 8px 10px; font-size: var(--font-size-label); resize: vertical; }
   .acoes-regras { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .msg-regra { color: var(--marca); font-weight: 600; margin: 6px 0 2px; }
   .lista-regras-ativas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
-  .regra-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--superficie-2); border: 1px solid var(--borda-forte); color: var(--texto); padding: 3px 8px; font-size: 0.78rem; }
-  .btn-remover-regra { border: none; background: none; color: var(--suave); padding: 0 2px; font-size: 0.9rem; line-height: 1; cursor: var(--cursor-clique); }
-  .btn-remover-regra:hover { color: var(--vermelho); }
-  .link { border: none; background: none; padding: 0; margin-left: 6px; text-decoration: underline; font-size: 0.8rem; cursor: var(--cursor-clique); }
-  .perigo { color: var(--vermelho); }
+  .regra-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--color-hover); border: 1px solid var(--color-line-strong); color: var(--color-ink); padding: 3px 8px; font-size: var(--font-size-ui); }
+  .btn-remover-regra { border: none; background: none; color: var(--color-muted); padding: 0 2px; font-size: var(--font-size-label); line-height: 1; cursor: var(--cursor-clique); }
+  .btn-remover-regra:hover { color: var(--color-danger); }
+  .link { border: none; background: none; padding: 0; margin-left: 6px; text-decoration: underline; font-size: var(--font-size-ui); cursor: var(--cursor-clique); }
+  .perigo { color: var(--color-danger); }
 </style>

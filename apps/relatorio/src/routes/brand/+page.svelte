@@ -328,13 +328,13 @@
 <style>
   :global(body)
   {
-    --orb-black: #0a0c0f;
-    --orb-canvas: #0d1014;
-    --orb-panel: #111419;
-    --orb-raised: #191d24;
-    --orb-hover: #222731;
-    --orb-light: #d8dce3;
-    --orb-brand: #66b982;
+    --orb-black: var(--color-ink);
+    --orb-canvas: var(--color-ink);
+    --orb-panel: var(--color-ink);
+    --orb-raised: var(--color-ink);
+    --orb-hover: var(--color-ink);
+    --orb-light: var(--color-line);
+    --orb-brand: var(--color-ok);
   }
   .brandbook
   {
@@ -351,19 +351,18 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-content: space-between;
     gap: 48px;
-    background:
-      linear-gradient(rgb(255 255 255 / 3%) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(255 255 255 / 3%) 1px, transparent 1px),
-      radial-gradient(circle at 82% 18%, rgb(102 185 130 / 10%), transparent 28%),
+    background: linear-gradient(color-mix(in oklch, var(--color-ink) 8%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in oklch, var(--color-ink) 8%, transparent) 1px, transparent 1px),
+      radial-gradient(circle at 82% 18%, var(--ok-fundo), transparent 28%),
       var(--orb-black);
     background-size: 48px 48px, 48px 48px, auto, auto;
-    border-bottom: 1px solid rgb(255 255 255 / 10%);
+    border-bottom: 1px solid color-mix(in oklch, var(--color-ink) 10%, transparent);
   }
   .capitulo
   {
     grid-column: 1 / -1;
-    color: #8a8a93;
-    font-size: 0.75rem;
+    color: var(--color-muted);
+    font-size: var(--font-size-sm);
   }
   .abertura > div:nth-child(2)
   {
@@ -373,7 +372,7 @@
   {
     max-width: 13ch;
     margin: 0 0 24px;
-    font-family: "Space Grotesk", var(--fonte-ui);
+    font-family: var(--font-display);
     font-size: clamp(3rem, 7vw, 6.5rem);
     font-weight: 500;
     line-height: 0.96;
@@ -383,8 +382,8 @@
   {
     max-width: 58ch;
     margin: 0;
-    color: #b4b4bc;
-    font-size: 1rem;
+    color: var(--color-muted);
+    font-size: var(--font-size-md);
   }
   .assinatura
   {
@@ -399,8 +398,8 @@
   }
   .wordmark
   {
-    font-family: "Space Grotesk", var(--fonte-ui);
-    font-size: 1.25rem;
+    font-family: var(--font-display);
+    font-size: var(--font-size-lg);
     letter-spacing: -0.035em;
     white-space: nowrap;
   }
@@ -417,7 +416,7 @@
   }
   .wordmark.grande
   {
-    font-size: 2rem;
+    font-size: var(--font-size-lg);
   }
   .wordmark.gigante
   {
@@ -426,7 +425,7 @@
   .secao
   {
     padding: clamp(40px, 6vw, 88px);
-    border-bottom: 1px solid rgb(255 255 255 / 8%);
+    border-bottom: 1px solid color-mix(in oklch, var(--color-ink) 8%, transparent);
   }
   .secao-cabecalho
   {
@@ -437,13 +436,13 @@
   }
   .numero
   {
-    color: #71717a;
-    font-size: 0.75rem;
+    color: var(--color-ink);
+    font-size: var(--font-size-sm);
   }
   .secao h2
   {
     margin: 0 0 8px;
-    font-family: "Space Grotesk", var(--fonte-ui);
+    font-family: var(--font-display);
     font-size: clamp(1.75rem, 3vw, 2.75rem);
     font-weight: 500;
     letter-spacing: -0.035em;
@@ -451,7 +450,7 @@
   .secao-cabecalho p
   {
     margin: 0;
-    color: #a1a1aa;
+    color: var(--color-muted);
   }
   .opcoes
   {
@@ -467,13 +466,13 @@
     padding: 20px 0 0;
     background: transparent;
     border: none;
-    border-top: 1px solid rgb(255 255 255 / 12%);
+    border-top: 1px solid color-mix(in oklch, var(--color-ink) 12%, transparent);
     transition: border-color 160ms;
   }
   .opcao:hover
   {
     background: transparent;
-    border-color: rgb(255 255 255 / 28%);
+    border-color: color-mix(in oklch, var(--color-ink) 28%, transparent);
   }
   .opcao.selecionada
   {
@@ -503,8 +502,8 @@
   }
   .opcao-indice
   {
-    color: #71717a;
-    font-size: 0.7rem;
+    color: var(--color-ink);
+    font-size: var(--font-size-2xs);
   }
   .simbolo-grande
   {
@@ -516,8 +515,8 @@
   .opcao-nome
   {
     grid-column: 1 / -1;
-    font-family: "Space Grotesk", var(--fonte-ui);
-    font-size: 1.25rem;
+    font-family: var(--font-display);
+    font-size: var(--font-size-lg);
     font-weight: 600;
   }
   .oficial
@@ -525,11 +524,11 @@
     display: inline-block;
     margin-left: 6px;
     padding: 2px 5px;
-    border: 1px solid rgb(102 185 130 / 38%);
-    border-radius: 999px;
+    border: 1px solid var(--ok-fundo);
+    border-radius: var(--radius-pill);
     color: var(--orb-brand);
     font-family: var(--fonte-mono);
-    font-size: 0.6rem;
+    font-size: var(--font-size-2xs);
     font-style: normal;
     font-weight: 400;
     letter-spacing: 0.04em;
@@ -538,12 +537,12 @@
   .opcao p
   {
     margin: 0;
-    color: #b4b4bc;
-    font-size: 0.875rem;
+    color: var(--color-muted);
+    font-size: var(--font-size-label);
   }
   .opcao small
   {
-    color: #8a8a93;
+    color: var(--color-muted);
   }
   .escalas
   {
@@ -553,7 +552,7 @@
     align-items: end;
     gap: 24px;
     padding-top: 16px;
-    border-top: 1px solid rgb(255 255 255 / 8%);
+    border-top: 1px solid color-mix(in oklch, var(--color-ink) 8%, transparent);
   }
   .escalas span
   {
@@ -563,16 +562,16 @@
   }
   .escalas i
   {
-    color: #71717a;
+    color: var(--color-ink);
     font-family: var(--fonte-mono);
-    font-size: 0.625rem;
+    font-size: var(--font-size-2xs);
     font-style: normal;
   }
   .favicon
   {
     padding: 8px;
-    background: #f5f5f4;
-    color: #080808;
+    background: var(--color-surface);
+    color: var(--color-ink);
   }
   .lockup
   {
@@ -584,8 +583,8 @@
     gap: 24px;
     background: transparent;
     color: var(--orb-light);
-    border-top: 1px solid rgb(255 255 255 / 10%);
-    border-bottom: 1px solid rgb(255 255 255 / 10%);
+    border-top: 1px solid color-mix(in oklch, var(--color-ink) 10%, transparent);
+    border-bottom: 1px solid color-mix(in oklch, var(--color-ink) 10%, transparent);
   }
   .lockup-marca
   {
@@ -604,18 +603,18 @@
   }
   .lockup .maquina
   {
-    font-size: 0.6875rem;
+    font-size: var(--font-size-2xs);
     opacity: 0.58;
   }
   .lockup strong
   {
-    font-family: "Space Grotesk", var(--fonte-ui);
-    font-size: 1.25rem;
+    font-family: var(--font-display);
+    font-size: var(--font-size-lg);
   }
   .lockup p
   {
     margin: 0;
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
   }
   .temas
   {
@@ -627,16 +626,16 @@
   {
     padding: 24px 0 0;
     border: none;
-    border-top: 1px solid rgb(255 255 255 / 16%);
+    border-top: 1px solid color-mix(in oklch, var(--color-ink) 16%, transparent);
     background: transparent;
-    color: #d8dce3;
+    color: var(--color-line);
   }
   .tema-claro
   {
     padding: 24px;
-    border-top-color: rgb(24 40 38 / 16%);
-    background: #fafaf7;
-    color: #171c1b;
+    border-top-color: color-mix(in oklch, var(--color-ink) 16%, transparent);
+    background: var(--color-surface);
+    color: var(--color-ink);
   }
   .tema > header
   {
@@ -655,20 +654,20 @@
   {
     margin: 0;
     color: inherit;
-    font-family: "Space Grotesk", var(--fonte-ui);
-    font-size: 1rem;
+    font-family: var(--font-display);
+    font-size: var(--font-size-md);
   }
   .tema > header :global(.simbolo)
   {
-    color: #66b982;
+    color: var(--color-ok);
   }
   .tema-claro > header :global(.simbolo)
   {
-    color: #236a43;
+    color: var(--color-ok);
   }
   .tema-claro code
   {
-    color: #66716e;
+    color: var(--color-ink);
   }
   .escala-cores
   {
@@ -686,7 +685,7 @@
   {
     height: 88px;
     margin: 0 0 8px;
-    border: 1px solid rgb(255 255 255 / 8%);
+    border: 1px solid color-mix(in oklch, var(--color-ink) 8%, transparent);
   }
   .assinatura-componentes
   {
@@ -708,41 +707,41 @@
     display: inline-flex;
     align-items: center;
     border: 1px solid;
-    border-radius: 3px;
-    box-shadow: 0 0 0 2px rgb(102 185 130 / 13%);
-    font-size: 0.78rem;
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-focus);
+    font-size: var(--font-size-ui);
   }
   .tema-claro .foco-demo
   {
-    box-shadow: 0 0 0 2px rgb(35 106 67 / 10%);
+    box-shadow: var(--shadow-focus);
   }
   .assinatura-componentes a
   {
-    color: #66b982;
-    font-size: 0.78rem;
+    color: var(--color-ok);
+    font-size: var(--font-size-ui);
     font-weight: 500;
     text-decoration: none;
   }
   .tema-claro .assinatura-componentes a
   {
-    color: #236a43;
+    color: var(--color-ok);
   }
   .assinatura-componentes small
   {
     flex-basis: 100%;
-    color: #777f8d;
+    color: var(--color-muted);
     font-family: var(--fonte-mono);
-    font-size: 0.65rem;
+    font-size: var(--font-size-2xs);
   }
   .tema-claro .assinatura-componentes small
   {
-    color: #66716e;
+    color: var(--color-ink);
   }
   code
   {
-    color: #8a8a93;
+    color: var(--color-muted);
     font-family: var(--fonte-mono);
-    font-size: 0.6875rem;
+    font-size: var(--font-size-2xs);
   }
   .regras-cor
   {
@@ -751,7 +750,7 @@
     grid-template-columns: repeat(3, 1fr) 1.5fr;
     gap: clamp(20px, 4vw, 48px);
     background: transparent;
-    border-top: 1px solid rgb(255 255 255 / 10%);
+    border-top: 1px solid color-mix(in oklch, var(--color-ink) 10%, transparent);
   }
   .regras-cor > div
   {
@@ -762,37 +761,37 @@
   }
   .amostra-texto
   {
-    font-family: "Space Grotesk", var(--fonte-ui);
-    font-size: 1.5rem;
+    font-family: var(--font-display);
+    font-size: var(--font-size-lg);
   }
   .assinatura-cor { color: var(--orb-brand); }
-  .primario { color: #d8dce3; }
-  .secundario { color: #a9b0bc; }
+  .primario { color: var(--color-line); }
+  .secundario { color: var(--color-muted); }
   .status span
   {
     display: flex;
     align-items: center;
     gap: 8px;
-    color: #b4b4bc;
-    font-size: 0.75rem;
+    color: var(--color-muted);
+    font-size: var(--font-size-sm);
   }
   .status small
   {
     margin-top: 6px;
-    color: #71717a;
+    color: var(--color-ink);
   }
   .ponto
   {
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-dot);
   }
-  .ponto.ok { background: #45a87a; }
-  .ponto.alerta { background: #d39a3b; }
-  .ponto.erro { background: #d85c55; }
+  .ponto.ok { background: var(--color-ok); }
+  .ponto.alerta { background: var(--color-accent); }
+  .ponto.erro { background: var(--color-danger); }
   .tipos
   {
-    border-top: 1px solid rgb(255 255 255 / 10%);
+    border-top: 1px solid color-mix(in oklch, var(--color-ink) 10%, transparent);
   }
   .tipo
   {
@@ -801,7 +800,7 @@
     grid-template-columns: 160px minmax(0, 1fr);
     align-items: baseline;
     gap: 24px;
-    border-bottom: 1px solid rgb(255 255 255 / 8%);
+    border-bottom: 1px solid color-mix(in oklch, var(--color-ink) 8%, transparent);
   }
   .tipo > div
   {
@@ -809,12 +808,12 @@
   }
   .tipo > div b
   {
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
   }
   .tipo > div span
   {
-    color: #71717a;
-    font-size: 0.6875rem;
+    color: var(--color-ink);
+    font-size: var(--font-size-2xs);
   }
   .tipo p
   {
@@ -822,7 +821,7 @@
   }
   .display-xl, .display-lg, .wordmark
   {
-    font-family: "Space Grotesk", var(--fonte-ui);
+    font-family: var(--font-display);
   }
   .display-xl
   {
@@ -839,21 +838,21 @@
   .titulo
   {
     font-family: var(--fonte-ui);
-    font-size: 1.25rem;
+    font-size: var(--font-size-lg);
     line-height: 1.3;
     letter-spacing: -0.01em;
   }
   .corpo
   {
-    color: #b4b4bc;
+    color: var(--color-muted);
     font-family: var(--fonte-ui);
-    font-size: 0.875rem;
+    font-size: var(--font-size-label);
     line-height: 1.5;
   }
   .mono
   {
     font-family: var(--fonte-mono);
-    font-size: 0.75rem;
+    font-size: var(--font-size-sm);
     line-height: 1.5;
     letter-spacing: 0.01em;
   }
@@ -869,8 +868,8 @@
   {
     max-width: 42ch;
     margin: 0;
-    color: #8a8a93;
-    font-size: 0.8125rem;
+    color: var(--color-muted);
+    font-size: var(--font-size-label);
   }
   .linguagem
   {
@@ -883,8 +882,8 @@
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 1px;
-    background: rgb(255 255 255 / 8%);
-    border: 1px solid rgb(255 255 255 / 8%);
+    background: color-mix(in oklch, var(--color-ink) 8%, transparent);
+    border: 1px solid color-mix(in oklch, var(--color-ink) 8%, transparent);
   }
   .icones span
   {
@@ -895,8 +894,8 @@
     align-content: center;
     gap: 12px;
     background: var(--orb-panel);
-    color: #b4b4bc;
-    font-size: 0.75rem;
+    color: var(--color-muted);
+    font-size: var(--font-size-sm);
   }
   .icones svg
   {
@@ -917,19 +916,18 @@
     flex-direction: column;
     justify-content: space-between;
     overflow: hidden;
-    background:
-      linear-gradient(rgb(255 255 255 / 4%) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(255 255 255 / 4%) 1px, transparent 1px),
+    background: linear-gradient(color-mix(in oklch, var(--color-ink) 8%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in oklch, var(--color-ink) 8%, transparent) 1px, transparent 1px),
       var(--orb-panel);
     background-size: 24px 24px;
-    border: 1px solid rgb(255 255 255 / 8%);
+    border: 1px solid color-mix(in oklch, var(--color-ink) 8%, transparent);
   }
   .coordenadas
   {
     display: flex;
     justify-content: space-between;
-    color: #71717a;
-    font-size: 0.6875rem;
+    color: var(--color-ink);
+    font-size: var(--font-size-2xs);
   }
   .arco
   {
@@ -938,8 +936,8 @@
     top: 24px;
     width: 230px;
     height: 230px;
-    border: 1px solid rgb(102 185 130 / 34%);
-    border-radius: 50%;
+    border: 1px solid var(--ok-fundo);
+    border-radius: var(--radius-dot);
   }
   .arco::before
   {
@@ -949,7 +947,7 @@
     top: 34px;
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-dot);
     background: var(--orb-brand);
   }
   .textura p
@@ -957,8 +955,8 @@
     position: relative;
     max-width: 42ch;
     margin: 0;
-    color: #8a8a93;
-    font-size: 0.75rem;
+    color: var(--color-muted);
+    font-size: var(--font-size-sm);
   }
   .kit-real
   {
@@ -966,8 +964,8 @@
     display: grid;
     gap: 24px;
     padding: 28px;
-    border-top: 1px solid rgb(255 255 255 / 12%);
-    border-bottom: 1px solid rgb(255 255 255 / 12%);
+    border-top: 1px solid color-mix(in oklch, var(--color-ink) 12%, transparent);
+    border-bottom: 1px solid color-mix(in oklch, var(--color-ink) 12%, transparent);
     background: color-mix(in srgb, var(--orb-panel) 82%, transparent);
   }
   .kit-botoes, .kit-badges
@@ -996,14 +994,14 @@
   .kit-superficie strong
   {
     color: var(--t-1);
-    font-size: 0.9rem;
+    font-size: var(--font-size-label);
   }
   .kit-superficie span
   {
     color: var(--t-3);
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
   }
-  @media (max-width: 900px)
+  @media (width <= 900px)
   {
     .opcoes, .temas
     {
@@ -1018,7 +1016,7 @@
       grid-template-columns: 1fr;
     }
   }
-  @media (max-width: 640px)
+  @media (width <= 640px)
   {
     .abertura
     {

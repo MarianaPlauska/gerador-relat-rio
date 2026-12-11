@@ -52,17 +52,17 @@
 <style>
   .captura { display: grid; gap: 12px; }
   header { display: flex; align-items: end; justify-content: space-between; gap: 12px; }
-  h2 { margin: 2px 0 0; font-family: var(--fonte-display); font-size: 1.25rem; letter-spacing: -0.025em; }
-  .etiqueta { color: var(--t-3); font-family: var(--fonte-mono); font-size: 0.7rem; }
-  .atalho { color: var(--t-3); font-size: 0.75rem; }
+  h2 { margin: 2px 0 0; font-family: var(--fonte-display); font-size: var(--font-size-lg); letter-spacing: -0.025em; }
+  .etiqueta { color: var(--t-3); font-family: var(--fonte-mono); font-size: var(--font-size-2xs); }
+  .atalho { color: var(--t-3); font-size: var(--font-size-sm); }
   kbd
   {
     padding: 1px 5px;
     border: 1px solid var(--l-controle);
-    border-radius: 3px;
+    border-radius: var(--radius-control);
     background: var(--s-elevada);
     font-family: var(--fonte-mono);
-    font-size: 0.68rem;
+    font-size: var(--font-size-2xs);
   }
   .zona
   {
@@ -91,11 +91,11 @@
     transform: translateY(-1px);
   }
   svg { width: 22px; height: 22px; margin-bottom: 6px; fill: none; stroke: var(--t-2); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-  strong { font-size: 0.92rem; font-weight: 600; color: var(--t-1); }
-  .escolha span, .dica { color: var(--t-3); font-size: 0.78rem; }
+  strong { font-size: var(--font-size-md); font-weight: 600; color: var(--t-1); }
+  .escolha span, .dica { color: var(--t-3); font-size: var(--font-size-ui); }
   .dica { margin: 0; }
   progress { width: 160px; }
-  @media (max-width: 640px)
+  @media (width <= 640px)
   {
     .zona { grid-template-columns: 1fr; }
     .atalho { display: none; }

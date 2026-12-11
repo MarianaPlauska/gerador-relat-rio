@@ -658,35 +658,35 @@
   .badge-status
   {
     font-family: var(--fonte-maquina);
-    font-size: 0.76rem;
+    font-size: var(--font-size-sm);
     color: var(--suave);
     text-transform: uppercase;
     letter-spacing: 0.5px;
   }
   .badge-lacuna
   {
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     padding: 3px 10px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     font-weight: 600;
     cursor: var(--cursor-clique);
     border: none;
   }
   .badge-lacuna.alerta
   {
-    background: rgba(245, 158, 11, 0.15);
-    color: #f59e0b;
-    border: 1px solid rgba(245, 158, 11, 0.4);
+    background: var(--marca-suave);
+    color: var(--color-accent);
+    border: 1px solid var(--marca-suave);
   }
   .badge-lacuna.sucesso
   {
-    background: rgba(16, 185, 129, 0.15);
-    color: #10b981;
-    border: 1px solid rgba(16, 185, 129, 0.3);
+    background: var(--ok-fundo);
+    color: var(--color-ok);
+    border: 1px solid var(--ok-fundo);
   }
   .botao-topo
   {
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
     padding: 4px 10px;
     background: var(--superficie);
     border: 1px solid var(--borda);
@@ -700,7 +700,7 @@
   }
   .botao-percorrer
   {
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
     font-weight: 600;
     padding: 5px 14px;
     background: var(--acao);
@@ -730,7 +730,7 @@
     justify-content: space-between;
     align-items: center;
     margin-bottom: 8px;
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
   }
   .gaveta-botoes
   {
@@ -741,7 +741,7 @@
   {
     margin: 0;
     font-family: var(--fonte-maquina);
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     white-space: pre-wrap;
     color: var(--suave);
   }
@@ -790,18 +790,18 @@
   }
   .item-ferramenta small
   {
-    font-size: 0.65rem;
+    font-size: var(--font-size-2xs);
   }
   .icone-forma
   {
-    font-size: 1.1rem;
+    font-size: var(--font-size-md);
     line-height: 1;
   }
-  .forma-inicio { color: #34d399; }
-  .forma-passo { color: #38bdf8; }
-  .forma-decisao { color: #f59e0b; }
-  .forma-fim { color: #94a3b8; }
-  .forma-nota { color: #fbbf24; }
+  .forma-inicio { color: var(--color-ok); }
+  .forma-passo { color: var(--color-info); }
+  .forma-decisao { color: var(--color-accent); }
+  .forma-fim { color: var(--color-info); }
+  .forma-nota { color: var(--color-warn); }
 
   .area-canvas
   {
@@ -813,7 +813,7 @@
   .area-canvas :global(.svelte-flow)
   {
     --xy-background-color: var(--fundo);
-    --xy-background-pattern-dots-color: rgba(255, 255, 255, 0.08);
+    --xy-background-pattern-dots-color: color-mix(in oklch, var(--color-ink) 8%, transparent);
     --xy-edge-stroke: var(--suave);
     --xy-edge-stroke-selected: var(--marca);
     --xy-edge-stroke-width: 1.7;
@@ -833,9 +833,9 @@
   .area-canvas :global(.svelte-flow__edge-label)
   {
     font-family: var(--fonte-maquina);
-    font-size: 0.74rem;
+    font-size: var(--font-size-sm);
     padding: 2px 7px;
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     border: 1px solid var(--borda-forte);
     font-weight: 500;
   }
@@ -849,11 +849,11 @@
     transform: translateX(-50%);
     width: min(92%, 520px);
     background: var(--superficie);
-    border: 2px solid #10b981;
+    border: 2px solid var(--color-ok);
     border-radius: var(--raio);
     padding: 16px 20px;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5), 0 0 15px rgba(16, 185, 129, 0.2);
-    z-index: 100;
+    box-shadow: var(--shadow-drawer);
+    z-index: var(--z-modal);
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -866,19 +866,19 @@
   }
   .player-tipo
   {
-    font-size: 0.7rem;
+    font-size: var(--font-size-xs);
     font-weight: 700;
     text-transform: uppercase;
     padding: 2px 8px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
   }
-  .player-tipo.inicio { background: rgba(16, 185, 129, 0.2); color: #34d399; }
-  .player-tipo.passo { background: rgba(56, 189, 248, 0.2); color: #38bdf8; }
-  .player-tipo.decisao { background: rgba(245, 158, 11, 0.2); color: #f59e0b; }
-  .player-tipo.fim { background: rgba(148, 163, 184, 0.2); color: #94a3b8; }
+  .player-tipo.inicio { background: var(--ok-fundo); color: var(--color-ok); }
+  .player-tipo.passo { background: var(--info-fundo); color: var(--color-info); }
+  .player-tipo.decisao { background: var(--marca-suave); color: var(--color-accent); }
+  .player-tipo.fim { background: var(--info-fundo); color: var(--color-info); }
   .player-passos-info
   {
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     color: var(--suave);
   }
   .player-fechar
@@ -886,27 +886,27 @@
     background: none;
     border: none;
     color: var(--suave);
-    font-size: 1rem;
+    font-size: var(--font-size-md);
     cursor: var(--cursor-clique);
   }
   .player-titulo
   {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: var(--font-size-md);
     color: var(--texto);
     font-weight: 600;
   }
   .player-detalhes
   {
     background: var(--fundo);
-    border-left: 3px solid #10b981;
+    border-left: 3px solid var(--color-ok);
     padding: 8px 12px;
-    border-radius: 4px;
+    border-radius: var(--radius-control);
   }
   .player-detalhes-rotulo
   {
     display: block;
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
     color: var(--suave);
     text-transform: uppercase;
     font-weight: 600;
@@ -915,7 +915,7 @@
   .player-detalhes p
   {
     margin: 0;
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
     line-height: 1.35;
     color: var(--texto);
   }
@@ -937,7 +937,7 @@
   }
   .player-btn-opcao
   {
-    font-size: 0.82rem;
+    font-size: var(--font-size-label);
     padding: 6px 12px;
     background: var(--acao);
     color: var(--sobre-acao);
@@ -952,7 +952,7 @@
   }
   .player-btn-voltar
   {
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
     padding: 5px 10px;
     background: transparent;
     border: 1px solid var(--borda);
@@ -962,7 +962,7 @@
   }
   .player-btn-concluir
   {
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
     padding: 6px 14px;
     background: var(--acao);
     color: var(--sobre-acao);
@@ -973,8 +973,8 @@
   }
   .player-sem-saida
   {
-    font-size: 0.8rem;
-    color: #f59e0b;
+    font-size: var(--font-size-ui);
+    color: var(--color-accent);
   }
 
   /* PAINEL LATERAL DIREITO (INSPECTOR ESTILO VEREDO) */
@@ -1005,14 +1005,14 @@
   .inspector-titulo
   {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: var(--font-size-md);
     font-weight: 600;
     color: var(--texto);
   }
   .inspector-id
   {
     font-family: var(--fonte-maquina);
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
     color: var(--suave);
   }
   .inspector-fechar
@@ -1020,7 +1020,7 @@
     background: none;
     border: none;
     color: var(--suave);
-    font-size: 1.1rem;
+    font-size: var(--font-size-md);
     cursor: var(--cursor-clique);
     line-height: 1;
   }
@@ -1035,11 +1035,11 @@
   }
   .tipo-btn
   {
-    font-size: 0.74rem;
+    font-size: var(--font-size-sm);
     padding: 6px 2px;
     background: transparent;
     border: none;
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     color: var(--suave);
     cursor: var(--cursor-clique);
     text-align: center;
@@ -1050,7 +1050,7 @@
   {
     background: var(--superficie);
     color: var(--texto);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    box-shadow: var(--shadow-drawer);
     font-weight: 600;
   }
   .campo-grupo
@@ -1062,7 +1062,7 @@
   .campo-rotulo
   {
     font-family: var(--fonte-maquina);
-    font-size: 0.72rem;
+    font-size: var(--font-size-xs);
     color: var(--suave);
     letter-spacing: 0.5px;
     text-transform: uppercase;
@@ -1075,7 +1075,7 @@
     border: 1px solid var(--borda);
     border-radius: var(--raio-pequeno);
     color: var(--texto);
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
     box-sizing: border-box;
   }
   .campo-input:focus, .campo-textarea:focus
@@ -1118,24 +1118,24 @@
   }
   .ponto-conexao
   {
-    color: #10b981;
-    font-size: 1.1rem;
+    color: var(--color-ok);
+    font-size: var(--font-size-md);
     line-height: 1;
   }
   .conexao-texto-segue
   {
-    font-size: 0.76rem;
+    font-size: var(--font-size-sm);
     color: var(--suave);
     flex: 1;
   }
   .conexao-rotulo-input
   {
     flex: 1;
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     padding: 3px 6px;
     background: var(--fundo);
     border: 1px solid var(--borda);
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     color: var(--texto);
   }
   .conexao-btn-remover
@@ -1144,7 +1144,7 @@
     border: none;
     color: var(--suave);
     cursor: var(--cursor-clique);
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
   }
   .conexao-btn-remover:hover
   {
@@ -1153,18 +1153,18 @@
   .conexao-select
   {
     width: 100%;
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
     padding: 5px 8px;
     background: var(--fundo);
     border: 1px solid var(--borda);
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     color: var(--texto);
   }
   .btn-ramificar
   {
     margin-top: 4px;
     width: 100%;
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
     padding: 6px 12px;
     background: transparent;
     border: 1px dashed var(--borda-forte);
@@ -1193,7 +1193,7 @@
   .btn-percorrer-daqui
   {
     width: 100%;
-    font-size: 0.85rem;
+    font-size: var(--font-size-label);
     font-weight: 600;
     padding: 8px;
     background: var(--superficie-2);
@@ -1205,13 +1205,13 @@
   .btn-percorrer-daqui:hover
   {
     background: var(--superficie);
-    border-color: #10b981;
-    color: #10b981;
+    border-color: var(--color-ok);
+    color: var(--color-ok);
   }
   .btn-excluir-passo
   {
     width: 100%;
-    font-size: 0.8rem;
+    font-size: var(--font-size-ui);
     padding: 6px;
     background: transparent;
     border: none;
@@ -1231,18 +1231,18 @@
   }
   .atalhos-rotulo button
   {
-    font-size: 0.74rem;
+    font-size: var(--font-size-sm);
     padding: 2px 8px;
     background: var(--superficie-2);
     border: 1px solid var(--borda);
-    border-radius: 4px;
+    border-radius: var(--radius-control);
     color: var(--texto);
     cursor: var(--cursor-clique);
   }
   .dica-vazio
   {
     margin: 4px 0;
-    font-size: 0.76rem;
+    font-size: var(--font-size-sm);
     color: var(--suave);
     line-height: 1.3;
   }
@@ -1262,12 +1262,12 @@
   {
     margin: 0;
     color: var(--texto);
-    font-size: 0.95rem;
+    font-size: var(--font-size-md);
   }
   .inspector-placeholder p
   {
     margin: 0;
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
     line-height: 1.35;
   }
   .resumo-fluxo
@@ -1281,21 +1281,21 @@
     gap: 6px;
     margin-top: 10px;
     text-align: left;
-    font-size: 0.78rem;
+    font-size: var(--font-size-ui);
   }
   .resumo-linha
   {
     display: flex;
     justify-content: space-between;
   }
-  .resumo-linha .sucesso { color: #10b981; }
-  .resumo-linha .erro { color: #f59e0b; }
+  .resumo-linha .sucesso { color: var(--color-ok); }
+  .resumo-linha .erro { color: var(--color-accent); }
   .lacunas-lista
   {
     width: 100%;
     margin-top: 8px;
     text-align: left;
-    font-size: 0.76rem;
+    font-size: var(--font-size-sm);
   }
   .lacunas-lista ul
   {
@@ -1306,7 +1306,7 @@
   {
     background: none;
     border: none;
-    color: #f59e0b;
+    color: var(--color-accent);
     padding: 2px 0;
     cursor: var(--cursor-clique);
     text-align: left;
@@ -1314,14 +1314,14 @@
     font-size: inherit;
   }
 
-  @media (max-width: 900px)
+  @media (width <= 900px)
   {
     .corpo-fluxo
     {
       grid-template-columns: 46px 1fr 260px;
     }
   }
-  @media (max-width: 720px)
+  @media (width <= 720px)
   {
     .corpo-fluxo
     {
