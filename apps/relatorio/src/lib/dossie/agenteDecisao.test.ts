@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compararPareceresDossie, gerarParecerAgente } from './agenteDecisao.ts';
+import { compararPareceresDossie, gerarParecerAgente, planejarReorganizacao } from './agenteDecisao.ts';
 import { criarItensBaselineDevKitu, recalcularItemDossie } from './parserAvantExpandido.ts';
 import {
   EQUIPE_PADRAO_DEV,
@@ -131,6 +131,99 @@ describe('agenteDecisao (consultor probabilístico determinístico)', () =>
     expect(delta.texto).not.toMatch(/[—–]/);
     expect(antes.conflitos.length).toBeGreaterThanOrEqual(3);
     expect(antes.recomendacoes.every((r) => r.impactoSimulado.resumoDelta.length > 5)).toBe(true);
+  });
+
+  describe('planejarReorganizacao', () =>
+  {
+    const base = () =>
+    {
+      const baseline = criarItensBaselineDevKitu(PARAMETROS_SIMULACAO_PADRAO);
+      return {
+        itens: baseline.mapaItens,
+        parametros: PARAMETROS_SIMULACAO_PADRAO,
+        equipe: EQUIPE_PADRAO_DEV,
+        dataReferencia: '2026-12-10',
+      };
+    };
+
+    const aplicar = (dossie: ReturnType<typeof base>, plano: ReturnType<typeof planejarReorganizacao>) =>
+    {
+      const itens = { ...dossie.itens };
+      for (const mut of plano.mutacoes)
+      {
+        itens[mut.codigo] = recalcularItemDossie({ ...itens[mut.codigo]!, ...mut.mudancas }, dossie.parametros, dossie.dataReferencia);
+      }
+      return { ...dossie, itens };
+    };
+
+    it('fecha dezembro no limite seguro sem mover compromisso firme', () =>
+    {
+      const dossie = base();
+      const plano = planejarReorganizacao(dossie, 'fechar_dezembro');
+      expect(plano.mudamDeMes).toBe(2);
+      expect(plano.entregasDezembroDepois).toBe(6);
+      expect(plano.chanceDezembroDepoisPct).toBeGreaterThan(plano.chanceDezembroAntesPct);
+      for (const mut of plano.mutacoes)
+      {
+        if (mut.mudancas.onda === 'janeiro') expect(dossie.itens[mut.codigo]!.compromissoDezembro).toBeFalsy();
+      }
+      const depois = gerarParecerAgente(aplicar(dossie, plano));
+      const invalidas = depois.itensComAnomaliaData.filter((i) => i.onda !== 'pausado_p2' && /sem expediente|0 dias|anterior/i.test(i.anomaliaData ?? ''));
+      expect(invalidas).toEqual([]);
+    });
+
+    it('equilibra carga sem deixar ninguém acima do limite quando há folga', () =>
+    {
+      const plano = planejarReorganizacao(base(), 'equilibrar_carga');
+      expect(plano.trocamDono + plano.pausadas).toBeGreaterThan(0);
+      const somaAntes = plano.carga.reduce((s, p) => s + Math.max(0, p.horasAntes - p.capacidadeHoras), 0);
+      const somaDepois = plano.carga.reduce((s, p) => s + Math.max(0, p.horasDepois - p.capacidadeHoras), 0);
+      expect(somaDepois).toBeLessThan(somaAntes);
+    });
+
+    it('agenda tarefas sem data em dias úteis, fora do recesso e com no máximo 2 simultâneas por pessoa', () =>
+    {
+      const dossie = base();
+      dossie.itens = { ...dossie.itens };
+      const codigos = Object.keys(dossie.itens);
+      for (const cod of codigos.slice(6))
+      {
+        if (dossie.itens[cod]!.responsavel.startsWith('Mariana')) dossie.itens[cod] = { ...dossie.itens[cod]!, responsavel: 'Rodrigo Cinelli' };
+      }
+      for (const cod of codigos.slice(0, 6))
+      {
+        const { vencimento: _v, inicio: _i, ...resto } = dossie.itens[cod]!;
+        dossie.itens[cod] = { ...resto, onda: 'dezembro', responsavel: 'Mariana Coutinho' };
+      }
+      const plano = planejarReorganizacao(dossie, 'datas_uteis');
+      expect(plano.ganhamData).toBeGreaterThanOrEqual(6);
+
+      const recesso = (iso: string) => iso >= '2026-12-24' && iso <= '2026-12-31';
+      const ocupacao = new Map<string, number>();
+      for (const mut of plano.mutacoes)
+      {
+        const { inicio, vencimento } = mut.mudancas;
+        expect(inicio && vencimento).toBeTruthy();
+        expect(recesso(inicio!) || recesso(vencimento!)).toBe(false);
+        expect(new Date(`${inicio}T12:00:00Z`).getUTCDay() % 6).not.toBe(0);
+        const resp = mut.mudancas.responsavel ?? dossie.itens[mut.codigo]!.responsavel;
+        if (!resp.startsWith('Mariana')) continue;
+        for (let d = inicio!; d <= vencimento!; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10))
+        {
+          ocupacao.set(d, (ocupacao.get(d) ?? 0) + 1);
+        }
+      }
+      expect(Math.max(...ocupacao.values())).toBeLessThanOrEqual(2);
+    });
+
+    it('isola bloqueios externos em espera e não usa travessões', () =>
+    {
+      const dossie = base();
+      const plano = planejarReorganizacao(dossie, 'isolar_bloqueios');
+      for (const mut of plano.mutacoes) expect(mut.mudancas.onda).toBe('espera');
+      const texto = plano.linhas.map((l) => `${l.antes} ${l.depois} ${l.titulo}`).join(' ');
+      expect(texto).not.toMatch(/[—–]/);
+    });
   });
 
   it('nunca emite termos técnicos banidos nem travessões em nenhum regime de calendário', () =>

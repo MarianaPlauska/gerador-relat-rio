@@ -559,11 +559,20 @@ export async function exportarPdfDossieCliente(opcoes: {
     {
       const nomePessoa = barraEl.getAttribute('data-pessoa-nome') ?? 'Equipe';
       const resumoPessoa = barraEl.getAttribute('data-pessoa-resumo') ?? '';
+      // Rotulos dos blocos saem do SVG e sao escritos pelo jsPDF, com posicao controlada em mm
+      const rotulos = [...barraEl.querySelectorAll('text')].map((t) => ({
+        x: Number(t.getAttribute('x')) || 0,
+        texto: textoSeguroPdfDossie(t.textContent ?? ''),
+        vazio: t.classList.contains('rotulo-vazio'),
+      }));
       const { svg, larguraVb, alturaVb } = prepararSvgParaVetorPdf(barraEl);
+      for (const t of [...svg.querySelectorAll('text')]) t.remove();
       const largMm = larguraUtil();
-      const altMm = Math.min(14, Math.max(8.5, (alturaVb / larguraVb) * largMm));
-      garantirEspaco(altMm + 7);
+      const escala = largMm / larguraVb;
+      const altMm = alturaVb * escala;
+      garantirEspaco(altMm + 9);
 
+      cursorY += 1;
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.3);
       definirCorTexto(CORES_PDF.ink);
@@ -576,10 +585,20 @@ export async function exportarPdfDossieCliente(opcoes: {
         definirCorTexto(CORES_PDF.muted);
         doc.text(textoSeguroPdfDossie(resumoPessoa), margemX + largMm, cursorY, { align: 'right' });
       }
-      cursorY += 1.6;
+      cursorY += 2.2;
 
       await renderizarSvgVetorial(svg, margemX, cursorY, largMm, altMm);
-      cursorY += altMm + 3;
+
+      const yRotulo = cursorY + (alturaVb / 2) * escala + 0.8;
+      for (const r of rotulos)
+      {
+        if (!r.texto) continue;
+        doc.setFont('helvetica', r.vazio ? 'normal' : 'bold');
+        doc.setFontSize(6.5);
+        definirCorTexto(r.vazio ? CORES_PDF.muted : '#ffffff');
+        doc.text(r.texto, margemX + r.x * escala, yRotulo);
+      }
+      cursorY += altMm + 4;
     }
   }
 
@@ -673,6 +692,17 @@ export async function exportarPdfDossieCliente(opcoes: {
     cursorY = margemTopo;
     desenharDivisorSecao('Detalhamento técnico das demandas');
 
+    // Colunas em mm a partir de margemX; textos longos quebram dentro da propria largura
+    const COL = {
+      codigo: { x: 1.5 },
+      demanda: { x: 19, largura: 70 },
+      faixa: { x: 92, largura: 33 },
+      responsavel: { x: 127, largura: 28 },
+      horas: { x: 157 },
+      prazo: { x: 169 },
+    } as const;
+    const ALTURA_LINHA_TEXTO = 3.4;
+
     const desenharCabecalhoTabela = (): void =>
     {
       definirCorPreenchimento(CORES_PDF.field);
@@ -681,26 +711,33 @@ export async function exportarPdfDossieCliente(opcoes: {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7.5);
       definirCorTexto(CORES_PDF.muted);
-      doc.text('CODIGO', margemX + 1.5, cursorY + 4.4);
-      doc.text('DEMANDA', margemX + 21, cursorY + 4.4);
-      doc.text('FAIXA', margemX + 94, cursorY + 4.4);
-      doc.text('RESPONSAVEL', margemX + 128, cursorY + 4.4);
-      doc.text('HORAS', margemX + 158, cursorY + 4.4);
-      doc.text('PRAZO', margemX + 170, cursorY + 4.4);
+      doc.text('CODIGO', margemX + COL.codigo.x, cursorY + 4.4);
+      doc.text('DEMANDA', margemX + COL.demanda.x, cursorY + 4.4);
+      doc.text('FAIXA', margemX + COL.faixa.x, cursorY + 4.4);
+      doc.text('RESPONSAVEL', margemX + COL.responsavel.x, cursorY + 4.4);
+      doc.text('HORAS', margemX + COL.horas.x, cursorY + 4.4);
+      doc.text('PRAZO', margemX + COL.prazo.x, cursorY + 4.4);
       cursorY += 8;
+    };
+
+    const quebrar = (texto: string, largura: number, tamanho: number, estilo: 'normal' | 'bold' = 'normal'): string[] =>
+    {
+      doc.setFont('helvetica', estilo);
+      doc.setFontSize(tamanho);
+      return doc.splitTextToSize(textoSeguroPdfDossie(texto), largura) as string[];
     };
 
     desenharCabecalhoTabela();
 
     for (const item of itensOrdenados)
     {
-      const tituloLinhas = doc.splitTextToSize(textoSeguroPdfDossie(item.titulo), 70) as string[];
+      const tituloLinhas = quebrar(item.titulo, COL.demanda.largura, 7.8);
       const notaTexto = item.anomaliaData || item.bloqueioExterno || item.notaDecisao || '';
-      const notaLinhas = notaTexto
-        ? (doc.splitTextToSize(textoSeguroPdfDossie(notaTexto), 70) as string[])
-        : [];
-      const totalLinhas = tituloLinhas.length + (notaLinhas.length > 0 ? 1 : 0);
-      const alturaLinhaMm = Math.max(6.2, totalLinhas * 3.6 + 2);
+      const notaLinhas = notaTexto ? quebrar(notaTexto, COL.demanda.largura, 6.9) : [];
+      const faixaLinhas = quebrar(ROTULOS_ONDA_DOSSIE[item.onda], COL.faixa.largura, 7.4);
+      const respLinhas = quebrar(item.responsavel || 'Sem dono', COL.responsavel.largura, 7.4);
+      const totalLinhas = Math.max(tituloLinhas.length + notaLinhas.length, faixaLinhas.length, respLinhas.length);
+      const alturaLinhaMm = Math.max(6.2, totalLinhas * ALTURA_LINHA_TEXTO + 2.4);
 
       if (cursorY + alturaLinhaMm > limiteY())
       {
@@ -709,48 +746,42 @@ export async function exportarPdfDossieCliente(opcoes: {
         desenharCabecalhoTabela();
       }
 
+      const yBase = cursorY + 3.2;
+      const escreverLinhas = (linhas: string[], x: number, yInicial: number): void =>
+      {
+        linhas.forEach((l, idx) => doc.text(l, margemX + x, yInicial + idx * ALTURA_LINHA_TEXTO));
+      };
+
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7.6);
       definirCorTexto(CORES_PDF.ink);
-      doc.text(textoSeguroPdfDossie(item.codigo), margemX + 1.5, cursorY + 3.2);
+      doc.text(textoSeguroPdfDossie(item.codigo), margemX + COL.codigo.x, yBase);
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.8);
-      tituloLinhas.forEach((l, idx) =>
-      {
-        doc.text(textoSeguroPdfDossie(l), margemX + 21, cursorY + 3.2 + idx * 3.5);
-      });
+      escreverLinhas(tituloLinhas, COL.demanda.x, yBase);
 
       if (notaLinhas.length > 0)
       {
         doc.setFontSize(6.9);
         definirCorTexto(item.anomaliaData ? CORES_PDF.danger : CORES_PDF.muted);
-        doc.text(
-          textoSeguroPdfDossie(notaLinhas[0] ?? ''),
-          margemX + 21,
-          cursorY + 3.2 + tituloLinhas.length * 3.5,
-        );
+        escreverLinhas(notaLinhas, COL.demanda.x, yBase + tituloLinhas.length * ALTURA_LINHA_TEXTO);
       }
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.4);
       definirCorTexto(CORES_PDF.muted);
-      const faixaCurta = ROTULOS_ONDA_DOSSIE[item.onda].slice(0, 20);
-      doc.text(textoSeguroPdfDossie(faixaCurta), margemX + 94, cursorY + 3.2);
-      doc.text(
-        textoSeguroPdfDossie((item.responsavel || 'Sem dono').split(' ').slice(0, 2).join(' ')),
-        margemX + 128,
-        cursorY + 3.2,
-      );
+      escreverLinhas(faixaLinhas, COL.faixa.x, yBase);
+      escreverLinhas(respLinhas, COL.responsavel.x, yBase);
       doc.text(
         textoSeguroPdfDossie(`${fmt((item.horasNominais ?? 0) * dossie.parametros.fatorMargem)}h`),
-        margemX + 158,
-        cursorY + 3.2,
+        margemX + COL.horas.x,
+        yBase,
       );
       doc.text(
         textoSeguroPdfDossie(formatarDataBrDossie(item.vencimento)?.slice(0, 5) || 'Sem data'),
-        margemX + 170,
-        cursorY + 3.2,
+        margemX + COL.prazo.x,
+        yBase,
       );
 
       cursorY += alturaLinhaMm;

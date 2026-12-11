@@ -2,6 +2,7 @@
   import { page } from '$app/state';
   import '#lib/styles/printDossie.css';
   import {
+    OBJETIVOS_REORGANIZACAO,
     ORDEM_ONDAS_DOSSIE,
     ROTULOS_ONDA_DOSSIE,
     ROTULOS_REGIME_CALENDARIO,
@@ -9,10 +10,11 @@
     formatarDataBrDossie,
     gerarParecerAgente,
     mesmoResponsavelDossie,
+    planejarReorganizacao,
     storeDossie,
     type ItemDossie,
+    type ObjetivoReorganizacao,
     type OndaDossie,
-    type RecomendacaoAgente,
   } from '#lib/dossie/index.ts';
   import GanttOndas from '#lib/dossie/GanttOndas.svelte';
   import GraficosExecutivos from '#lib/dossie/GraficosExecutivos.svelte';
@@ -23,9 +25,7 @@
   interface PassoSimulacao
   {
     id: string;
-    recId?: string;
     rotulo: string;
-    ganhoAntesDepois?: string;
     backup: Record<string, ItemDossie>;
   }
 
@@ -50,6 +50,9 @@
   let exportandoPdf = $state(false);
   let avisoTopo = $state<string | undefined>(undefined);
   let filtroQuadro = $state<FiltroQuadro>('todas');
+  let menuAcoesAberto = $state(false);
+  let objetivo = $state<ObjetivoReorganizacao | undefined>(undefined);
+  let passoReorgId = $state<string | undefined>(undefined);
 
   let pilhaSimulacoes = $state<PassoSimulacao[]>([]);
 
@@ -90,24 +93,20 @@
 
   const temPlanoSeguroPendente = $derived((parecer?.recomendacoes.length ?? 0) > 0);
 
-  // Lista do Agente Consultor: no maximo 4 decisoes combinando aplicadas recentes (para "Aplicado · Desfazer") e pendentes
-  type CartaoDecisaoTela =
-    | { tipo: 'pendente'; rec: RecomendacaoAgente }
-    | { tipo: 'aplicada'; passo: PassoSimulacao };
+  const plano = $derived(dossie && objetivo ? planejarReorganizacao(dossie, objetivo) : undefined);
+  const temPlanoReorg = $derived((plano?.linhas.length ?? 0) > 0);
+  const passoReorg = $derived(pilhaSimulacoes.find((p) => p.id === passoReorgId));
 
-  const decisoesExibidas = $derived.by((): CartaoDecisaoTela[] =>
+  const contagensPlano = $derived.by(() =>
   {
-    const pendentes = (parecer?.recomendacoes ?? []).map((rec): CartaoDecisaoTela => ({
-      tipo: 'pendente',
-      rec,
-    }));
-    const aplicadasRecs = pilhaSimulacoes
-      .filter((p) => Boolean(p.recId))
-      .map((passo): CartaoDecisaoTela => ({
-        tipo: 'aplicada',
-        passo,
-      }));
-    return [...pendentes, ...aplicadasRecs].slice(0, 4);
+    if (!plano) return [];
+    return [
+      { rotulo: 'mudam de mês', n: plano.mudamDeMes },
+      { rotulo: 'ganham data real', n: plano.ganhamData },
+      { rotulo: 'trocam de dono', n: plano.trocamDono },
+      { rotulo: 'vão para espera', n: plano.vaoParaEspera },
+      { rotulo: 'pausadas', n: plano.pausadas },
+    ].filter((c) => c.n > 0);
   });
 
   const codigosEmConflitoSet = $derived.by(() =>
@@ -177,61 +176,39 @@
     editandoCabecalho = !editandoCabecalho;
   }
 
-  function registrarPasso(passo: Omit<PassoSimulacao, 'id'>): void
+  function registrarPasso(passo: Omit<PassoSimulacao, 'id'>): string | undefined
   {
-    if (Object.keys(passo.backup).length === 0) return;
-    pilhaSimulacoes = [
-      {
-        id: `${Date.now()}-${pilhaSimulacoes.length}`,
-        ...passo,
-      },
-      ...pilhaSimulacoes,
-    ];
+    if (Object.keys(passo.backup).length === 0) return undefined;
+    const id = `${Date.now()}-${pilhaSimulacoes.length}`;
+    pilhaSimulacoes = [{ id, ...passo }, ...pilhaSimulacoes];
+    return id;
   }
 
   function aplicarPlanoSeguro(): void
   {
     if (!parecer || parecer.recomendacoes.length === 0) return;
-    const todasMutacoes = parecer.recomendacoes.flatMap((r) => r.mutacoes);
-    const chanceAntes = parecer.dezembro.chanceCumprimentoPct;
     const backup = storeDossie.aplicarLoteItensDossie(
-      todasMutacoes,
+      parecer.recomendacoes.flatMap((r) => r.mutacoes),
       'Plano seguro aplicado pelo agente',
     );
-    if (Object.keys(backup).length > 0)
-    {
-      const chanceDepois = storeDossie.estado.ativo
-        ? gerarParecerAgente(storeDossie.estado.ativo).dezembro.chanceCumprimentoPct
-        : chanceAntes;
-      registrarPasso({
-        rotulo: 'Plano seguro do agente aplicado',
-        ganhoAntesDepois: `Chance: ${chanceAntes}% -> ${chanceDepois}%`,
-        backup,
-      });
-      avisoTopo = undefined;
-    }
+    if (registrarPasso({ rotulo: 'Plano seguro do agente aplicado', backup })) avisoTopo = undefined;
   }
 
-  function aplicarRecomendacao(rec: RecomendacaoAgente): void
+  function aplicarReorganizacao(): void
   {
-    const backup = storeDossie.aplicarLoteItensDossie(rec.mutacoes, rec.titulo);
-    if (Object.keys(backup).length > 0)
-    {
-      registrarPasso({
-        recId: rec.id,
-        rotulo: rec.titulo,
-        ganhoAntesDepois: rec.ganhoAntesDepois,
-        backup,
-      });
-    }
+    if (!plano || !objetivo || plano.mutacoes.length === 0) return;
+    const rotulo = OBJETIVOS_REORGANIZACAO.find((o) => o.id === objetivo)?.rotulo ?? 'Reorganização';
+    const backup = storeDossie.aplicarLoteItensDossie(plano.mutacoes, `Reorganização aplicada: ${rotulo}`);
+    passoReorgId = registrarPasso({ rotulo: `Reorganização: ${rotulo}`, backup });
   }
 
-  function desfazerPassoEspecifico(passoId: string): void
+  function desfazerReorganizacao(): void
   {
-    const alvo = pilhaSimulacoes.find((p) => p.id === passoId);
+    const alvo = passoReorg;
     if (!alvo) return;
     storeDossie.restaurarBackupItensDossie(alvo.backup, `Desfeita: ${alvo.rotulo}`);
-    pilhaSimulacoes = pilhaSimulacoes.filter((p) => p.id !== passoId);
+    pilhaSimulacoes = pilhaSimulacoes.filter((p) => p.id !== alvo.id);
+    passoReorgId = undefined;
   }
 
   function desfazerUltimaAcao(): void
@@ -429,24 +406,34 @@
           onchange={aoImportarCsv}
         />
 
-        <Button size="compact" variant="ghost" onclick={() => (calibragemAberta = !calibragemAberta)}>
-          {calibragemAberta ? 'Fechar parâmetros' : 'Parâmetros'}
-        </Button>
-        <Button size="compact" variant="ghost" onclick={() => inputCsv?.click()}>
-          Importar CSV
-        </Button>
-        <Button size="compact" variant="ghost" onclick={() => (gavetaRevisoes = true)}>
-          Revisões ({storeDossie.estado.revisoes.length})
-        </Button>
-        <Button size="compact" variant="secondary" onclick={() => (gavetaCongelar = true)}>
-          Congelar
-        </Button>
-        <Button
-          size="compact"
-          variant={temPlanoSeguroPendente ? 'secondary' : 'primary'}
-          loading={exportandoPdf}
-          onclick={exportarPdf}
-        >
+        <div class="menu-acoes">
+          <button
+            type="button"
+            class="btn-mais"
+            aria-haspopup="menu"
+            aria-expanded={menuAcoesAberto}
+            onclick={() => (menuAcoesAberto = !menuAcoesAberto)}
+          >
+            Mais ações
+          </button>
+          {#if menuAcoesAberto}
+            <div class="painel-acoes" role="menu">
+              <button type="button" role="menuitem" class="item-menu" onclick={() => { calibragemAberta = !calibragemAberta; menuAcoesAberto = false; }}>
+                {calibragemAberta ? 'Fechar parâmetros' : 'Parâmetros'}
+              </button>
+              <button type="button" role="menuitem" class="item-menu" onclick={() => { inputCsv?.click(); menuAcoesAberto = false; }}>
+                Importar CSV
+              </button>
+              <button type="button" role="menuitem" class="item-menu" onclick={() => { gavetaRevisoes = true; menuAcoesAberto = false; }}>
+                Revisões ({storeDossie.estado.revisoes.length})
+              </button>
+              <button type="button" role="menuitem" class="item-menu" onclick={() => { gavetaCongelar = true; menuAcoesAberto = false; }}>
+                Congelar revisão
+              </button>
+            </div>
+          {/if}
+        </div>
+        <Button size="compact" variant="secondary" loading={exportandoPdf} onclick={exportarPdf}>
           Exportar PDF
         </Button>
       </div>
@@ -505,7 +492,7 @@
         {/if}
 
         {#if temPlanoSeguroPendente}
-          <Button size="compact" variant="primary" onclick={aplicarPlanoSeguro}>
+          <Button size="compact" variant={temPlanoReorg ? 'secondary' : 'primary'} onclick={aplicarPlanoSeguro}>
             Aplicar plano seguro
           </Button>
         {/if}
@@ -532,54 +519,82 @@
         />
       </div>
 
-      <aside class="coluna-agente" aria-label="Decisões recomendadas pelo agente consultor">
+      <aside class="coluna-agente" aria-label="Agente reorganizador do cronograma">
         <header class="topo-agente">
-          <h2 class="titulo-agente">Agente consultor</h2>
+          <h2 class="titulo-agente">Reorganizar cronograma</h2>
           <span class="sub-agente">
             Janeiro: {parecer.janeiro.entregasPlanejadas} de {parecer.janeiro.limiteSeguroEntregas} vagas seguras
           </span>
         </header>
 
-        {#if decisoesExibidas.length === 0}
-          <p class="estado-equilibrado">
-            Plano dentro da faixa segura, sem desvios futuros nem sobrecarga na equipe. Pronto para congelar revisão ou exportar o PDF.
-          </p>
+        <div class="chips-objetivo sem-impressao" role="group" aria-label="Objetivo da reorganização">
+          {#each OBJETIVOS_REORGANIZACAO as obj (obj.id)}
+            <button
+              type="button"
+              class="chip-objetivo"
+              aria-pressed={objetivo === obj.id}
+              onclick={() => (objetivo = objetivo === obj.id ? undefined : obj.id)}
+            >
+              {obj.rotulo}
+            </button>
+          {/each}
+        </div>
+
+        {#if passoReorg}
+          <div class="linha-aplicada sem-impressao" role="status">
+            <span>{passoReorg.rotulo} aplicada.</span>
+            <button type="button" class="btn-desfazer-item" onclick={desfazerReorganizacao}>Desfazer</button>
+          </div>
+        {/if}
+
+        {#if !plano}
+          <p class="dica-agente">Escolha um objetivo para ver o plano completo antes de aplicar.</p>
+        {:else if !temPlanoReorg}
+          <p class="estado-equilibrado">Nada a mudar para este objetivo com o cronograma atual.</p>
         {:else}
-          <ul class="lista-decisoes">
-            {#each decisoesExibidas as cartao (cartao.tipo === 'pendente' ? `p-${cartao.rec.id}` : `a-${cartao.passo.id}`)}
-              {#if cartao.tipo === 'pendente'}
-                <li class="item-decisao">
-                  <p class="frase-problema">{cartao.rec.problemaCurto}</p>
-                  <div class="rodape-decisao">
-                    <span class="ganho-numerico">{cartao.rec.ganhoAntesDepois}</span>
-                    <div class="sem-impressao">
-                      <Button
-                        size="compact"
-                        variant="secondary"
-                        onclick={() => aplicarRecomendacao(cartao.rec)}
-                      >
-                        Aplicar
-                      </Button>
-                    </div>
-                  </div>
+          <div class="previa-plano">
+            <p class="linha-numeros">
+              <span>Chance de dezembro <strong>{plano.chanceDezembroAntesPct}% -> {plano.chanceDezembroDepoisPct}%</strong></span>
+              <span>Entregas em dezembro <strong>{plano.entregasDezembroAntes} -> {plano.entregasDezembroDepois}</strong></span>
+            </p>
+            {#if contagensPlano.length}
+              <p class="linha-contagens">
+                {contagensPlano.map((c) => `${c.n} ${c.rotulo}`).join(' · ')}
+              </p>
+            {/if}
+
+            <ul class="lista-carga">
+              {#each plano.carga as p (p.nome)}
+                <li class:muda={p.horasAntes !== p.horasDepois}>
+                  <span>{p.nome.split(' ')[0]}</span>
+                  <span class="mono">
+                    {fmt(p.horasAntes)}h -> {fmt(p.horasDepois)}h de {fmt(p.capacidadeHoras)}h
+                  </span>
+                  <span
+                    class="mono"
+                    class:texto-risco={p.usoDepoisPct > 105}
+                    class:texto-ok={p.usoDepoisPct <= 100}
+                  >{p.usoDepoisPct}%</span>
                 </li>
-              {:else}
-                <li class="item-decisao aplicada">
-                  <p class="frase-problema">{cartao.passo.rotulo}</p>
-                  <div class="rodape-decisao">
-                    <span class="ganho-numerico ok">{cartao.passo.ganhoAntesDepois || 'Ajuste ativo na mesa'}</span>
-                    <button
-                      type="button"
-                      class="btn-desfazer-item sem-impressao"
-                      onclick={() => desfazerPassoEspecifico(cartao.passo.id)}
-                    >
-                      Aplicado · Desfazer
-                    </button>
-                  </div>
+              {/each}
+            </ul>
+
+            <ul class="lista-mudancas">
+              {#each plano.linhas as linha (linha.codigo)}
+                <li>
+                  <span class="mono">{linha.codigo}</span>
+                  <span class="titulo-mudanca">{linha.titulo}</span>
+                  <span class="mono antes-depois">{linha.antes} -> <strong>{linha.depois}</strong></span>
                 </li>
-              {/if}
-            {/each}
-          </ul>
+              {/each}
+            </ul>
+
+            <div class="sem-impressao">
+              <Button variant="primary" size="compact" onclick={aplicarReorganizacao}>
+                Aplicar reorganização
+              </Button>
+            </div>
+          </div>
         {/if}
 
         <div class="rodape-combinados">
@@ -1191,66 +1206,231 @@
     color: var(--color-ok);
   }
 
-  .lista-decisoes
+  .chips-objetivo
+  {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+  }
+
+  .chip-objetivo
+  {
+    min-height: var(--space-32);
+    padding: var(--space-4) var(--space-8);
+    background: var(--color-field);
+    color: var(--color-muted);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .chip-objetivo:hover
+  {
+    color: var(--color-ink);
+    background: var(--color-hover);
+  }
+
+  .chip-objetivo[aria-pressed='true']
+  {
+    color: var(--color-ink);
+    border-color: var(--color-accent);
+    background: var(--marca-suave);
+    font-weight: 600;
+  }
+
+  .chip-objetivo:focus-visible,
+  .item-menu:focus-visible,
+  .btn-mais:focus-visible
+  {
+    outline: none;
+    box-shadow: var(--shadow-focus);
+  }
+
+  .dica-agente
+  {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    color: var(--color-muted);
+  }
+
+  .linha-aplicada
+  {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-8);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    color: var(--color-ok);
+  }
+
+  .previa-plano
+  {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-12);
+    flex: 1 1 auto;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    color: var(--color-ink);
+  }
+
+  .linha-numeros
+  {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-16);
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .linha-numeros strong
+  {
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+  }
+
+  .linha-contagens
+  {
+    margin: 0;
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+
+  .lista-carga,
+  .lista-mudancas
   {
     margin: 0;
     padding: 0;
     list-style: none;
     display: flex;
     flex-direction: column;
-    gap: var(--space-12);
-    flex: 1 1 auto;
   }
 
-  .item-decisao
+  .lista-carga li
   {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: 72px 1fr auto;
     gap: var(--space-8);
-    padding-bottom: var(--space-12);
-    border-bottom: 1px solid var(--color-line);
+    padding: var(--space-4) 0;
+    color: var(--color-muted);
   }
 
-  .item-decisao:last-child
+  .lista-carga li.muda
   {
-    padding-bottom: 0;
-    border-bottom: 0;
-  }
-
-  .item-decisao.aplicada
-  {
-    opacity: 0.78;
-  }
-
-  .frase-problema
-  {
-    margin: 0;
-    font-family: var(--font-ui);
-    font-size: var(--font-size-ui);
-    line-height: 1.4;
     color: var(--color-ink);
   }
 
-  .rodape-decisao
+  .lista-mudancas
   {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--space-8);
+    max-height: 260px;
+    overflow-y: auto;
+    border-top: 1px solid var(--color-line);
   }
 
-  .ganho-numerico
+  .lista-mudancas li
+  {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0 var(--space-8);
+    padding: var(--space-8) 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .titulo-mudanca
+  {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .antes-depois
+  {
+    grid-column: 1 / -1;
+    color: var(--color-muted);
+  }
+
+  .antes-depois strong
+  {
+    color: var(--color-ink);
+  }
+
+  .mono
   {
     font-family: var(--font-mono);
     font-size: var(--font-size-2xs);
-    font-weight: 600;
-    color: var(--color-accent);
     font-variant-numeric: tabular-nums;
   }
 
-  .ganho-numerico.ok
+  .texto-ok
   {
     color: var(--color-ok);
+  }
+
+  .menu-acoes
+  {
+    position: relative;
+  }
+
+  .btn-mais
+  {
+    height: var(--space-32);
+    padding: 0 var(--space-8);
+    background: transparent;
+    color: var(--color-muted);
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .btn-mais:hover,
+  .btn-mais[aria-expanded='true']
+  {
+    color: var(--color-ink);
+    background: var(--color-hover);
+  }
+
+  .painel-acoes
+  {
+    position: absolute;
+    right: 0;
+    top: calc(100% + var(--space-4));
+    z-index: var(--z-overlay);
+    min-width: 200px;
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+  }
+
+  .item-menu
+  {
+    height: var(--space-32);
+    padding: 0 var(--space-8);
+    background: transparent;
+    color: var(--color-ink);
+    border: 0;
+    border-radius: var(--radius-control);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .item-menu:hover
+  {
+    background: var(--color-hover);
   }
 
   .btn-desfazer-item

@@ -42,7 +42,11 @@
   });
 
   const LARGURA_TOTAL = 960;
-  const COLUNA_ROTULO = 276;
+  const COLUNA_ROTULO = 320;
+  const X_TITULO = 70;
+  const LARGURA_DONO = 62;
+  // Tamanho de fonte usado no PDF (svg2pdf), o pior caso entre tela e papel
+  const FONTE_TITULO = 10.5;
   const MARGEM_DIREITA = 24;
   const ALTURA_CABECALHO = 38;
   const ALTURA_GRUPO = 24;
@@ -56,11 +60,28 @@
     return new Date(`${iso}T12:00:00Z`);
   }
 
-  function truncar(texto: string, limite: number): string
+  function larguraEstimada(texto: string, tamanho: number): number
   {
-    if (texto.length <= limite) return texto;
-    return `${texto.slice(0, limite - 1).trim()}...`;
+    let em = 0;
+    for (const ch of texto)
+    {
+      if (ch === ' ') em += 0.28;
+      else if (/[iljtfrI.,:;'|!()]/.test(ch)) em += 0.32;
+      else if (/[A-ZÀ-ÝMWmw0-9]/.test(ch)) em += 0.7;
+      else em += 0.54;
+    }
+    return em * tamanho;
   }
+
+  function truncarPorLargura(texto: string, larguraMax: number, tamanho: number): string
+  {
+    if (larguraEstimada(texto, tamanho) <= larguraMax) return texto;
+    let corte = texto;
+    while (corte.length > 1 && larguraEstimada(`${corte}...`, tamanho) > larguraMax) corte = corte.slice(0, -1);
+    return `${corte.trim()}...`;
+  }
+
+  const larguraTitulo = COLUNA_ROTULO - 8 - LARGURA_DONO - 8 - X_TITULO;
 
   const dominioDatas = $derived.by(() =>
   {
@@ -315,11 +336,11 @@
               class="divisor-linha"
             />
             <text x="12" y={linha.y + 16} class="codigo-item">{linha.item.codigo}</text>
-            <text x="70" y={linha.y + 16} class="titulo-item">
-              {truncar(linha.item.titulo, 26)}
+            <text x={X_TITULO} y={linha.y + 16} class="titulo-item">
+              {truncarPorLargura(linha.item.titulo, larguraTitulo, FONTE_TITULO)}
             </text>
             <text x={COLUNA_ROTULO - 8} y={linha.y + 16} text-anchor="end" class="dono-item">
-              {linha.item.responsavel ? linha.item.responsavel.split(' ')[0] : 'Sem dono'}
+              {truncarPorLargura(linha.item.responsavel ? linha.item.responsavel.split(' ')[0]! : 'Sem dono', LARGURA_DONO, 9.5)}
             </text>
 
             <rect
