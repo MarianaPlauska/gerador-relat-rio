@@ -5,6 +5,9 @@
   "buildCommand": "npm run build",
   "outputDirectory": "apps/relatorio/build",
   "cleanUrls": true,
+  "rewrites": [
+    { "source": "/dossie/:id", "destination": "/200.html" }
+  ],
   "functions": {
     "api/admin.py": {
       "excludeFiles": "{node_modules/**,apps/**,packages/**,docs/**,build/**,static/**}"
