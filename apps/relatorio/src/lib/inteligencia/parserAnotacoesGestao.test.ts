@@ -3,26 +3,27 @@ import { criarItensBaselineDevKitu } from '../dossie/parserAvantExpandido.ts';
 import { EQUIPE_PADRAO_DEV, PARAMETROS_SIMULACAO_PADRAO } from '../dossie/typesDossie.ts';
 import { analisarAnotacoesGestao, normalizarAnotacao } from './parserAnotacoesGestao.ts';
 
-// Anotação bruta da gestão, com as quebras de linha do jeito que chegou.
+// Anotação literal da gestão, com as quebras de linha e parênteses abertos do jeito que chegou.
 const ANOTACAO_BRUTA = `MEXER:
-ADIANTAR PARA
-AGORA
-DEV-020 MARIANA
-DEV-397 RODRIGO
+Adiantar para
+agora
+Mariana: DEV-020 (Múltiplos
+CNPJs Davita)
+Rodrigo: DEV-397
+(Renovação/faturamento
 COPIAR OS EXAMES TMB COM A PARAMETRIZAÇÃO DE ASO, SAIR NO ADM. DEMI. MAS FAZER A VALIDAÇÃO DE "OK"
-resgatar informações e salvar ela? FATURAMENTO E RENOVAÇÃO
-
-DEV-176 MARIANA - 1 TRI
-
-VIRADA
-DEV-112 RODRIGO - MARZANO enviar material
-DOUGLAS
-DEV-045
-DEV
-049
-
+resgatar informações e salvar ela?
+FATURAMENTO
+Mariana: DEV-176 (API Octadesk) - 1 TRI
+Deixar para a
+virada
+Rodrigo: DEV-112 (Resultado
+exames ficha) - MARZANO ENVIAR MATERIAL
+Douglas: DEV-045 (Vacinas), DEV
+049 (Ponto focal
 DEV-043
-- MEIO DE JANEIRO`;
+(Acidente Biológico) - MEIO DE JANEIRO
+`;
 
 const dossie = () => ({
   itens: criarItensBaselineDevKitu(PARAMETROS_SIMULACAO_PADRAO).mapaItens,

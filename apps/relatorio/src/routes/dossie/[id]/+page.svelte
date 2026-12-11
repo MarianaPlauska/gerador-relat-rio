@@ -73,7 +73,6 @@
   let pilhaSimulacoes = $state<PassoSimulacao[]>([]);
 
   let inputCsv = $state<HTMLInputElement | undefined>(undefined);
-  let paginaEl = $state<HTMLElement | undefined>(undefined);
 
   const NIVEIS_ENTREGA: NivelEntrega[] = ['compromisso_critica', 'evolucao_estrutural', 'ajuste_suporte'];
   const COMPLEXIDADES: NivelComplexidade[] = ['alta', 'media', 'baixa'];
@@ -392,9 +391,7 @@
         parecer,
         resumoExibido,
         itensOrdenados,
-        itensPorOnda,
         profundidade: 'completa',
-        containerEl: paginaEl,
       });
       avisoTopo = `PDF vetorial baixado: ${arquivo}`;
     }
@@ -415,7 +412,7 @@
   <title>{dossie ? `${dossie.titulo} | OrbisOS` : 'Dossiê Executivo | OrbisOS'}</title>
 </svelte:head>
 
-<main class="dossie-pagina" bind:this={paginaEl}>
+<main class="dossie-pagina">
   {#if storeDossie.estado.carregando && !dossie}
     <p class="estado-carregando">Carregando dossiê executivo...</p>
   {:else if !dossie || !parecer}

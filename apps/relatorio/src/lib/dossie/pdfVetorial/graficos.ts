@@ -1,0 +1,526 @@
+import { scaleLinear, scaleTime } from 'd3-scale';
+import { classificarPrioridade, mesmoResponsavelDossie } from '../agenteDecisao.ts';
+import { descreverDiaNaoUtilBrRj, formatarDataBrDossie, somarDiasIsoDossie, somarDiasUteisDossie } from '../parserAvantExpandido.ts';
+import type { ItemDossie } from '../typesDossie.ts';
+import {
+  estimarLargura,
+  limparTextoCena,
+  OPACIDADE_SECUNDARIA,
+  PALETA_IMPRESSAO as P,
+  quebrarTexto,
+  truncarTexto,
+  type Cena,
+  type CorImpressao,
+  type Primitiva,
+} from './cena.ts';
+import {
+  cargaPorPessoaNaJanela,
+  CORES_ONDA,
+  dependenciasDoItem,
+  horasProjetadas,
+  janelasDasOndas,
+  ondaExecutivaDoItem,
+  ORDEM_ONDAS_EXECUTIVAS,
+  primeiroNome,
+  problemaDeData,
+  resumirOndas,
+  ROTULOS_ONDA_EXECUTIVA,
+  terceiroDoItem,
+  type DossiePdf,
+  type OndaExecutiva,
+} from './ondas.ts';
+
+const fmt = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const dataLocal = (iso: string) => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
+const ddmm = (iso: string) => formatarDataBrDossie(iso).slice(0, 5);
+const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+function texto(x: number, y: number, t: string, tam: number, extra: Partial<Extract<Primitiva, { t: 'text' }>> = {}): Primitiva
+{
+  return { t: 'text', x, y, texto: limparTextoCena(t), tam, ...extra };
+}
+
+export function faixasNaoUteis(
+  inicio: string,
+  fim: string,
+  dossie: Pick<DossiePdf, 'parametros'>,
+): Array<{ inicio: string; fim: string; rotulo: string }>
+{
+  const opcoes = { incluirFeriadoRj: dossie.parametros.incluirFeriadoRj, regime: dossie.parametros.regime };
+  const faixas: Array<{ inicio: string; fim: string; rotulo: string }> = [];
+  let dia = inicio;
+  while (dia <= fim)
+  {
+    const motivo = descreverDiaNaoUtilBrRj(dia, opcoes);
+    if (motivo && motivo !== 'Sábado' && motivo !== 'Domingo')
+    {
+      const ultima = faixas[faixas.length - 1];
+      let ponte = ultima ? somarDiasIsoDossie(ultima.fim, 1) : '';
+      while (ultima && ponte < dia && /Sábado|Domingo/.test(descreverDiaNaoUtilBrRj(ponte, opcoes) ?? '')) ponte = somarDiasIsoDossie(ponte, 1);
+      if (ultima && ponte === dia) ultima.fim = dia;
+      else faixas.push({ inicio: dia, fim: dia, rotulo: motivo.startsWith('Recesso') ? 'Recesso' : motivo });
+    }
+    dia = somarDiasIsoDossie(dia, 1);
+  }
+  return faixas;
+}
+
+function eixoTempo(
+  prims: Primitiva[],
+  x: (iso: string) => number,
+  inicio: string,
+  fim: string,
+  yTopo: number,
+  yBase: number,
+  dataReferencia: string,
+  dossie: Pick<DossiePdf, 'parametros'>,
+): void
+{
+  for (const f of faixasNaoUteis(inicio, fim, dossie))
+  {
+    const x0 = x(f.inicio);
+    const x1 = x(somarDiasIsoDossie(f.fim, 1));
+    prims.push({ t: 'rect', x: x0, y: yTopo, w: Math.max(1.5, x1 - x0), h: yBase - yTopo, fill: P.estrutura, op: 0.45 });
+  }
+  let dia = inicio;
+  let contadorSegunda = 0;
+  while (dia <= fim)
+  {
+    const d = dataLocal(dia);
+    if (d.getDate() === 1)
+    {
+      prims.push({ t: 'line', x1: x(dia), y1: yTopo - 14, x2: x(dia), y2: yBase, stroke: P.estrutura, sw: 0.8 });
+      prims.push(texto(x(dia) + 3, yTopo - 16, `${MESES[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`, 7.2, { peso: 'bold' }));
+    }
+    if (d.getDay() === 1)
+    {
+      if (contadorSegunda % 2 === 0)
+      {
+        prims.push({ t: 'line', x1: x(dia), y1: yTopo - 4, x2: x(dia), y2: yTopo, stroke: P.tinta, sw: 0.5, op: OPACIDADE_SECUNDARIA });
+        prims.push(texto(x(dia), yTopo - 6, ddmm(dia), 6.4, { ancora: 'middle', op: OPACIDADE_SECUNDARIA }));
+      }
+      contadorSegunda += 1;
+    }
+    dia = somarDiasIsoDossie(dia, 1);
+  }
+  const xHoje = x(dataReferencia);
+  prims.push({ t: 'line', x1: xHoje, y1: yTopo, x2: xHoje, y2: yBase, stroke: P.estouro, sw: 1, dash: [3, 2] });
+  prims.push({ t: 'line', x1: xHoje, y1: yTopo - 14, x2: xHoje, y2: yTopo, stroke: P.estouro, sw: 1, dash: [3, 2] });
+  prims.push(texto(xHoje + 3, yTopo - 16, `Hoje ${ddmm(dataReferencia)}`, 6.6, { peso: 'bold', cor: P.estouro }));
+}
+
+// Gráfico 1: capacidade por pessoa na janela de dezembro (planejável x reserva de suporte).
+export function graficoCapacidade(dossie: DossiePdf, largura = 515): Cena
+{
+  const { diasUteis, pessoas } = cargaPorPessoaNaJanela(dossie);
+  const janela = janelasDasOndas(dossie).DEZ;
+  const reserva = dossie.parametros.reservaSuportePct;
+  const colNome = 118;
+  const colValor = 112;
+  const alturaLinha = 48;
+  const topo = 20;
+  const maximo = Math.max(1, ...pessoas.map((p) => Math.max(p.capacidadeTotal, p.horas)));
+  const x = scaleLinear().domain([0, maximo]).range([colNome, largura - colValor]);
+  const prims: Primitiva[] = [
+    texto(0, 9, `Janela de ${ddmm(janela.inicio)} a ${ddmm(janela.fim)}: ${diasUteis} dias úteis, já sem recesso e feriados`, 7.6, { op: OPACIDADE_SECUNDARIA }),
+  ];
+
+  pessoas.forEach((p, idx) =>
+  {
+    const y0 = topo + idx * alturaLinha;
+    const yBarra = y0 + 16;
+    const hBarra = 18;
+    prims.push(texto(0, yBarra + 7, truncarTexto(p.nome, colNome - 8, 9, 'bold'), 9, { peso: 'bold' }));
+    prims.push(texto(0, yBarra + 17, `${fmt(p.horasSemanais)} h por semana`, 7, { op: OPACIDADE_SECUNDARIA }));
+
+    prims.push({ t: 'rect', x: x(0), y: yBarra, w: x(p.capacidadeTotal) - x(0), h: hBarra, fill: P.fundo, stroke: P.estrutura, sw: 0.75 });
+    prims.push({ t: 'rect', x: x(p.capacidadePlanejavel), y: yBarra, w: x(p.capacidadeTotal) - x(p.capacidadePlanejavel), h: hBarra, fill: P.estrutura, op: 0.55 });
+
+    let acumulado = 0;
+    for (const bloco of p.blocos)
+    {
+      const ini = acumulado;
+      const fim = acumulado + bloco.horas;
+      acumulado = fim;
+      const corBase: CorImpressao = bloco.tipo === 'p2' ? P.atencao : P.seguro;
+      const pedacos: Array<[number, number, CorImpressao]> = [];
+      if (ini < p.capacidadePlanejavel) pedacos.push([ini, Math.min(fim, p.capacidadePlanejavel), corBase]);
+      if (fim > p.capacidadePlanejavel) pedacos.push([Math.max(ini, p.capacidadePlanejavel), fim, P.estouro]);
+      for (const [a, b, cor] of pedacos)
+      {
+        const w = x(b) - x(a);
+        prims.push({ t: 'rect', x: x(a), y: yBarra + 2, w: w > 1.6 ? w - 0.8 : w, h: hBarra - 4, fill: cor });
+      }
+      const largBloco = x(fim) - x(ini) - 0.8;
+      if (largBloco >= estimarLargura(bloco.codigo, 6.2, 'bold', 'mono') + 6)
+      {
+        prims.push(texto(x(ini) + 3, yBarra + hBarra / 2 + 2.2, bloco.codigo, 6.2, { peso: 'bold', fonte: 'mono', cor: P.fundo }));
+      }
+    }
+
+    const xCorte = x(p.capacidadePlanejavel);
+    prims.push({ t: 'line', x1: xCorte, y1: yBarra - 3, x2: xCorte, y2: yBarra + hBarra + 3, stroke: P.tinta, sw: 1, dash: [3, 2] });
+    const rotuloCorte = `Corte ${100 - reserva}%: ${fmt(p.capacidadePlanejavel)} h`;
+    const largRotulo = estimarLargura(rotuloCorte, 6.6);
+    const xRotulo = Math.min(Math.max(xCorte, colNome + largRotulo / 2), largura - colValor - largRotulo / 2);
+    prims.push(texto(xRotulo, yBarra - 5, rotuloCorte, 6.6, { ancora: 'middle', op: OPACIDADE_SECUNDARIA }));
+
+    const corPct: CorImpressao = p.ocupacaoPct > 100 ? P.estouro : p.ocupacaoPct >= 85 ? P.atencao : P.tinta;
+    const xValor = largura - colValor + 10;
+    prims.push(texto(xValor, yBarra + 7, `${fmt(p.horas)} h de ${fmt(p.capacidadePlanejavel)} h`, 8.4, { peso: 'bold' }));
+    prims.push(texto(xValor, yBarra + 17, `${p.ocupacaoPct}% do planejável`, 7.2, { cor: corPct, peso: corPct === P.tinta ? 'normal' : 'bold' }));
+  });
+
+  const yLegenda = topo + pessoas.length * alturaLinha + 6;
+  const legenda: Array<{ tipo: 'bloco' | 'faixa' | 'traco'; cor: CorImpressao; op?: number; rotulo: string }> = [
+    { tipo: 'bloco', cor: P.seguro, rotulo: `Dentro do planejável (${100 - reserva}% da jornada)` },
+    { tipo: 'bloco', cor: P.estouro, rotulo: 'Acima do planejável: risco de atraso' },
+    { tipo: 'bloco', cor: P.atencao, rotulo: 'Prazo futuro em execução: deveria estar pausado' },
+    { tipo: 'faixa', cor: P.estrutura, op: 0.55, rotulo: `Reserva de suporte e imprevistos (${reserva}%)` },
+    { tipo: 'traco', cor: P.tinta, rotulo: `Linha tracejada: corte de ${100 - reserva}% da jornada` },
+  ];
+  const colLegenda = largura / 2;
+  legenda.forEach((l, i) =>
+  {
+    const lx = (i % 2) * colLegenda;
+    const ly = yLegenda + Math.floor(i / 2) * 13;
+    if (l.tipo === 'traco') prims.push({ t: 'line', x1: lx + 4, y1: ly - 1, x2: lx + 4, y2: ly + 8, stroke: l.cor, sw: 1, dash: [3, 2] });
+    else prims.push({ t: 'rect', x: lx, y: ly, w: 9, h: 7, fill: l.cor, ...(l.op ? { op: l.op } : {}), ...(l.tipo === 'faixa' ? { stroke: P.estrutura, sw: 0.5 } : {}) });
+    prims.push(texto(lx + 14, ly + 6.2, l.rotulo, 7.4));
+  });
+
+  return { id: 'capacidade', titulo: 'Capacidade por pessoa', largura, altura: yLegenda + Math.ceil(legenda.length / 2) * 13 + 4, prims };
+}
+
+interface BarraRaia
+{
+  item: ItemDossie;
+  inicio: string;
+  fim: string;
+  raia: 0 | 1;
+  colisao: boolean;
+  atrasada: boolean;
+}
+
+// Item vencido e ainda aberto entra a partir de hoje, com a duração estimada pelas horas (horasPorDia na raia).
+export function distribuirEmRaias(
+  itens: ItemDossie[],
+  dossie: Pick<DossiePdf, 'dataReferencia' | 'parametros'>,
+  horasPorDia: number,
+): { barras: BarraRaia[]; semData: string[] }
+{
+  const semData: string[] = [];
+  const candidatas: Array<{ item: ItemDossie; inicio: string; fim: string; atrasada: boolean }> = [];
+  const hoje = dossie.dataReferencia;
+  for (const item of itens)
+  {
+    const ini = item.inicio ?? item.vencimento;
+    const fimBruto = item.vencimento ?? item.inicio;
+    if (!ini || !fimBruto)
+    {
+      semData.push(item.codigo);
+      continue;
+    }
+    const atrasada = fimBruto < hoje;
+    const inicio = ini < hoje ? hoje : ini;
+    const dias = Math.min(15, Math.max(1, Math.ceil(horasProjetadas(item, dossie) / Math.max(0.5, horasPorDia))));
+    const fim = atrasada ? somarDiasUteisDossie(inicio, dias - 1, dossie.parametros.incluirFeriadoRj) : fimBruto;
+    candidatas.push({ item, inicio, fim, atrasada });
+  }
+  candidatas.sort((a, b) => a.inicio.localeCompare(b.inicio) || a.fim.localeCompare(b.fim));
+  const fimRaia: [string, string] = ['', ''];
+  const barras = candidatas.map((c) =>
+  {
+    const livre = fimRaia.findIndex((f) => f < c.inicio);
+    const raia = (livre >= 0 ? livre : fimRaia[0] <= fimRaia[1] ? 0 : 1) as 0 | 1;
+    fimRaia[raia] = c.fim > fimRaia[raia] ? c.fim : fimRaia[raia];
+    return { ...c, raia, colisao: livre < 0 };
+  });
+  return { barras, semData };
+}
+
+// Gráfico 2: linha do tempo por pessoa, com 2 sub-raias de trabalho simultâneo.
+export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
+{
+  const janelas = janelasDasOndas(dossie);
+  const inicio = dossie.dataReferencia;
+  const fim = janelas.Q1.fim;
+  const colNome = 92;
+  const topo = 40;
+  const alturaSubRaia = 22;
+  const alturaPessoa = alturaSubRaia * 2 + 12;
+  const escala = scaleTime().domain([dataLocal(inicio), dataLocal(somarDiasIsoDossie(fim, 1))]).range([colNome, largura - 4]);
+  const x = (iso: string) => escala(dataLocal(iso));
+  const prims: Primitiva[] = [];
+
+  for (const onda of ORDEM_ONDAS_EXECUTIVAS)
+  {
+    const j = janelas[onda];
+    const x0 = x(j.inicio < inicio ? inicio : j.inicio);
+    const x1 = x(somarDiasIsoDossie(j.fim, 1));
+    prims.push({ t: 'rect', x: x0, y: 0, w: Math.max(1, x1 - x0), h: 10, fill: CORES_ONDA[onda].cor, op: 0.22 * CORES_ONDA[onda].op + 0.1 });
+    prims.push(texto(x0 + 3, 7.6, truncarTexto(ROTULOS_ONDA_EXECUTIVA[onda], x1 - x0 - 4, 6.8, 'bold'), 6.8, { peso: 'bold' }));
+  }
+
+  const yBase = topo + dossie.equipe.length * alturaPessoa;
+  eixoTempo(prims, x, inicio, fim, topo, yBase, dossie.dataReferencia, dossie);
+
+  const semDataGeral: string[] = [];
+  dossie.equipe.forEach((pessoa, idx) =>
+  {
+    const y0 = topo + idx * alturaPessoa;
+    prims.push({ t: 'line', x1: 0, y1: y0, x2: largura, y2: y0, stroke: P.estrutura, sw: 0.75 });
+    prims.push(texto(0, y0 + 16, primeiroNome(pessoa.nome), 9.2, { peso: 'bold' }));
+    prims.push(texto(0, y0 + 27, 'até 2 frentes', 6.8, { op: OPACIDADE_SECUNDARIA }));
+    prims.push({ t: 'line', x1: colNome, y1: y0 + 6 + alturaSubRaia, x2: largura - 4, y2: y0 + 6 + alturaSubRaia, stroke: P.estrutura, sw: 0.4, dash: [2, 2] });
+
+    const itens = Object.values(dossie.itens).filter((i) => i.onda !== 'pausado_p2' && mesmoResponsavelDossie(i.responsavel, pessoa.nome));
+    const horasPorDia = (pessoa.horasSemanais * (1 - dossie.parametros.reservaSuportePct / 100)) / 5 / Math.max(1, dossie.parametros.limiteSimultaneasPorPessoa);
+    const { barras, semData } = distribuirEmRaias(itens, dossie, horasPorDia);
+    semDataGeral.push(...semData);
+    for (const b of barras)
+    {
+      const onda = ondaExecutivaDoItem(b.item, janelas);
+      const x0 = x(b.inicio);
+      const x1 = Math.min(largura - 4, x(somarDiasIsoDossie(b.fim, 1)));
+      const yb = y0 + 6 + b.raia * alturaSubRaia + 4;
+      prims.push({
+        t: 'rect', x: x0, y: yb, w: Math.max(2, x1 - x0 - 0.8), h: alturaSubRaia - 8, fill: CORES_ONDA[onda].cor, op: CORES_ONDA[onda].op, rx: 2,
+        ...(b.colisao || b.atrasada ? { stroke: P.estouro, sw: 1.4, ...(b.atrasada && !b.colisao ? { dash: [2, 1.5] } : {}) } : {}),
+      });
+      const fimRotulo = x0 + estimarLargura(b.item.codigo, 6.2, 'bold', 'mono') + 6;
+      const encoberto = barras.some((o) => o !== b && o.raia === b.raia && x(o.inicio) > x0 && x(o.inicio) < fimRotulo);
+      if (x1 >= fimRotulo && !encoberto)
+      {
+        prims.push(texto(x0 + 3, yb + (alturaSubRaia - 8) / 2 + 2.2, b.item.codigo, 6.2, { peso: 'bold', fonte: 'mono', cor: P.fundo }));
+      }
+    }
+  });
+  prims.push({ t: 'line', x1: 0, y1: yBase, x2: largura, y2: yBase, stroke: P.estrutura, sw: 0.75 });
+
+  const notas = [
+    'Cor da barra: onda da entrega. Contorno vermelho: mais de 2 frentes ao mesmo tempo. Contorno tracejado: prazo vencido, replanejado a partir de hoje. Faixa cinza: recesso e feriados BR e RJ.',
+    ...(semDataGeral.length ? [`Sem data no AVANT (fora da linha do tempo): ${semDataGeral.join(', ')}.`] : []),
+  ];
+  notas.forEach((n, i) => prims.push(texto(0, yBase + 14 + i * 11, n, 7.2, { op: OPACIDADE_SECUNDARIA })));
+
+  return { id: 'linha-tempo', titulo: 'Linha do tempo por pessoa', largura, altura: yBase + 14 + notas.length * 11, prims };
+}
+
+// Gráfico 3: Gantt por onda, com coluna fixa de 230 pt e paginação acima de 22 linhas.
+export function graficoGantt(dossie: DossiePdf, largura = 770, linhasPorPagina = 22): Cena[]
+{
+  const janelas = janelasDasOndas(dossie);
+  const resumo = resumirOndas(dossie);
+  const colEsq = 230;
+  const topo = 34;
+  const alturaLinha = 17;
+  const alturaGrupo = 16;
+  const inicio = somarDiasIsoDossie(dossie.dataReferencia, -7);
+  const fim = janelas.Q1.fim;
+  const escala = scaleTime().domain([dataLocal(inicio), dataLocal(somarDiasIsoDossie(fim, 1))]).range([colEsq + 6, largura - 6]);
+  const x = (iso: string) => escala(dataLocal(iso < inicio ? inicio : iso > fim ? somarDiasIsoDossie(fim, 1) : iso));
+
+  type Linha = { tipo: 'grupo'; onda: OndaExecutiva; continua: boolean } | { tipo: 'item'; item: ItemDossie };
+  const paginas: Linha[][] = [];
+  let atual: Linha[] = [];
+  let itensNaPagina = 0;
+  for (const r of resumo)
+  {
+    if (!r.itens.length) continue;
+    atual.push({ tipo: 'grupo', onda: r.onda, continua: false });
+    for (const item of r.itens)
+    {
+      if (itensNaPagina === linhasPorPagina)
+      {
+        paginas.push(atual);
+        atual = [{ tipo: 'grupo', onda: r.onda, continua: true }];
+        itensNaPagina = 0;
+      }
+      atual.push({ tipo: 'item', item });
+      itensNaPagina += 1;
+    }
+  }
+  if (atual.length) paginas.push(atual);
+
+  return paginas.map((linhas, pagina) =>
+  {
+    const prims: Primitiva[] = [];
+    const altura = topo + linhas.reduce((s, l) => s + (l.tipo === 'grupo' ? alturaGrupo : alturaLinha), 0);
+    prims.push(texto(4, topo - 6, 'Demanda', 7, { peso: 'bold', op: OPACIDADE_SECUNDARIA }));
+    prims.push(texto(colEsq - 4, topo - 6, 'Dono', 7, { peso: 'bold', ancora: 'end', op: OPACIDADE_SECUNDARIA }));
+    eixoTempo(prims, x, inicio, fim, topo, altura, dossie.dataReferencia, dossie);
+
+    const centroY = new Map<string, number>();
+    const extremos = new Map<string, { x0: number; x1: number }>();
+    let y = topo;
+    for (const l of linhas)
+    {
+      if (l.tipo === 'grupo')
+      {
+        const r = resumo.find((g) => g.onda === l.onda)!;
+        prims.push({ t: 'rect', x: 0, y, w: largura, h: alturaGrupo, fill: P.estrutura, op: 0.3 });
+        prims.push({ t: 'rect', x: 0, y, w: 3, h: alturaGrupo, fill: CORES_ONDA[l.onda].cor, op: CORES_ONDA[l.onda].op });
+        prims.push(texto(8, y + 11, `${ROTULOS_ONDA_EXECUTIVA[l.onda]}${l.continua ? ' (continuação)' : ''} · ${r.itens.length} ${r.itens.length === 1 ? 'demanda' : 'demandas'} · ${fmt(r.horas)} h`, 7.8, { peso: 'bold' }));
+        y += alturaGrupo;
+        continue;
+      }
+      const item = l.item;
+      const onda = ondaExecutivaDoItem(item, janelas);
+      const yMeio = y + alturaLinha / 2;
+      prims.push(texto(4, yMeio + 2.6, item.codigo, 7, { fonte: 'mono', peso: 'bold' }));
+      const dono = truncarTexto(primeiroNome(item.responsavel), 50, 7.2);
+      prims.push(texto(colEsq - 4, yMeio + 2.6, dono, 7.2, { ancora: 'end', op: OPACIDADE_SECUNDARIA }));
+      prims.push(texto(52, yMeio + 2.6, truncarTexto(item.titulo, colEsq - 52 - 4 - estimarLargura(dono, 7.2) - 8, 7.6), 7.6));
+
+      const ini = item.inicio ?? item.vencimento;
+      const fimItem = item.vencimento ?? item.inicio;
+      let xFimTexto = colEsq + 8;
+      if (ini && fimItem)
+      {
+        const x0 = x(ini);
+        const x1 = Math.max(x0 + 2, x(somarDiasIsoDossie(fimItem < ini ? ini : fimItem, 1)));
+        prims.push({ t: 'rect', x: x0, y: yMeio - 6, w: x1 - x0, h: 12, fill: CORES_ONDA[onda].cor, op: CORES_ONDA[onda].op, rx: 2 });
+        centroY.set(item.codigo, yMeio);
+        extremos.set(item.codigo, { x0, x1 });
+        xFimTexto = x1 + 4;
+      }
+      else prims.push(texto(colEsq + 8, yMeio + 2.6, 'Sem data', 7, { op: OPACIDADE_SECUNDARIA }));
+
+      if (problemaDeData(item, dossie))
+      {
+        prims.push(texto(xFimTexto, yMeio + 3, '!', 9, { peso: 'bold', cor: P.estouro }));
+        xFimTexto += 7;
+      }
+      const terceiro = terceiroDoItem(item);
+      if (terceiro) prims.push(texto(xFimTexto, yMeio + 2.6, `Dep. ${terceiro}`, 6.6, { cor: P.atencao, peso: 'bold' }));
+      prims.push({ t: 'line', x1: 0, y1: y + alturaLinha, x2: largura, y2: y + alturaLinha, stroke: P.estrutura, sw: 0.4 });
+      y += alturaLinha;
+    }
+
+    for (const l of linhas)
+    {
+      if (l.tipo !== 'item') continue;
+      const destino = extremos.get(l.item.codigo);
+      if (!destino) continue;
+      for (const dep of dependenciasDoItem(l.item, dossie))
+      {
+        const origem = extremos.get(dep);
+        const yO = centroY.get(dep);
+        const yD = centroY.get(l.item.codigo);
+        if (!origem || yO === undefined || yD === undefined) continue;
+        const xCotovelo = Math.max(origem.x1 + 5, Math.min(destino.x0 - 5, origem.x1 + 12));
+        prims.push({ t: 'path', pontos: [[origem.x1, yO], [xCotovelo, yO], [xCotovelo, yD], [destino.x0, yD]], stroke: P.tinta, sw: 0.8 });
+        prims.push({ t: 'circle', cx: destino.x0, cy: yD, r: 1.8, fill: P.tinta });
+      }
+    }
+
+    return { id: `gantt-${pagina + 1}`, titulo: 'Cronograma por onda', largura, altura, prims };
+  });
+}
+
+const corPrioridade = (item: ItemDossie): CorImpressao =>
+{
+  const p = classificarPrioridade(item);
+  if (p === 'critica') return P.estouro;
+  if (p === 'alta' || item.bloqueioExterno) return P.atencao;
+  if (p === 'normal') return P.seguro;
+  return P.estrutura;
+};
+
+// Gráfico 4: kanban executivo por onda, com teto seguro no cabeçalho.
+export function graficoKanban(dossie: DossiePdf, largura = 770, altura = 470): Cena
+{
+  const resumo = resumirOndas(dossie);
+  const janelas = janelasDasOndas(dossie);
+  const vao = 10;
+  const colW = (largura - vao * 3) / 4;
+  const alturaCabecalho = 54;
+  const alturaCartao = 54;
+  const vaoCartao = 6;
+  const cabem = Math.max(1, Math.floor((altura - alturaCabecalho - 8) / (alturaCartao + vaoCartao)));
+  const prims: Primitiva[] = [];
+
+  resumo.forEach((r, idx) =>
+  {
+    const x0 = idx * (colW + vao);
+    const corOcup: CorImpressao = r.ocupacaoPct > 100 || r.itens.length > r.tetoSeguro ? P.estouro : r.ocupacaoPct >= 85 ? P.atencao : P.seguro;
+    prims.push({ t: 'rect', x: x0, y: 0, w: colW, h: alturaCabecalho, fill: P.fundo, stroke: P.estrutura, sw: 0.75 });
+    prims.push({ t: 'rect', x: x0, y: 0, w: colW, h: 3, fill: CORES_ONDA[r.onda].cor, op: CORES_ONDA[r.onda].op });
+    prims.push(texto(x0 + 8, 16, ROTULOS_ONDA_EXECUTIVA[r.onda], 9.6, { peso: 'bold' }));
+    prims.push(texto(x0 + 8, 27, `${ddmm(r.janela.inicio)} a ${ddmm(r.janela.fim)} · ${r.janela.diasUteis} dias úteis`, 7, { op: OPACIDADE_SECUNDARIA }));
+    prims.push(texto(x0 + 8, 38, `Teto seguro: ${r.tetoSeguro} · Planejado: ${r.itens.length}`, 7.6, { peso: 'bold', cor: r.itens.length > r.tetoSeguro ? P.estouro : P.tinta }));
+    prims.push(texto(x0 + 8, 48, `Ocupação: ${r.ocupacaoPct}% (${fmt(r.horas)} h de ${fmt(r.capacidadeHoras)} h)`, 7, { cor: corOcup }));
+
+    const visiveis = r.itens.length > cabem ? r.itens.slice(0, cabem - 1) : r.itens;
+    visiveis.forEach((item, i) =>
+    {
+      const y = alturaCabecalho + 8 + i * (alturaCartao + vaoCartao);
+      prims.push({ t: 'rect', x: x0, y, w: colW, h: alturaCartao, fill: P.fundo, stroke: P.estrutura, sw: 0.75, rx: 3 });
+      prims.push({ t: 'rect', x: x0, y, w: 3, h: alturaCartao, fill: corPrioridade(item) });
+      prims.push(texto(x0 + 9, y + 11, item.codigo, 7, { fonte: 'mono', peso: 'bold' }));
+      prims.push(texto(x0 + colW - 6, y + 11, `${primeiroNome(item.responsavel)} · ${fmt(horasProjetadas(item, dossie))} h`, 7, { ancora: 'end', op: OPACIDADE_SECUNDARIA }));
+      quebrarTexto(item.titulo, colW - 16, 7.8, 2).forEach((linha, l) => prims.push(texto(x0 + 9, y + 23 + l * 9.4, linha, 7.8)));
+
+      const selos: Array<{ rotulo: string; cor: CorImpressao }> = [];
+      if (item.compromissoDezembro) selos.push({ rotulo: 'DEZ/26', cor: ondaExecutivaDoItem(item, janelas) === 'DEZ' ? P.tinta : P.estouro });
+      const terceiro = terceiroDoItem(item);
+      if (terceiro) selos.push({ rotulo: `Dep. ${terceiro}`, cor: P.atencao });
+      let xs = x0 + 9;
+      for (const s of selos)
+      {
+        const w = estimarLargura(s.rotulo, 6.2, 'bold') + 8;
+        prims.push({ t: 'rect', x: xs, y: y + alturaCartao - 13, w, h: 9, fill: P.fundo, stroke: s.cor, sw: 0.6, rx: 2 });
+        prims.push(texto(xs + 4, y + alturaCartao - 6.6, s.rotulo, 6.2, { peso: 'bold', cor: s.cor }));
+        xs += w + 4;
+      }
+    });
+    if (r.itens.length > visiveis.length)
+    {
+      const y = alturaCabecalho + 8 + visiveis.length * (alturaCartao + vaoCartao);
+      prims.push(texto(x0 + 9, y + 12, `+${r.itens.length - visiveis.length} demandas (ver tabela)`, 7.6, { peso: 'bold', op: OPACIDADE_SECUNDARIA }));
+    }
+    if (!r.itens.length) prims.push(texto(x0 + 9, alturaCabecalho + 20, 'Sem demandas nesta onda', 7.6, { op: OPACIDADE_SECUNDARIA }));
+  });
+
+  const legenda: Array<[CorImpressao, string]> = [
+    [P.estouro, 'Crítica'],
+    [P.atencao, 'Alta ou com dependência externa'],
+    [P.seguro, 'Normal'],
+    [P.estrutura, 'Baixa'],
+  ];
+  let xl = 0;
+  for (const [cor, rotulo] of legenda)
+  {
+    prims.push({ t: 'rect', x: xl, y: altura + 4, w: 3, h: 9, fill: cor });
+    prims.push(texto(xl + 7, altura + 11, rotulo, 7.2));
+    xl += estimarLargura(rotulo, 7.2) + 22;
+  }
+  prims.push(texto(xl + 10, altura + 11, 'Selo DEZ/26 em vermelho: compromisso contratual fora de dezembro.', 7.2, { op: OPACIDADE_SECUNDARIA }));
+
+  return { id: 'kanban', titulo: 'Kanban executivo por onda', largura, altura: altura + 16, prims };
+}
+
+// Marca Orbis (opção A: anel deslocado) amostrada como polilinha para desenho vetorial direto.
+export function cenaMarcaOrbis(tamanho = 10): Cena
+{
+  const arco = (cx: number, cy: number, r: number, a0: number, a1: number): Array<[number, number]> =>
+  {
+    const passos = 28;
+    return Array.from({ length: passos + 1 }, (_, i) =>
+    {
+      const a = a0 + ((a1 - a0) * i) / passos;
+      return [((cx + r * Math.cos(a)) * tamanho) / 24, ((cy + r * Math.sin(a)) * tamanho) / 24] as [number, number];
+    });
+  };
+  return {
+    id: 'marca',
+    titulo: 'OrbisOS',
+    largura: tamanho,
+    altura: tamanho,
+    prims: [
+      { t: 'path', pontos: arco(12, 12, 7, 0, (3 * Math.PI) / 2), stroke: P.tinta, sw: (2.4 * tamanho) / 24 },
+      { t: 'path', pontos: arco(15, 9, 7, -Math.PI / 2, 0), stroke: P.seguro, sw: (2.4 * tamanho) / 24 },
+    ],
+  };
+}

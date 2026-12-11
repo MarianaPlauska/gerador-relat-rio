@@ -1,25 +1,115 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { gerarNomeArquivoPdfDossie, textoSeguroPdfDossie } from './exportarPdfDossie.ts';
+import { gerarParecerAgente } from './agenteDecisao.ts';
+import { gerarNomeArquivoPdfDossie, montarPdfDossie, textoSeguroPdfDossie } from './exportarPdfDossie.ts';
+import { criarItensBaselineDevKitu } from './parserAvantExpandido.ts';
+import { ARQUIVOS_FONTE_PDF, bytesParaBase64, problemasDaCena, type FontesPdf } from './pdfVetorial/index.ts';
+import { EQUIPE_PADRAO_DEV, PARAMETROS_SIMULACAO_PADRAO, type DossieVivo } from './typesDossie.ts';
+
+const fontes = Object.fromEntries(
+  ARQUIVOS_FONTE_PDF.map(({ arquivo }) => [arquivo, bytesParaBase64(new Uint8Array(readFileSync(`static/fonts/pdf/${arquivo}`)))]),
+) as FontesPdf;
+
+function dossieBase(): DossieVivo
+{
+  const { mapaItens, ordemCodigos } = criarItensBaselineDevKitu(PARAMETROS_SIMULACAO_PADRAO);
+  return {
+    id: 'teste',
+    titulo: 'Dossiê Executivo DEV/KITU — Dezembro',
+    periodo: 'Dez/2026 a Mar/2027',
+    projeto: 'DEV/KITU',
+    dataReferencia: '2026-12-11',
+    versaoAtual: 'v0.2',
+    parametros: PARAMETROS_SIMULACAO_PADRAO,
+    narrativaExecutiva: { abertura: '', diretrizesAplicadas: ['11/12/2026: mover DEV-176 — 1 TRI (MPlauska)'] },
+    equipe: EQUIPE_PADRAO_DEV,
+    itens: mapaItens,
+    ordemCodigos,
+    criadoEm: '2026-12-11T10:00:00Z',
+    updatedAt: '2026-12-11T10:00:00Z',
+    updatedBy: 'MPlauska',
+  };
+}
+
+async function gerar()
+{
+  const { jsPDF } = await import('jspdf');
+  const dossie = dossieBase();
+  const parecer = gerarParecerAgente(dossie);
+  return montarPdfDossie(jsPDF, fontes, {
+    dossie,
+    parecer,
+    resumoExibido: 'Dezembro passa do teto seguro — decisão hoje.',
+    itensOrdenados: dossie.ordemCodigos.map((c) => dossie.itens[c]!),
+    profundidade: 'completa',
+  }, false);
+}
 
 describe('exportarPdfDossie (higiene de texto e nome de arquivo)', () =>
 {
   it('elimina travessões, meias-riscas e símbolos fora do conjunto PDF preservando acentos do português', () =>
   {
-    const sujo = 'Dossiê DEV/KITU — Dezembro/2026 – ⚑ Votação eletrônica → ≥ 85%';
-    const limpo = textoSeguroPdfDossie(sujo);
+    const limpo = textoSeguroPdfDossie('Dossiê DEV/KITU — Dezembro/2026 – ⚑ Votação eletrônica → ≥ 85% por MPlauska');
     expect(limpo).not.toMatch(/[—–→≥≤⚑🚩]/);
-    expect(limpo).toContain('Dossiê');
     expect(limpo).toContain('Votação eletrônica');
     expect(limpo).toContain('>= 85%');
+    expect(limpo).toContain('Mariana Coutinho');
+    expect(limpo).not.toContain('MPlauska');
   });
 
   it('gera nome de arquivo .pdf determinístico e limpo', () =>
   {
-    const nome = gerarNomeArquivoPdfDossie({
-      projeto: 'DEV/KITU',
-      versaoAtual: 'v1.2',
-      dataReferencia: '2026-12-08',
-    });
-    expect(nome).toBe('dossie-executivo-dev-kitu-v1.2-2026-12-08.pdf');
+    expect(gerarNomeArquivoPdfDossie({ projeto: 'DEV/KITU', versaoAtual: 'v1.2', dataReferencia: '2026-12-08' }))
+      .toBe('dossie-executivo-dev-kitu-v1.2-2026-12-08.pdf');
+  });
+});
+
+describe('auditoria do stream PDF', () =>
+{
+  it('os 4 gráficos saem como vetor (re, f, S) com texto (BT, Tj) nas páginas certas', async () =>
+  {
+    const { doc, paginasGraficos } = await gerar();
+    const paginas = (doc as unknown as { internal: { pages: string[][] } }).internal.pages;
+    for (const grafico of ['capacidade', 'linhaTempo', 'gantt', 'kanban'] as const)
+    {
+      expect(paginasGraficos[grafico].length, grafico).toBeGreaterThan(0);
+      for (const n of paginasGraficos[grafico])
+      {
+        const conteudo = paginas[n]!.join('\n');
+        expect(conteudo, `${grafico} re`).toMatch(/ re\n/);
+        expect(conteudo, `${grafico} f`).toMatch(/\nf\n/);
+        expect(conteudo, `${grafico} S`).toMatch(/\nS\n/);
+        expect(conteudo, `${grafico} BT`).toMatch(/\nBT\n/);
+        expect(conteudo, `${grafico} Tj`).toMatch(/ Tj\n/);
+      }
+    }
+  });
+
+  it('retrato na página 1, paisagem nos gráficos 2 a 4 e retrato no fechamento', async () =>
+  {
+    const { doc, paginasGraficos } = await gerar();
+    const paisagem = (n: number) =>
+    {
+      doc.setPage(n);
+      return doc.internal.pageSize.getWidth() > doc.internal.pageSize.getHeight();
+    };
+    expect(paginasGraficos.capacidade.every((n) => !paisagem(n))).toBe(true);
+    for (const n of [...paginasGraficos.linhaTempo, ...paginasGraficos.gantt, ...paginasGraficos.kanban]) expect(paisagem(n)).toBe(true);
+    expect(paisagem(doc.getNumberOfPages())).toBe(false);
+  });
+
+  it('sem imagem raster, sem travessão, sem MPlauska e com fonte TTF embutida', async () =>
+  {
+    const { doc, textos, cenas } = await gerar();
+    const bruto = doc.output();
+    expect(bruto).not.toMatch(/\/Subtype\s*\/Image/);
+    expect(bruto).not.toMatch(/\/XObject\s*<<\s*\/[A-Za-z]/);
+    expect(bruto).toMatch(/\/FontFile2/);
+    expect(bruto).toMatch(/SourceSans3/);
+    const cmap = [...bruto.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)].map((m) => m[1]).join('');
+    expect(cmap).not.toMatch(/<201[34]>/);
+    expect(textos.join(' ')).not.toMatch(/[—–]|MPlauska/);
+    expect(textos.join(' ')).toContain('Elaborado por Mariana Coutinho');
+    for (const c of cenas) expect(problemasDaCena(c), c.id).toEqual([]);
   });
 });

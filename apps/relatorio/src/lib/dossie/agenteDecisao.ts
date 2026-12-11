@@ -253,6 +253,18 @@ function calcularFatorCapacidade(parametros: ParametrosSimulacao, equipe: Capaci
   return fatorEquipe * fatorReserva;
 }
 
+export function limiteSeguroNaJanela(
+  diasUteis: number,
+  parametros: ParametrosSimulacao,
+  equipe: CapacidadePessoaDossie[],
+  ehDezembro: boolean,
+  semente: number,
+): number
+{
+  const fator = (ehDezembro ? FATOR_RITMO_REGIME[parametros.regime] : 1) * calcularFatorCapacidade(parametros, equipe);
+  return simularMonteCarlo(diasUteis, VAZAO_SEMANAL_BASE, { iteracoes: 10_000, fatorRitmo: fator, semente }).p85;
+}
+
 function simularMes(opcoes: {
   mesReferencia: string;
   aPartirDeIso: string;

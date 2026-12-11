@@ -136,7 +136,7 @@ export function normalizarAnotacao(texto: string): string
     .replace(/ /g, ' ')
     .replace(/\b(DEV|SST)[ \t]*(?:\n[ \t]*)?0*(\d{1,4})\b/g, (_m, p: string, n: string) => extrairChaveCard(`${p}-${n}`)?.codigo ?? _m)
     .replace(/\b(dev|sst)[ \t]*-[ \t]*0*(\d{1,4})\b/gi, (_m, p: string, n: string) => extrairChaveCard(`${p}-${n}`)?.codigo ?? _m)
-    .replace(/\b(para|pra|pro|de|do|da|no|na|em|ate|até|com)[ \t]*\n[ \t]*(?![-•]|DEV-|SST-)(?=\S)/gi, '$1 ');
+    .replace(/\b(para|pra|pro|de|do|da|no|na|em|ate|até|com|a|o)[ \t]*\n[ \t]*(?![-•]|DEV-|SST-)(?=\S)/gi, '$1 ');
 }
 
 export function detectarAncora(textoNormalizado: string): AncoraTemporal | undefined
