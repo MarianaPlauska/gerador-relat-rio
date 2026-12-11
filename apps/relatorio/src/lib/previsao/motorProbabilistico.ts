@@ -214,7 +214,7 @@ export function contarDiasUteis(
   return total;
 }
 
-function criarRng(semente: number): () => number
+export function criarRng(semente: number): () => number
 {
   let a = semente >>> 0;
   return () =>
