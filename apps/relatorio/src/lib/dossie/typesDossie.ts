@@ -41,6 +41,7 @@ export interface ItemDossie
   compromissoDezembro?: boolean;
   nivelEntregaManual?: NivelEntrega;
   complexidadeManual?: NivelComplexidade;
+  dependeDe?: string[];
 }
 
 export type NivelEntrega = 'compromisso_critica' | 'evolucao_estrutural' | 'ajuste_suporte';
@@ -57,7 +58,8 @@ export type CampoEditavelItemDossie =
   | 'horasNominais'
   | 'notaDecisao'
   | 'nivelEntregaManual'
-  | 'complexidadeManual';
+  | 'complexidadeManual'
+  | 'dependeDe';
 
 export type MudancasItemDossie = Partial<Pick<ItemDossie, CampoEditavelItemDossie>>;
 
@@ -96,6 +98,23 @@ export interface NarrativaExecutivaDossie
   observacoesGestao?: string;
   diretrizesSupervisao?: string;
   diretrizesAplicadas?: string[];
+  anotacoesGestao?: string;
+  anotacoesAplicadas?: AnotacoesAplicadasDossie;
+}
+
+export interface AlertaAnotacaoDossie
+{
+  tipo: string;
+  codigos: string[];
+  texto: string;
+}
+
+export interface AnotacoesAplicadasDossie
+{
+  aplicadaEm: string;
+  texto: string;
+  movidos: string[];
+  alertas: AlertaAnotacaoDossie[];
 }
 
 export interface DossieVivo

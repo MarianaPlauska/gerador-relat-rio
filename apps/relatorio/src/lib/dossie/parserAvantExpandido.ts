@@ -935,6 +935,7 @@ function limparCamposOpcionais(item: ItemDossie): ItemDossie
   if (item.compromissoDezembro) saida.compromissoDezembro = true;
   if (item.nivelEntregaManual) saida.nivelEntregaManual = item.nivelEntregaManual;
   if (item.complexidadeManual) saida.complexidadeManual = item.complexidadeManual;
+  if (item.dependeDe?.length) saida.dependeDe = [...new Set(item.dependeDe)].filter((c) => c !== item.codigo);
   return saida;
 }
 

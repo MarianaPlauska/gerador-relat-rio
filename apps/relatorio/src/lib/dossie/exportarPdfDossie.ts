@@ -1,6 +1,5 @@
 import type { jsPDF } from 'jspdf';
 import { semAcento } from '@supervisao/core';
-import type { ResultadoAnotacoes } from '../inteligencia/parserAnotacoesGestao.ts';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
 import {
   classificarComplexidade,
@@ -21,6 +20,7 @@ import {
   ROTULOS_COMPLEXIDADE,
   ROTULOS_NIVEL_ENTREGA,
   ROTULOS_PRIORIDADE,
+  type AlertaAnotacaoDossie,
   type DossieVivo,
   type ItemDossie,
   type NivelComplexidade,
@@ -61,7 +61,7 @@ export interface OpcoesPdfDossie
   resumoExibido: string;
   itensOrdenados: ItemDossie[];
   profundidade: 'diretoria' | 'completa';
-  analiseAnotacoes?: Pick<ResultadoAnotacoes, 'alertas'>;
+  analiseAnotacoes?: { alertas: AlertaAnotacaoDossie[] };
 }
 
 export type GraficoPdf = 'capacidade' | 'linhaTempo' | 'gantt' | 'kanban';
@@ -87,7 +87,9 @@ export function montarPdfDossie(
   compress = true,
 ): DocumentoPdfDossie
 {
-  const { dossie, parecer, resumoExibido, itensOrdenados, profundidade, analiseAnotacoes } = opcoes;
+  const { dossie, parecer, resumoExibido, itensOrdenados, profundidade } = opcoes;
+  const anotacoes = dossie.narrativaExecutiva.anotacoesAplicadas;
+  const analiseAnotacoes = opcoes.analiseAnotacoes ?? anotacoes;
   const doc = new JsPdf({ orientation: 'portrait', unit: 'pt', format: 'a4', compress });
   const familias: FamiliasPdf = registrarFontesPdf(doc, fontes);
   const textos: string[] = [];
@@ -179,6 +181,10 @@ export function montarPdfDossie(
     { tam: 8.4, op: OPACIDADE_SECUNDARIA, apos: 6 },
   );
   if (resumoExibido.trim()) escrever(resumoExibido, { tam: 9.4, apos: 4 });
+  if (anotacoes?.movidos.length)
+  {
+    escrever(`Ajustes da reunião de ${formatarDataBrDossie(anotacoes.aplicadaEm)} aplicados ao cronograma: ${anotacoes.movidos.join(', ')}.`, { tam: 8.8, apos: 4 });
+  }
 
   const resumo = resumirOndas(dossie);
   secao('Síntese decisória por onda');

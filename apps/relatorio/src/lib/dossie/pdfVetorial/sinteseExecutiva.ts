@@ -1,6 +1,5 @@
-import type { ResultadoAnotacoes } from '../../inteligencia/parserAnotacoesGestao.ts';
 import { classificarPrioridade, mesmoResponsavelDossie, PESO_PRIORIDADE } from '../agenteDecisao.ts';
-import type { ItemDossie } from '../typesDossie.ts';
+import type { AlertaAnotacaoDossie, ItemDossie } from '../typesDossie.ts';
 import { limparTextoCena } from './cena.ts';
 import {
   cargaPorPessoaNaJanela,
@@ -60,7 +59,7 @@ export function sintetizarOndas(dossie: DossiePdf, resumo: ResumoOnda[] = resumi
 
 export function decisoesBinarias(
   dossie: DossiePdf,
-  analise?: Pick<ResultadoAnotacoes, 'alertas'>,
+  analise?: { alertas: AlertaAnotacaoDossie[] },
   resumo: ResumoOnda[] = resumirOndas(dossie),
 ): DecisaoBinaria[]
 {

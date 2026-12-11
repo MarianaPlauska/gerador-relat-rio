@@ -1,5 +1,6 @@
 import { janelasDasAncoras } from '../../inteligencia/parserAnotacoesGestao.ts';
 import { classificarPrioridade, limiteSeguroNaJanela, mesmoResponsavelDossie } from '../agenteDecisao.ts';
+import { dependenciasDoItem as dependenciasBase } from '../dependencias.ts';
 import { contarDiasUteisDossie, descreverDiaNaoUtilBrRj, somarDiasIsoDossie } from '../parserAvantExpandido.ts';
 import type { DossieVivo, ItemDossie } from '../typesDossie.ts';
 import { PALETA_IMPRESSAO, type CorImpressao } from './cena.ts';
@@ -75,12 +76,7 @@ export function terceiroDoItem(item: ItemDossie): string | undefined
   return achado ?? 'terceiro';
 }
 
-export function dependenciasDoItem(item: ItemDossie, dossie: Pick<DossiePdf, 'itens'>): string[]
-{
-  const texto = `${item.notaDecisao ?? ''} ${item.bloqueioExterno ?? ''}`.toUpperCase();
-  const codigos = [...texto.matchAll(/\b(DEV-\d{3,4})\b/g)].map((m) => m[1]!);
-  return [...new Set(codigos)].filter((c) => c !== item.codigo && dossie.itens[c]);
-}
+export const dependenciasDoItem = (item: ItemDossie, dossie: Pick<DossiePdf, 'itens'>): string[] => dependenciasBase(item, dossie.itens);
 
 export function problemaDeData(item: ItemDossie, dossie: Pick<DossiePdf, 'parametros'>): string | undefined
 {

@@ -12,6 +12,7 @@
     classificarComplexidade,
     classificarNivelEntrega,
     classificarPrioridade,
+    criaCicloDependencia,
     descreverDiretriz,
     explicarMetodologia,
     exportarPdfDossieCliente,
@@ -34,7 +35,12 @@
   import GraficosExecutivos from '#lib/dossie/GraficosExecutivos.svelte';
   import ParametrosDossie from '#lib/dossie/ParametrosDossie.svelte';
   import ReguaCargaBlocos from '#lib/dossie/ReguaCargaBlocos.svelte';
-  import { Button, SideDrawer } from '#lib/ui/index.ts';
+  import AuditoriaMatematica from '#lib/dossie/AuditoriaMatematica.svelte';
+  import CenaSvg from '#lib/dossie/CenaSvg.svelte';
+  import PainelAnotacoesGestao from '#lib/dossie/PainelAnotacoesGestao.svelte';
+  import { graficoGantt, graficoKanban, graficoLinhaTempo } from '#lib/dossie/pdfVetorial/graficos.ts';
+  import type { ResultadoAnotacoes } from '#lib/inteligencia/parserAnotacoesGestao.ts';
+  import { Button, Icon, SegmentedControl, SideDrawer } from '#lib/ui/index.ts';
 
   interface PassoSimulacao
   {
@@ -69,6 +75,22 @@
   let passoReorgId = $state<string | undefined>(undefined);
   let resultadoDiretrizes = $state<ResultadoDiretrizes | undefined>(undefined);
   let diretrizesAplicadasNoPasso = $state(false);
+  let objetivoInicializado = false;
+  let modoAgente = $state<'objetivos' | 'anotacoes'>('objetivos');
+  let visao = $state<'capacidade' | 'raias' | 'gantt' | 'kanban'>('capacidade');
+  let gavetaAuditoria = $state(false);
+  let passoAnotacoesId = $state<string | undefined>(undefined);
+
+  const VISOES = [
+    { id: 'capacidade', label: 'Capacidade' },
+    { id: 'raias', label: 'Raias por pessoa' },
+    { id: 'gantt', label: 'Cronograma' },
+    { id: 'kanban', label: 'Kanban por onda' },
+  ];
+  const MODOS_AGENTE = [
+    { id: 'objetivos', label: 'Reorganizar' },
+    { id: 'anotacoes', label: 'Colar anotações da gestão' },
+  ];
 
   let pilhaSimulacoes = $state<PassoSimulacao[]>([]);
 
@@ -110,6 +132,25 @@
   );
 
   const temPlanoSeguroPendente = $derived((parecer?.recomendacoes.length ?? 0) > 0);
+
+  const cenasVisao = $derived.by(() =>
+  {
+    if (!dossie || visao === 'capacidade') return [];
+    if (visao === 'raias') return [graficoLinhaTempo(dossie)];
+    if (visao === 'gantt') return graficoGantt(dossie);
+    return [graficoKanban(dossie)];
+  });
+
+  // Abre o agente já no objetivo mais urgente, sem coluna vazia.
+  $effect(() =>
+  {
+    if (objetivoInicializado || !dossie || !parecer) return;
+    objetivoInicializado = true;
+    if (parecer.dezembro.excessoEntregas > 0) objetivo = 'fechar_dezembro';
+    else if (pessoasAcimaLimite > 0) objetivo = 'equilibrar_carga';
+    else if (Object.values(dossie.itens).some((i) => i.bloqueioExterno && i.onda !== 'espera')) objetivo = 'isolar_bloqueios';
+    else objetivo = 'datas_uteis';
+  });
 
   const planoObjetivo = $derived(dossie && objetivo ? planejarReorganizacao(dossie, objetivo) : undefined);
   const plano = $derived(resultadoDiretrizes?.plano ?? planoObjetivo);
@@ -263,7 +304,55 @@
   function escolherObjetivo(id: ObjetivoReorganizacao): void
   {
     resultadoDiretrizes = undefined;
-    objetivo = objetivo === id ? undefined : id;
+    objetivo = id;
+  }
+
+  function aplicarAnotacoes(resultado: ResultadoAnotacoes, texto: string): void
+  {
+    if (!dossie) return;
+    const mutacoes = resultado.movimentos
+      .filter((m) => dossie.itens[m.codigo] && Object.keys(m.mudancas).length)
+      .map((m) => ({ codigo: m.codigo, mudancas: m.mudancas }));
+    const backup = storeDossie.aplicarLoteItensDossie(mutacoes, 'Anotações da gestão aplicadas');
+    passoAnotacoesId = registrarPasso({ rotulo: 'Anotações da gestão', backup });
+    if (!passoAnotacoesId) return;
+    storeDossie.atualizarNarrativaDossie({
+      anotacoesAplicadas: {
+        aplicadaEm: new Date().toISOString().slice(0, 10),
+        texto,
+        movidos: mutacoes.map((m) => m.codigo),
+        alertas: resultado.alertas.map((a) => ({ tipo: a.tipo, codigos: [...a.codigos], texto: a.texto })),
+      },
+    });
+  }
+
+  function desfazerAnotacoes(): void
+  {
+    const alvo = pilhaSimulacoes.find((p) => p.id === passoAnotacoesId);
+    if (alvo) storeDossie.restaurarBackupItensDossie(alvo.backup, 'Desfeitas: anotações da gestão');
+    pilhaSimulacoes = pilhaSimulacoes.filter((p) => p.id !== passoAnotacoesId);
+    passoAnotacoesId = undefined;
+    storeDossie.atualizarNarrativaDossie({ anotacoesAplicadas: undefined });
+  }
+
+  function adicionarDependencia(item: ItemDossie, codigo: string): void
+  {
+    if (!dossie || !codigo) return;
+    if (criaCicloDependencia(dossie.itens, item.codigo, codigo))
+    {
+      avisoTopo = `${codigo} já depende de ${item.codigo}: a ligação fecharia um ciclo.`;
+      return;
+    }
+    simularMudancaIndividual(item.codigo, { dependeDe: [...(item.dependeDe ?? []), codigo] }, `${item.codigo} depende de ${codigo}`);
+  }
+
+  function removerDependencia(item: ItemDossie, codigo: string): void
+  {
+    simularMudancaIndividual(
+      item.codigo,
+      { dependeDe: (item.dependeDe ?? []).filter((c) => c !== codigo) },
+      `${item.codigo} não depende mais de ${codigo}`,
+    );
   }
   function desfazerUltimaAcao(): void
   {
@@ -272,6 +361,11 @@
     if (topo.id === passoReorgId)
     {
       desfazerReorganizacao();
+      return;
+    }
+    if (topo.id === passoAnotacoesId)
+    {
+      desfazerAnotacoes();
       return;
     }
     storeDossie.restaurarBackupItensDossie(topo.backup, `Desfeita: ${topo.rotulo}`);
@@ -463,6 +557,9 @@
           onchange={aoImportarCsv}
         />
 
+        <Button size="compact" variant="ghost" onclick={() => (gavetaAuditoria = true)}>
+          Auditoria matemática
+        </Button>
         <div class="menu-acoes">
           <button
             type="button"
@@ -495,15 +592,6 @@
         </Button>
       </div>
     </header>
-
-    {#if avisoTopo}
-      <div class="faixa-feedback sem-impressao" role="status">
-        <span>{avisoTopo}</span>
-        <Button size="compact" variant="ghost" onclick={() => (avisoTopo = undefined)}>
-          Fechar
-        </Button>
-      </div>
-    {/if}
 
     {#if storeDossie.estado.erro}
       <p class="mensagem-erro sem-impressao" role="alert">{storeDossie.estado.erro}</p>
@@ -549,11 +637,18 @@
         {/if}
 
         {#if temPlanoSeguroPendente}
-          <Button size="compact" variant={temPlanoReorg ? 'secondary' : 'primary'} onclick={aplicarPlanoSeguro}>
+          <Button size="compact" variant="secondary" onclick={aplicarPlanoSeguro}>
             Aplicar plano seguro
           </Button>
         {/if}
       </div>
+
+      {#if avisoTopo}
+        <p class="linha-aviso sem-impressao" role="status">
+          <span>{avisoTopo}</span>
+          <button type="button" class="link-discreto" onclick={() => (avisoTopo = undefined)}>Fechar</button>
+        </p>
+      {/if}
     </section>
 
     {#if calibragemAberta}
@@ -564,16 +659,27 @@
     {/if}
 
     <!-- 2 e 3. Mesa Central em 2 colunas acopladas por filete: Regua de Blocos por Pessoa + Agente Consultor -->
-    <section class="mesa-decisao" aria-label="Mesa de carga da equipe e decisões do agente">
+    <section class="mesa-decisao" class:ampla={visao !== 'capacidade'} aria-label="Mesa de carga da equipe e decisões do agente">
       <div class="coluna-blocos">
-        <ReguaCargaBlocos
-          itens={itensOrdenados}
-          equipe={parecer.equipe}
-          parametros={dossie.parametros}
-          aoMoverJaneiro={moverBlocoParaJaneiro}
-          aoPausar={pausarBloco}
-          aoTrocarResponsavel={trocarResponsavelBloco}
-        />
+        <div class="seletor-visao sem-impressao">
+          <SegmentedControl label="Visão do cronograma" options={VISOES} bind:value={visao} />
+        </div>
+        {#if visao === 'capacidade'}
+          <ReguaCargaBlocos
+            itens={itensOrdenados}
+            equipe={parecer.equipe}
+            parametros={dossie.parametros}
+            aoMoverJaneiro={moverBlocoParaJaneiro}
+            aoPausar={pausarBloco}
+            aoTrocarResponsavel={trocarResponsavelBloco}
+          />
+        {:else}
+          <div class="visao-cena">
+            {#each cenasVisao as cena (cena.id)}
+              <CenaSvg {cena} />
+            {/each}
+          </div>
+        {/if}
       </div>
 
       <aside class="coluna-agente" aria-label="Agente reorganizador do cronograma">
@@ -584,6 +690,18 @@
           </span>
         </header>
 
+        <div class="sem-impressao">
+          <SegmentedControl label="Modo do agente" options={MODOS_AGENTE} bind:value={modoAgente} />
+        </div>
+
+        {#if modoAgente === 'anotacoes'}
+          <PainelAnotacoesGestao
+            {dossie}
+            aplicada={Boolean(passoAnotacoesId)}
+            aoAplicar={aplicarAnotacoes}
+            aoDesfazer={desfazerAnotacoes}
+          />
+        {:else}
         <div class="chips-objetivo sem-impressao" role="group" aria-label="Objetivo da reorganização">
           {#each OBJETIVOS_REORGANIZACAO as obj (obj.id)}
             <button
@@ -700,6 +818,7 @@
               </Button>
             </div>
           </div>
+        {/if}
         {/if}
 
         <div class="rodape-combinados">
@@ -888,6 +1007,7 @@
                   <th>Responsável</th>
                   <th>Horas nom.</th>
                   <th>Prazo</th>
+                  <th>Depende de</th>
                   <th>Observação</th>
                 </tr>
               </thead>
@@ -1037,6 +1157,38 @@
                       />
                     </td>
                     <td>
+                      <div class="pilha-controles">
+                        {#each item.dependeDe ?? [] as dep (dep)}
+                          <button
+                            type="button"
+                            class="chip-dependencia"
+                            aria-label={`Remover dependência de ${dep}`}
+                            onclick={() => removerDependencia(item, dep)}
+                          >
+                            <span class="cel-mono">{dep}</span>
+                            <Icon name="close" />
+                          </button>
+                        {/each}
+                        <select
+                          class="controle-tabela"
+                          aria-label={`Adicionar dependência a ${item.codigo}`}
+                          value=""
+                          onchange={(e) =>
+                          {
+                            const alvo = e.currentTarget as HTMLSelectElement;
+                            adicionarDependencia(item, alvo.value);
+                            alvo.value = '';
+                          }}
+                        >
+                          <option value="">+ depende de</option>
+                          {#each itensOrdenados.filter((o) => o.codigo !== item.codigo && !(item.dependeDe ?? []).includes(o.codigo)) as outro (outro.codigo)}
+                            {@const ciclo = criaCicloDependencia(dossie.itens, item.codigo, outro.codigo)}
+                            <option value={outro.codigo} disabled={ciclo}>{outro.codigo}{ciclo ? ' (fecharia ciclo)' : ''}</option>
+                          {/each}
+                        </select>
+                      </div>
+                    </td>
+                    <td>
                       {#if item.anomaliaData}
                         <span class="texto-risco">{item.anomaliaData}</span>
                       {:else if item.bloqueioExterno}
@@ -1055,6 +1207,12 @@
     </div>
   {/if}
 </main>
+
+<SideDrawer bind:open={gavetaAuditoria} title="Auditoria matemática">
+  {#if dossie}
+    <AuditoriaMatematica {dossie} />
+  {/if}
+</SideDrawer>
 
 <!-- Gaveta de congelamento de revisao -->
 <SideDrawer bind:open={gavetaCongelar} title="Congelar revisão oficial">
@@ -1224,19 +1382,62 @@
     display: none;
   }
 
-  .faixa-feedback
+  .linha-aviso
   {
+    flex-basis: 100%;
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: var(--space-12);
-    padding: var(--space-8) var(--space-12);
-    background: var(--color-surface);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-control);
+    margin: 0;
+    padding-top: var(--space-8);
+    border-top: 1px solid var(--color-line);
     font-family: var(--font-ui);
     font-size: var(--font-size-xs);
+    color: var(--color-muted);
+  }
+
+  .seletor-visao
+  {
+    margin-bottom: var(--space-12);
+  }
+
+  .visao-cena
+  {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-16);
+    overflow-x: auto;
+  }
+
+  .mesa-decisao.ampla
+  {
+    grid-template-columns: 1fr;
+  }
+
+  .mesa-decisao.ampla .coluna-blocos
+  {
+    border-right: 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .chip-dependencia
+  {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
+    width: fit-content;
+    padding: 0 var(--space-4);
+    background: none;
     color: var(--color-ink);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    cursor: pointer;
+  }
+
+  .chip-dependencia:hover
+  {
+    background: var(--color-hover);
   }
 
   .mensagem-erro

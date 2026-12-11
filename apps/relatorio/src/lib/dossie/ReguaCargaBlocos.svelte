@@ -27,8 +27,9 @@
   let trocandoDono = $state(false);
 
   const LARGURA_SVG = 620;
-  const ALTURA_SVG = 34;
-  const Y_BARRA = 5;
+  const ALTURA_SVG = 46;
+  const Y_BARRA = 16;
+  const Y_TEXTO_BLOCO = Y_BARRA + 16;
   const ALTURA_BARRA = 24;
   const GAP_BLOCO = 2;
 
@@ -134,10 +135,10 @@
           tom = 'estouro';
         }
 
+        // Bloco estreito mostra só o código inteiro; as horas nunca aparecem cortadas.
         let rotuloCurto = '';
-        if (largura >= 84) rotuloCurto = `${item.codigo} · ${fmt(horasProj)}h`;
-        else if (largura >= 46) rotuloCurto = item.codigo;
-        else if (largura >= 26) rotuloCurto = item.codigo.replace(/^[A-Z]+-/, '');
+        if (largura >= 104) rotuloCurto = `${item.codigo} · ${fmt(horasProj)}h`;
+        else if (largura >= 58) rotuloCurto = item.codigo;
 
         blocos.push({
           item,
@@ -262,8 +263,25 @@
             class="trilha-barra"
           />
 
+          <!-- Limite atrás dos blocos e rótulo acima da barra: a linha não cruza os números -->
+          <text
+            x={Math.min(LARGURA_SVG - 70, Math.max(70, linha.xLimite))}
+            y="10"
+            text-anchor="middle"
+            class="rotulo-corte"
+          >
+            Limite saudável {fmt(linha.pessoa.capacidadeSaudavelHoras)}h
+          </text>
+          <line
+            x1={linha.xLimite}
+            y1="13"
+            x2={linha.xLimite}
+            y2={ALTURA_SVG - 1}
+            class="linha-guia-forte"
+          />
+
           {#if linha.blocos.length === 0}
-            <text x="10" y="21" class="rotulo-vazio">Sem demandas ativas nesta janela</text>
+            <text x="10" y={Y_TEXTO_BLOCO} class="rotulo-vazio">Sem demandas ativas nesta janela</text>
           {/if}
 
           {#each linha.blocos as bloco (bloco.item.codigo)}
@@ -304,7 +322,7 @@
               {#if bloco.rotuloCurto}
                 <text
                   x={bloco.x + 6}
-                  y="21"
+                  y={Y_TEXTO_BLOCO}
                   data-codigo={bloco.item.codigo}
                   data-horas={`${fmt(bloco.horasProj)}h`}
                   data-x={bloco.x}
@@ -318,14 +336,6 @@
             </g>
           {/each}
 
-          <!-- Marcador vertical do limite saudavel da pessoa -->
-          <line
-            x1={linha.xLimite}
-            y1="1"
-            x2={linha.xLimite}
-            y2={ALTURA_SVG - 1}
-            class="linha-guia-forte"
-          />
         </svg>
 
         {#if selecionadaNestaPessoa && itemSelecionado}
@@ -653,6 +663,13 @@
   {
     stroke: var(--color-ink);
     stroke-width: 2;
+  }
+
+  .rotulo-corte
+  {
+    font-family: var(--font-ui);
+    font-size: var(--font-size-2xs);
+    fill: var(--color-muted);
   }
 
   .texto-bloco
