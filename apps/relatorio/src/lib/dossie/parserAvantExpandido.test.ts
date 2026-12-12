@@ -58,6 +58,38 @@ describe('chave canônica e deduplicação do CSV expandido', () =>
     expect(resultado.mapaItens['DEV-065']?.anomaliaData).toContain('Carnaval');
   });
 
+  it('preserva o registro aberto do Rodrigo quando o mesmo código também aparece resolvido', () =>
+  {
+    const csv = [
+      'ID,Tipo,Abertura,Descricao,Status,Prioridade,Responsavel,Conclusao,Horas',
+      'DEV-397,Faturamento,10/12/2026 09:10,Ajuste de faturamento,Em andamento,Alta,Rodrigo Cinelli,,,',
+      'DEV-397,Faturamento,11/12/2026 14:30,Ajuste de faturamento concluído por Mariana,Resolvido,Alta,Mariana Coutinho,11/12/2026,4',
+    ].join('\n');
+
+    const resultado = parseCsvAvantExpandido(csv, { incluirConcluidos: true });
+    const item = resultado.mapaItens['DEV-397'];
+
+    expect(item?.modulo).toBe('Faturamento');
+    expect(item?.titulo).toBe('Ajuste de faturamento');
+    expect(item?.statusOriginal).toBe('Em andamento');
+    expect(item?.responsavel).toBe('Rodrigo Cinelli');
+  });
+
+  it('usa a abertura mais recente para desempatar dois registros ainda abertos', () =>
+  {
+    const csv = [
+      'ID,Tipo,Abertura,Descricao,Status,Prioridade,Responsavel,Conclusao,Horas',
+      'DEV-398,Faturamento,10/12/2026 09:10,Versão anterior,Em andamento,Alta,Rodrigo Cinelli,,,,',
+      'DEV-398,Faturamento,10/12/2026 09:11,Versão atual,Planejado,Alta,Mariana Coutinho,,,,',
+    ].join('\n');
+
+    const resultado = parseCsvAvantExpandido(csv);
+    const item = resultado.mapaItens['DEV-398'];
+
+    expect(item?.statusOriginal).toBe('Planejado');
+    expect(item?.responsavel).toBe('Mariana Coutinho');
+  });
+
   it('lê CSV real do AVANT com Horas vazias nos abertos, extrai prazos contextuais e nunca zera horas', () =>
   {
     const csvReal = [

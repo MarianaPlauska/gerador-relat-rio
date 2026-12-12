@@ -245,7 +245,7 @@
     <div class="rodape-form">
       <Button variant="ghost" onclick={() => (gavetaNovo = false)}>Cancelar</Button>
       <Button
-        variant="secondary"
+        variant="primary"
         type="submit"
         loading={criando}
         disabled={origemNovo === 'csv' && !csvTexto.trim()}

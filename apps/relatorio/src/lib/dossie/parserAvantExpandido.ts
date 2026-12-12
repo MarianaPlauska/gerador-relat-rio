@@ -318,6 +318,16 @@ function parseDataParaIso(bruto: string | undefined, permitirMesAno = false): st
   return undefined;
 }
 
+function instanteAbertura(bruto: string): number | undefined
+{
+  const data = parseDataParaIso(bruto);
+  if (!data) return undefined;
+  const hora = bruto.match(/(?:T|\s)(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  const [, hh = '00', mm = '00', ss = '00'] = hora ?? [];
+  const instante = Date.parse(`${data}T${hh.padStart(2, '0')}:${mm}:${ss}Z`);
+  return Number.isFinite(instante) ? instante : undefined;
+}
+
 function parseDuracaoHoras(bruto: string | undefined): { horas?: number; unidade?: 'min' | 'h' | 'd' }
 {
   const texto = semAcento((bruto ?? '').trim()).toLowerCase();
@@ -1181,6 +1191,8 @@ export function parseCsvAvantExpandido(
 
   // Passagem 2: importa demandas abertas com contexto completo
   const porNumero = new Map<number, ItemDossie>();
+  const concluidoPorNumero = new Map<number, boolean>();
+  const aberturaPorNumero = new Map<number, number | undefined>();
   const duplicados: string[] = [];
   let resolvidosIgnorados = 0;
 
@@ -1194,6 +1206,7 @@ export function parseCsvAvantExpandido(
     const situacaoOriginal = limparTexto(cel(linha, col.situacao));
     const conclusaoData = parseDataParaIso(cel(linha, col.conclusao));
     const jaConcluido = Boolean(conclusaoData) || /resolvido|cancelado|conclu/i.test(semAcento(`${statusOriginal} ${situacaoOriginal}`));
+    const aberturaAtual = instanteAbertura(cel(linha, col.abertura));
 
     if (jaConcluido && !opcoes.incluirConcluidos)
     {
@@ -1332,11 +1345,31 @@ export function parseCsvAvantExpandido(
     if (existente)
     {
       duplicados.push(chave.codigo);
-      porNumero.set(chave.numeroUnico, mesclarItensDuplicados(existente, itemFinal, parametros, dataReferencia));
+      const concluidoExistente = concluidoPorNumero.get(chave.numeroUnico) ?? false;
+      const aberturaExistente = aberturaPorNumero.get(chave.numeroUnico);
+      if (concluidoExistente !== jaConcluido)
+      {
+        const sobrevivente = concluidoExistente ? itemFinal : existente;
+        porNumero.set(chave.numeroUnico, sobrevivente);
+        concluidoPorNumero.set(chave.numeroUnico, false);
+        aberturaPorNumero.set(chave.numeroUnico, concluidoExistente ? aberturaAtual : aberturaExistente);
+      }
+      else
+      {
+        const novoDevePrevalecer = aberturaAtual === undefined && aberturaExistente === undefined
+          ? true
+          : aberturaAtual !== undefined && (aberturaExistente === undefined || aberturaAtual >= aberturaExistente);
+        const anterior = novoDevePrevalecer ? existente : itemFinal;
+        const maisRecente = novoDevePrevalecer ? itemFinal : existente;
+        porNumero.set(chave.numeroUnico, mesclarItensDuplicados(anterior, maisRecente, parametros, dataReferencia));
+        aberturaPorNumero.set(chave.numeroUnico, novoDevePrevalecer ? aberturaAtual : aberturaExistente);
+      }
     }
     else
     {
       porNumero.set(chave.numeroUnico, itemFinal);
+      concluidoPorNumero.set(chave.numeroUnico, jaConcluido);
+      aberturaPorNumero.set(chave.numeroUnico, aberturaAtual);
     }
   }
 

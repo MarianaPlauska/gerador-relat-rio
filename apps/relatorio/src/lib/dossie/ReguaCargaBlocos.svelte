@@ -137,7 +137,7 @@
 
         // Bloco estreito mostra só o código inteiro; as horas nunca aparecem cortadas.
         let rotuloCurto = '';
-        if (largura >= 104) rotuloCurto = `${item.codigo} · ${fmt(horasProj)}h`;
+        if (largura >= 110) rotuloCurto = `${item.codigo} · ${fmt(horasProj)}h`;
         else if (largura >= 58) rotuloCurto = item.codigo;
 
         blocos.push({

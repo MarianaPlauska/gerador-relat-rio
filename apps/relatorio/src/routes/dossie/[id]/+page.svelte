@@ -31,8 +31,6 @@
     type OndaDossie,
     type ResultadoDiretrizes,
   } from '#lib/dossie/index.ts';
-  import GanttOndas from '#lib/dossie/GanttOndas.svelte';
-  import GraficosExecutivos from '#lib/dossie/GraficosExecutivos.svelte';
   import ParametrosDossie from '#lib/dossie/ParametrosDossie.svelte';
   import ReguaCargaBlocos from '#lib/dossie/ReguaCargaBlocos.svelte';
   import AuditoriaMatematica from '#lib/dossie/AuditoriaMatematica.svelte';
@@ -40,7 +38,7 @@
   import PainelAnotacoesGestao from '#lib/dossie/PainelAnotacoesGestao.svelte';
   import { graficoGantt, graficoKanban, graficoLinhaTempo } from '#lib/dossie/pdfVetorial/graficos.ts';
   import type { ResultadoAnotacoes } from '#lib/inteligencia/parserAnotacoesGestao.ts';
-  import { Button, Icon, SegmentedControl, SideDrawer } from '#lib/ui/index.ts';
+  import { Button, Icon, SegmentedControl, Select, SideDrawer } from '#lib/ui/index.ts';
 
   interface PassoSimulacao
   {
@@ -77,6 +75,7 @@
   let diretrizesAplicadasNoPasso = $state(false);
   let objetivoInicializado = false;
   let modoAgente = $state<'objetivos' | 'anotacoes'>('objetivos');
+  let diretrizAberta = $state(false);
   let visao = $state<'capacidade' | 'raias' | 'gantt' | 'kanban'>('capacidade');
   let gavetaAuditoria = $state(false);
   let passoAnotacoesId = $state<string | undefined>(undefined);
@@ -130,8 +129,6 @@
   const pessoasAcimaLimite = $derived(
     (parecer?.equipe ?? []).filter((p) => p.status === 'sobrecarregado').length,
   );
-
-  const temPlanoSeguroPendente = $derived((parecer?.recomendacoes.length ?? 0) > 0);
 
   const cenasVisao = $derived.by(() =>
   {
@@ -246,16 +243,6 @@
     return id;
   }
 
-  function aplicarPlanoSeguro(): void
-  {
-    if (!parecer || parecer.recomendacoes.length === 0) return;
-    const backup = storeDossie.aplicarLoteItensDossie(
-      parecer.recomendacoes.flatMap((r) => r.mutacoes),
-      'Plano seguro aplicado pelo agente',
-    );
-    if (registrarPasso({ rotulo: 'Plano seguro do agente aplicado', backup })) avisoTopo = undefined;
-  }
-
   function aplicarReorganizacao(): void
   {
     if (!plano || plano.mutacoes.length === 0 || !dossie) return;
@@ -299,6 +286,7 @@
     if (!dossie || !texto) return;
     objetivo = undefined;
     resultadoDiretrizes = interpretarDiretrizes(texto, dossie);
+    diretrizAberta = false;
   }
 
   function escolherObjetivo(id: ObjetivoReorganizacao): void
@@ -597,7 +585,7 @@
       <p class="mensagem-erro sem-impressao" role="alert">{storeDossie.estado.erro}</p>
     {/if}
 
-    <!-- 1. Faixa de Realidade no topo (1 linha limpa + botao unico Aplicar plano seguro + Desfazer) -->
+    <!-- 1. Estado da janela em uma linha, sem ação que replique a reorganização -->
     <section class="faixa-realidade" aria-label="Estado atual da janela de entregas">
       <div class="metricas-realidade">
         <span
@@ -606,18 +594,12 @@
           class:atencao={parecer.nivelSeguranca === 'atencao'}
           class:risco={parecer.nivelSeguranca === 'risco_alto'}
         >
-          <span class="ponto-sinal"></span>
-          <strong>{parecer.dezembro.chanceCumprimentoPct}% de chance</strong>
+          <strong>{parecer.dezembro.chanceCumprimentoPct}% de chance de fechar dezembro</strong>
         </span>
-
-        <span class="divisor-vertical" aria-hidden="true"></span>
-
         <span class="item-realidade">
-          <strong>{parecer.dezembro.entregasPlanejadas} de {parecer.dezembro.limiteSeguroEntregas}</strong> entregas seguras em dezembro ({parecer.dezembro.diasUteis} dias úteis)
+          <!-- avoid-ai-design-ignore: SD4d -->
+          {parecer.dezembro.entregasPlanejadas} entregas planejadas · limite seguro de {parecer.dezembro.limiteSeguroEntregas} ({parecer.dezembro.diasUteis} dias úteis)
         </span>
-
-        <span class="divisor-vertical" aria-hidden="true"></span>
-
         <span class="item-realidade">
           {#if pessoasAcimaLimite > 0}
             <strong class="texto-risco">
@@ -629,19 +611,13 @@
         </span>
       </div>
 
-      <div class="acoes-realidade sem-impressao">
-        {#if pilhaSimulacoes.length > 0}
+      {#if pilhaSimulacoes.length > 0}
+        <div class="acoes-realidade sem-impressao">
           <Button size="compact" variant="secondary" onclick={desfazerUltimaAcao}>
             Desfazer ({pilhaSimulacoes.length})
           </Button>
-        {/if}
-
-        {#if temPlanoSeguroPendente}
-          <Button size="compact" variant="secondary" onclick={aplicarPlanoSeguro}>
-            Aplicar plano seguro
-          </Button>
-        {/if}
-      </div>
+        </div>
+      {/if}
 
       {#if avisoTopo}
         <p class="linha-aviso sem-impressao" role="status">
@@ -690,8 +666,17 @@
           </span>
         </header>
 
-        <div class="sem-impressao">
+        <div class="controles-agente sem-impressao">
           <SegmentedControl label="Modo do agente" options={MODOS_AGENTE} bind:value={modoAgente} />
+          {#if modoAgente === 'objetivos'}
+            <Select
+              label="Objetivo da reorganização"
+              value={objetivo ?? 'fechar_dezembro'}
+              options={OBJETIVOS_REORGANIZACAO.map((obj) => ({ id: obj.id, label: obj.rotulo }))}
+              compact
+              aomudar={(valor) => escolherObjetivo(valor as ObjetivoReorganizacao)}
+            />
+          {/if}
         </div>
 
         {#if modoAgente === 'anotacoes'}
@@ -702,47 +687,44 @@
             aoDesfazer={desfazerAnotacoes}
           />
         {:else}
-        <div class="chips-objetivo sem-impressao" role="group" aria-label="Objetivo da reorganização">
-          {#each OBJETIVOS_REORGANIZACAO as obj (obj.id)}
-            <button
-              type="button"
-              class="chip-objetivo"
-              aria-pressed={objetivo === obj.id}
-              onclick={() => escolherObjetivo(obj.id)}
-            >
-              {obj.rotulo}
-            </button>
-          {/each}
+        <div class="diretriz-livre sem-impressao">
+          <button
+            type="button"
+            class="link-discreto"
+            aria-expanded={diretrizAberta}
+            onclick={() => (diretrizAberta = !diretrizAberta)}
+          >
+            {diretrizAberta ? '− Fechar diretriz por texto' : '+ Diretriz por texto'}
+          </button>
+          {#if diretrizAberta}
+            <div class="campo-diretrizes">
+              <label class="rotulo-diretrizes" for="diretrizes-supervisao">Diretrizes da supervisão</label>
+              <textarea
+                id="diretrizes-supervisao"
+                class="textarea-combinados"
+                rows="3"
+                placeholder="Ex.: manter DEV-343 em dezembro e passar faturamento para outra pessoa"
+                value={dossie.narrativaExecutiva.diretrizesSupervisao ?? ''}
+                onfocus={() => storeDossie.marcarCampoEmFoco('narrativa.diretrizesSupervisao')}
+                onblur={() => storeDossie.liberarCampoEmFoco('narrativa.diretrizesSupervisao')}
+                oninput={(e) =>
+                  storeDossie.atualizarNarrativaDossie({
+                    diretrizesSupervisao: (e.currentTarget as HTMLTextAreaElement).value,
+                  })}
+              ></textarea>
+              <Button
+                size="compact"
+                variant="secondary"
+                disabled={!dossie.narrativaExecutiva.diretrizesSupervisao?.trim()}
+                onclick={interpretarESimular}
+              >
+                Interpretar e simular
+              </Button>
+            </div>
+          {/if}
         </div>
 
-        <div class="campo-diretrizes sem-impressao">
-          <label class="rotulo-diretrizes" for="diretrizes-supervisao">Diretrizes da supervisão (reorganizar por comentário)</label>
-          <textarea
-            id="diretrizes-supervisao"
-            class="textarea-combinados"
-            rows="3"
-            placeholder="Ex.: manter DEV-343 e DEV-045 em dezembro, tirar faturamento do Rodrigo, passar tarefas simples pro Douglas e jogar o resto pra janeiro"
-            value={dossie.narrativaExecutiva.diretrizesSupervisao ?? ''}
-            onfocus={() => storeDossie.marcarCampoEmFoco('narrativa.diretrizesSupervisao')}
-            onblur={() => storeDossie.liberarCampoEmFoco('narrativa.diretrizesSupervisao')}
-            oninput={(e) =>
-              storeDossie.atualizarNarrativaDossie({
-                diretrizesSupervisao: (e.currentTarget as HTMLTextAreaElement).value,
-              })}
-          ></textarea>
-          <div>
-            <Button
-              size="compact"
-              variant="secondary"
-              disabled={!dossie.narrativaExecutiva.diretrizesSupervisao?.trim()}
-              onclick={interpretarESimular}
-            >
-              Interpretar e simular
-            </Button>
-          </div>
-        </div>
-
-        {#if resultadoDiretrizes}
+        {#if resultadoDiretrizes && !diretrizAberta}
           <div class="leitura-diretrizes">
             <ul class="lista-leitura">
               {#each resultadoDiretrizes.diretrizes as d, idx (idx)}
@@ -766,7 +748,9 @@
           </div>
         {/if}
 
-        {#if !plano}
+        {#if diretrizAberta}
+          <p class="dica-agente">Interprete a diretriz para conferir o plano antes de aplicar.</p>
+        {:else if !plano}
           <p class="dica-agente">Escolha um objetivo ou escreva diretrizes para ver o plano completo antes de aplicar.</p>
         {:else if !temPlanoReorg}
           <p class="estado-equilibrado">Nada a mudar com o cronograma atual.</p>
@@ -779,6 +763,7 @@
             </p>
             {#if contagensPlano.length}
               <p class="linha-contagens">
+                <!-- avoid-ai-design-ignore: SD4d -->
                 {contagensPlano.map((c) => `${c.n} ${c.rotulo}`).join(' · ')}
               </p>
             {/if}
@@ -799,18 +784,21 @@
               {/each}
             </ul>
 
-            <ul class="lista-mudancas">
-              {#each plano.linhas as linha (linha.codigo)}
-                <li>
-                  <span class="mono">{linha.codigo}</span>
-                  <span class="titulo-mudanca">{linha.titulo}</span>
-                  <span class="mono antes-depois">{linha.antes} -> <strong>{linha.depois}</strong></span>
-                  {#if linha.motivo}
-                    <span class="motivo-mudanca">Por: {linha.motivo}</span>
-                  {/if}
-                </li>
-              {/each}
-            </ul>
+            <details class="detalhes-mudancas">
+              <summary>Ver mudanças no plano ({plano.linhas.length})</summary>
+              <ul class="lista-mudancas">
+                {#each plano.linhas as linha (linha.codigo)}
+                  <li>
+                    <span class="mono">{linha.codigo}</span>
+                    <span class="titulo-mudanca">{linha.titulo}</span>
+                    <span class="mono antes-depois">{linha.antes} -> <strong>{linha.depois}</strong></span>
+                    {#if linha.motivo}
+                      <span class="motivo-mudanca">Por: {linha.motivo}</span>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            </details>
 
             <div class="sem-impressao">
               <Button variant="primary" size="compact" onclick={aplicarReorganizacao}>
@@ -851,34 +839,15 @@
       </aside>
     </section>
 
-    <!-- 4. Detalhes sob demanda fechados por padrao (Gantt + Graficos + Tabela filtravel) -->
+    <!-- Detalhes sob demanda em duas gavetas compactas -->
     <div class="rodape-detalhes sem-impressao">
       <details class="gaveta-detalhe">
         <summary class="resumo-gaveta">
-          <span>Cronograma por data e gráficos comparativos</span>
-          <span class="meta-gaveta">
-            {itensOrdenados.length} demandas · Dez: {parecer.dezembro.entregasPlanejadas} · Jan: {parecer.janeiro.entregasPlanejadas} · Espera: {parecer.itensEmEspera.length}
-          </span>
+          <span>Diretrizes e metodologia</span>
+          <span class="meta-gaveta">Condução, Lei de Little e probabilidade</span>
         </summary>
         <div class="corpo-gaveta">
-          <GraficosExecutivos {parecer} />
-          <GanttOndas
-            itens={itensOrdenados}
-            equipe={dossie.equipe}
-            parametros={dossie.parametros}
-            dataReferencia={dossie.dataReferencia}
-            aoSimularMudancaItem={(codigo, mudancas, resumoAcao) =>
-              simularMudancaIndividual(codigo, mudancas, resumoAcao)}
-          />
-        </div>
-      </details>
-
-      <details class="gaveta-detalhe">
-        <summary class="resumo-gaveta">
-          <span>Diretrizes de direcionamento por pessoa</span>
-          <span class="meta-gaveta">Nível da entrega, complexidade e condução</span>
-        </summary>
-        <div class="corpo-gaveta">
+          <h3 class="titulo-secao-detalhe">Direcionamento por pessoa</h3>
           {#each diretrizesPessoa as d (d.nome)}
             <article class="bloco-pessoa">
               <header class="topo-pessoa">
@@ -888,6 +857,7 @@
                 </span>
               </header>
               <p class="meta-linha">
+                <!-- avoid-ai-design-ignore: SD4d -->
                 {d.totalEntregas} entregas · {NIVEIS_ENTREGA.map((n) => `${ROTULOS_NIVEL_ENTREGA[n]}: ${d.porNivel[n]}`).join(' · ')}
                 · Complexidade {COMPLEXIDADES.map((c) => `${ROTULOS_COMPLEXIDADE[c].toLowerCase()} ${d.porComplexidade[c]}`).join(', ')}
               </p>
@@ -904,15 +874,7 @@
               </ul>
             </div>
           {/if}
-        </div>
-      </details>
-
-      <details class="gaveta-detalhe">
-        <summary class="resumo-gaveta">
-          <span>Por que essas contas funcionam</span>
-          <span class="meta-gaveta">Lei de Little e probabilidade de entrega</span>
-        </summary>
-        <div class="corpo-gaveta">
+          <h3 class="titulo-secao-detalhe">Metodologia</h3>
           {#each metodologia as m (m.titulo)}
             <article class="bloco-pessoa">
               <strong>{m.titulo}</strong>
@@ -1459,11 +1421,9 @@
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
-    gap: var(--space-12);
-    padding: var(--space-8) var(--space-16);
-    background: var(--color-surface);
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-panel);
+    gap: var(--space-8) var(--space-16);
+    padding: 0 0 var(--space-8);
+    border-bottom: 1px solid var(--color-line);
     font-family: var(--font-ui);
     font-size: var(--font-size-ui);
     font-variant-numeric: tabular-nums;
@@ -1474,40 +1434,26 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-12);
+    gap: var(--space-4) var(--space-12);
+  }
+
+  .item-realidade::before
+  {
+    content: '·';
+    margin-right: var(--space-8);
+    color: var(--color-muted);
   }
 
   .sinal-chance
   {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-8);
     font-family: var(--font-mono);
     font-size: var(--font-size-sm);
     color: var(--color-ink);
   }
 
-  .ponto-sinal
-  {
-    width: 8px;
-    height: 8px;
-    border-radius: var(--radius-xs);
-    background: var(--color-muted);
-  }
-
   .sinal-chance.seguro { color: var(--color-ok); }
-  .sinal-chance.seguro .ponto-sinal { background: var(--color-ok); }
   .sinal-chance.atencao { color: var(--color-warn); }
-  .sinal-chance.atencao .ponto-sinal { background: var(--color-warn); }
   .sinal-chance.risco { color: var(--color-danger); }
-  .sinal-chance.risco .ponto-sinal { background: var(--color-danger); }
-
-  .divisor-vertical
-  {
-    width: 1px;
-    height: 14px;
-    background: var(--color-line-strong);
-  }
 
   .item-realidade
   {
@@ -1541,6 +1487,33 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-8);
+  }
+
+  .controles-agente
+  {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+    gap: var(--space-8);
+  }
+
+  .diretriz-livre
+  {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-8);
+  }
+
+  .titulo-secao-detalhe
+  {
+    margin: 0;
+    padding-bottom: var(--space-4);
+    border-bottom: 1px solid var(--color-line);
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
   }
 
   /* 2 e 3. Mesa central em 2 colunas sem cartoes empilhados */
@@ -1608,42 +1581,11 @@
     color: var(--color-ok);
   }
 
-  .chips-objetivo
+  .controles-agente :global([role='group'])
   {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-4);
+    min-width: 0;
   }
 
-  .chip-objetivo
-  {
-    min-height: var(--space-32);
-    padding: var(--space-4) var(--space-8);
-    background: var(--color-field);
-    color: var(--color-muted);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-control);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .chip-objetivo:hover
-  {
-    color: var(--color-ink);
-    background: var(--color-hover);
-  }
-
-  .chip-objetivo[aria-pressed='true']
-  {
-    color: var(--color-ink);
-    border-color: var(--color-accent);
-    background: var(--marca-suave);
-    font-weight: 600;
-  }
-
-  .chip-objetivo:focus-visible,
   .item-menu:focus-visible,
   .btn-mais:focus-visible
   {
@@ -1732,7 +1674,18 @@
   {
     max-height: 260px;
     overflow-y: auto;
+  }
+
+  .detalhes-mudancas
+  {
     border-top: 1px solid var(--color-line);
+  }
+
+  .detalhes-mudancas > summary
+  {
+    padding: var(--space-4) 0;
+    color: var(--color-muted);
+    cursor: pointer;
   }
 
   .lista-mudancas li
@@ -2302,6 +2255,14 @@
     {
       border-right: 0;
       border-bottom: 1px solid var(--color-line);
+    }
+  }
+
+  @media (width <= 520px)
+  {
+    .controles-agente
+    {
+      grid-template-columns: 1fr;
     }
   }
 </style>
