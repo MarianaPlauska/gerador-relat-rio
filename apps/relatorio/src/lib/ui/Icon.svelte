@@ -16,7 +16,12 @@
     | 'home'
     | 'rows'
     | 'sliders'
-    | 'sheet';
+    | 'sheet'
+    | 'external'
+    | 'trash'
+    | 'edit'
+    | 'audit'
+    | 'more';
 
   let { name, size = 16 }: { name: NomeIcone; size?: 16 | 20 } = $props();
 </script>
@@ -51,6 +56,18 @@
   {:else if name === 'copy'}
     <rect x="5" y="5" width="8" height="8" rx="1" />
     <path d="M3 11V3.5A.5.5 0 0 1 3.5 3H11" />
+  {:else if name === 'external'}
+    <path d="M9 2.5h4.5V7M13.2 2.8 7 9" />
+    <path d="M12 8.5v4A1.5 1.5 0 0 1 10.5 14h-7A1.5 1.5 0 0 1 2 12.5v-7A1.5 1.5 0 0 1 3.5 4H8" />
+  {:else if name === 'trash'}
+    <path d="M2.5 4.5h11M6 4.5V2.8h4v1.7M4 4.5l.7 9h6.6l.7-9M6.5 7v4M9.5 7v4" />
+  {:else if name === 'edit'}
+    <path d="m3 11.8-.5 2 2-.5 8-8-1.5-1.5zM9.8 4.5l1.5 1.5M3 14h10" />
+  {:else if name === 'audit'}
+    <circle cx="6.5" cy="6.5" r="4" />
+    <path d="m9.5 9.5 3.5 3.5M4.5 6.5l1.3 1.3 2.5-2.7" />
+  {:else if name === 'more'}
+    <circle cx="3" cy="8" r=".8" /><circle cx="8" cy="8" r=".8" /><circle cx="13" cy="8" r=".8" />
   {:else if name === 'pdf'}
     <path d="M4 2.5h5l3 3V13.5H4z" />
     <path d="M9 2.5v3h3M6 9h4M6 11h3" />

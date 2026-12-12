@@ -6,7 +6,7 @@
     storeDossie,
     type DossieVivo,
   } from '#lib/dossie/index.ts';
-  import { Button, SideDrawer } from '#lib/ui/index.ts';
+  import { Button, Icon, IconButton, SideDrawer } from '#lib/ui/index.ts';
 
   let dossies = $state<DossieVivo[]>([]);
   let carregando = $state(true);
@@ -110,9 +110,6 @@
   <header class="cabecalho-pagina">
     <div>
       <h1>Dossiê Executivo Vivo</h1>
-      <p class="subtitulo">
-        Simule entregas com a gestão ao vivo, congele revisões acordadas e exporte o PDF vetorial pronto para a diretoria.
-      </p>
     </div>
     <Button variant="primary" onclick={() => (gavetaNovo = true)}>
       Novo Dossiê Executivo
@@ -127,13 +124,7 @@
     <p class="estado-vazio">Carregando dossiês salvos...</p>
   {:else if dossies.length === 0}
     <section class="bloco-vazio">
-      <h2>Nenhum dossiê criado ainda</h2>
-      <p>
-        Comece com a base auditada de entregas de dezembro e janeiro, com a leitura atual do projeto ou importando o CSV expandido do AVANT.
-      </p>
-      <Button variant="secondary" onclick={() => (gavetaNovo = true)}>
-        Criar primeiro dossiê
-      </Button>
+      <h2>Nenhum dossiê</h2>
     </section>
   {:else}
     <section class="tabela-container" aria-label="Lista de dossiês salvos">
@@ -165,12 +156,12 @@
               <td class="cel-mono">{formatarDataBrDossie(dossie.updatedAt.slice(0, 10))}</td>
               <td class="col-acoes">
                 <div class="acoes-linha">
-                  <Button size="compact" variant="secondary" onclick={() => goto(`/dossie/${dossie.id}`)}>
-                    Abrir
-                  </Button>
-                  <Button size="compact" variant="ghost" onclick={() => excluir(dossie.id, dossie.titulo)}>
-                    Excluir
-                  </Button>
+                  <IconButton label={`Abrir ${dossie.titulo}`} size="compact" variant="ghost" onclick={() => goto(`/dossie/${dossie.id}`)}>
+                    {#snippet icon()}<Icon name="external" />{/snippet}
+                  </IconButton>
+                  <IconButton label={`Excluir ${dossie.titulo}`} size="compact" variant="ghost" onclick={() => excluir(dossie.id, dossie.titulo)}>
+                    {#snippet icon()}<Icon name="trash" />{/snippet}
+                  </IconButton>
                 </div>
               </td>
             </tr>
@@ -285,15 +276,6 @@
     color: var(--color-ink);
   }
 
-  .subtitulo
-  {
-    margin: var(--space-4) 0 0;
-    font-family: var(--font-ui);
-    font-size: var(--font-size-ui);
-    color: var(--color-muted);
-    max-width: 68ch;
-  }
-
   .mensagem-erro
   {
     margin: 0;
@@ -331,15 +313,6 @@
     font-family: var(--font-display);
     font-size: var(--font-size-md);
     color: var(--color-ink);
-  }
-
-  .bloco-vazio p
-  {
-    margin: 0;
-    font-family: var(--font-ui);
-    font-size: var(--font-size-ui);
-    color: var(--color-muted);
-    max-width: 60ch;
   }
 
   .tabela-container

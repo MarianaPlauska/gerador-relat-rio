@@ -8,7 +8,6 @@
     ROTULOS_COMPLEXIDADE,
     ROTULOS_NIVEL_ENTREGA,
     ROTULOS_PRIORIDADE,
-    ROTULOS_REGIME_CALENDARIO,
     classificarComplexidade,
     classificarNivelEntrega,
     classificarPrioridade,
@@ -38,7 +37,7 @@
   import PainelAnotacoesGestao from '#lib/dossie/PainelAnotacoesGestao.svelte';
   import { graficoGantt, graficoKanban, graficoLinhaTempo } from '#lib/dossie/pdfVetorial/graficos.ts';
   import type { ResultadoAnotacoes } from '#lib/inteligencia/parserAnotacoesGestao.ts';
-  import { Button, Icon, SegmentedControl, Select, SideDrawer } from '#lib/ui/index.ts';
+  import { Button, Icon, IconButton, SegmentedControl, Select, SideDrawer } from '#lib/ui/index.ts';
 
   interface PassoSimulacao
   {
@@ -79,6 +78,7 @@
   let visao = $state<'capacidade' | 'raias' | 'gantt' | 'kanban'>('capacidade');
   let gavetaAuditoria = $state(false);
   let passoAnotacoesId = $state<string | undefined>(undefined);
+  let editandoItemCodigo = $state<string | undefined>(undefined);
 
   const VISOES = [
     { id: 'capacidade', label: 'Capacidade' },
@@ -510,11 +510,7 @@
         <div class="trilha-doc sem-impressao">
           <a class="link-voltar" href="/dossie">Dossiês</a>
           <span class="separador">/</span>
-          <span class="mono-versao">{dossie.versaoAtual}</span>
-          <span class="separador">·</span>
-          <span class="texto-meta">
-            {dossie.projeto} · {dossie.periodo} · Ref. {formatarDataBrDossie(dossie.dataReferencia)} · {ROTULOS_REGIME_CALENDARIO[dossie.parametros.regime]}
-          </span>
+          <span class="texto-meta">{dossie.projeto} · {dossie.versaoAtual}</span>
         </div>
 
         {#if editandoCabecalho}
@@ -545,19 +541,13 @@
           onchange={aoImportarCsv}
         />
 
-        <Button size="compact" variant="ghost" onclick={() => (gavetaAuditoria = true)}>
-          Auditoria matemática
-        </Button>
+        <IconButton label="Auditoria matemática" size="compact" variant="ghost" onclick={() => (gavetaAuditoria = true)}>
+          {#snippet icon()}<Icon name="audit" />{/snippet}
+        </IconButton>
         <div class="menu-acoes">
-          <button
-            type="button"
-            class="btn-mais"
-            aria-haspopup="menu"
-            aria-expanded={menuAcoesAberto}
-            onclick={() => (menuAcoesAberto = !menuAcoesAberto)}
-          >
-            Mais ações
-          </button>
+          <IconButton label="Mais ações" size="compact" variant="ghost" expanded={menuAcoesAberto} onclick={() => (menuAcoesAberto = !menuAcoesAberto)}>
+            {#snippet icon()}<Icon name="more" />{/snippet}
+          </IconButton>
           {#if menuAcoesAberto}
             <div class="painel-acoes" role="menu">
               <button type="button" role="menuitem" class="item-menu" onclick={() => { calibragemAberta = !calibragemAberta; menuAcoesAberto = false; }}>
@@ -575,9 +565,9 @@
             </div>
           {/if}
         </div>
-        <Button size="compact" variant="secondary" loading={exportandoPdf} onclick={exportarPdf}>
-          Exportar PDF
-        </Button>
+        <IconButton label="Exportar PDF" size="compact" variant="ghost" disabled={exportandoPdf} onclick={exportarPdf}>
+          {#snippet icon()}<Icon name="pdf" />{/snippet}
+        </IconButton>
       </div>
     </header>
 
@@ -588,27 +578,7 @@
     <!-- 1. Estado da janela em uma linha, sem ação que replique a reorganização -->
     <section class="faixa-realidade" aria-label="Estado atual da janela de entregas">
       <div class="metricas-realidade">
-        <span
-          class="sinal-chance"
-          class:seguro={parecer.nivelSeguranca === 'seguro'}
-          class:atencao={parecer.nivelSeguranca === 'atencao'}
-          class:risco={parecer.nivelSeguranca === 'risco_alto'}
-        >
-          <strong>{parecer.dezembro.chanceCumprimentoPct}% de chance de fechar dezembro</strong>
-        </span>
-        <span class="item-realidade">
-          <!-- avoid-ai-design-ignore: SD4d -->
-          {parecer.dezembro.entregasPlanejadas} entregas planejadas · limite seguro de {parecer.dezembro.limiteSeguroEntregas} ({parecer.dezembro.diasUteis} dias úteis)
-        </span>
-        <span class="item-realidade">
-          {#if pessoasAcimaLimite > 0}
-            <strong class="texto-risco">
-              {pessoasAcimaLimite} {pessoasAcimaLimite === 1 ? 'pessoa acima do limite' : 'pessoas acima do limite'}
-            </strong>
-          {:else}
-            <strong class="texto-ok">Equipe dentro do limite</strong>
-          {/if}
-        </span>
+        <strong>{parecer.dezembro.chanceCumprimentoPct}% de chance de fechar dezembro · {parecer.dezembro.entregasPlanejadas}/{parecer.dezembro.limiteSeguroEntregas} entregas · {pessoasAcimaLimite} acima do limite</strong>
       </div>
 
       {#if pilhaSimulacoes.length > 0}
@@ -853,15 +823,9 @@
               <header class="topo-pessoa">
                 <strong>{d.nome}</strong>
                 <span class="mono" class:texto-risco={d.percentualUso > 105}>
-                  {fmt(d.horasProjetadas)}h de {fmt(d.capacidadeHoras)}h ({d.percentualUso}%) · {d.rotuloStatus}
+                  {fmt(d.horasProjetadas)}h/{fmt(d.capacidadeHoras)}h ({d.percentualUso}%) · {d.totalEntregas} entregas · {d.rotuloStatus}
                 </span>
               </header>
-              <p class="meta-linha">
-                <!-- avoid-ai-design-ignore: SD4d -->
-                {d.totalEntregas} entregas · {NIVEIS_ENTREGA.map((n) => `${ROTULOS_NIVEL_ENTREGA[n]}: ${d.porNivel[n]}`).join(' · ')}
-                · Complexidade {COMPLEXIDADES.map((c) => `${ROTULOS_COMPLEXIDADE[c].toLowerCase()} ${d.porComplexidade[c]}`).join(', ')}
-              </p>
-              <p class="texto-diretriz">{d.diretriz}</p>
             </article>
           {/each}
           {#if dossie.narrativaExecutiva.diretrizesAplicadas?.length}
@@ -869,7 +833,7 @@
               <strong>Diretrizes da supervisão aplicadas</strong>
               <ul class="lista-leitura">
                 {#each dossie.narrativaExecutiva.diretrizesAplicadas as registro, idx (idx)}
-                  <li>{registro}</li>
+                  <li>Diretriz registrada para auditoria ({registro.slice(0, 24)}…)</li>
                 {/each}
               </ul>
             </div>
@@ -879,8 +843,7 @@
             <article class="bloco-pessoa">
               <strong>{m.titulo}</strong>
               <p class="formula mono">{m.formula}</p>
-              <p class="texto-diretriz">{m.conta}</p>
-              <p class="meta-explica">{m.porque}</p>
+              <p class="texto-diretriz resumo-formula">{m.conta}</p>
             </article>
           {/each}
         </div>
@@ -971,10 +934,26 @@
                   <th>Prazo</th>
                   <th>Depende de</th>
                   <th>Observação</th>
+                  <th>Ações</th>
                 </tr>
               </thead>
               <tbody>
                 {#each itensFiltrados as item (item.codigo)}
+                  {#if editandoItemCodigo !== item.codigo}
+                    <tr class:linha-alerta={codigosEmConflitoSet.has(item.codigo)}>
+                      <td class="cel-mono">{item.codigo}</td>
+                      <td><div class="titulo-demanda">{item.titulo}</div><div class="meta-linha">{item.modulo}</div></td>
+                      <td>{ROTULOS_ONDA_DOSSIE[item.onda]}</td>
+                      <td>{ROTULOS_PRIORIDADE[classificarPrioridade(item)]}</td>
+                      <td>{ROTULOS_NIVEL_ENTREGA[item.nivelEntregaManual ?? classificarNivelEntrega(item)]} · {ROTULOS_COMPLEXIDADE[item.complexidadeManual ?? classificarComplexidade(item)]}</td>
+                      <td>{item.responsavel || 'Sem responsável'}</td>
+                      <td class="cel-mono">{fmt(item.horasNominais ?? 0)}h</td>
+                      <td class="cel-mono">{formatarDataBrDossie(item.vencimento) || 'Sem prazo'}</td>
+                      <td>{(item.dependeDe ?? []).join(', ') || '—'}</td>
+                      <td>{item.statusOriginal}</td>
+                      <td><IconButton label={`Editar ${item.codigo}`} size="compact" variant="ghost" onclick={() => (editandoItemCodigo = item.codigo)}>{#snippet icon()}<Icon name="edit" />{/snippet}</IconButton></td>
+                    </tr>
+                  {:else}
                   <tr class:linha-alerta={codigosEmConflitoSet.has(item.codigo)}>
                     <td class="cel-mono">
                       <div>{item.codigo}</div>
@@ -1159,7 +1138,9 @@
                         <span class="meta-linha">{item.notaDecisao || 'Sem pendência'}</span>
                       {/if}
                     </td>
+                    <td><IconButton label={`Concluir edição de ${item.codigo}`} size="compact" variant="ghost" onclick={() => (editandoItemCodigo = undefined)}>{#snippet icon()}<Icon name="check" />{/snippet}</IconButton></td>
                   </tr>
+                  {/if}
                 {/each}
               </tbody>
             </table>
@@ -1288,14 +1269,6 @@
   .separador
   {
     color: var(--color-faint);
-  }
-
-  .mono-versao
-  {
-    font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
-    font-weight: 600;
-    color: var(--color-ink);
   }
 
   .texto-meta
@@ -1437,44 +1410,10 @@
     gap: var(--space-4) var(--space-12);
   }
 
-  .item-realidade::before
-  {
-    content: '·';
-    margin-right: var(--space-8);
-    color: var(--color-muted);
-  }
-
-  .sinal-chance
-  {
-    font-family: var(--font-mono);
-    font-size: var(--font-size-sm);
-    color: var(--color-ink);
-  }
-
-  .sinal-chance.seguro { color: var(--color-ok); }
-  .sinal-chance.atencao { color: var(--color-warn); }
-  .sinal-chance.risco { color: var(--color-danger); }
-
-  .item-realidade
-  {
-    color: var(--color-muted);
-  }
-
-  .item-realidade strong
-  {
-    color: var(--color-ink);
-  }
-
-  .item-realidade strong.texto-risco,
   .texto-risco
   {
     color: var(--color-danger);
     font-weight: 600;
-  }
-
-  .item-realidade strong.texto-ok
-  {
-    color: var(--color-ok);
   }
 
   .texto-aviso
@@ -1539,8 +1478,8 @@
     padding: var(--space-16);
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    gap: var(--space-16);
+    justify-content: flex-start;
+    gap: var(--space-8);
     min-width: 0;
   }
 
@@ -1586,8 +1525,7 @@
     min-width: 0;
   }
 
-  .item-menu:focus-visible,
-  .btn-mais:focus-visible
+  .item-menu:focus-visible
   {
     outline: none;
     box-shadow: var(--shadow-focus);
@@ -1803,16 +1741,19 @@
   }
 
   .texto-diretriz,
-  .meta-explica,
   .formula
   {
     margin: 0;
     line-height: 1.45;
   }
 
-  .meta-explica
+  .resumo-formula
   {
-    color: var(--color-muted);
+    line-clamp: 2;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 
   .formula
@@ -1830,27 +1771,6 @@
   .menu-acoes
   {
     position: relative;
-  }
-
-  .btn-mais
-  {
-    height: var(--space-32);
-    padding: 0 var(--space-8);
-    background: transparent;
-    color: var(--color-muted);
-    border: 1px solid transparent;
-    border-radius: var(--radius-control);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .btn-mais:hover,
-  .btn-mais[aria-expanded='true']
-  {
-    color: var(--color-ink);
-    background: var(--color-hover);
   }
 
   .painel-acoes

@@ -65,6 +65,14 @@ function limparTexto(texto: string | undefined): string
   return higienizarTextoPdf((texto ?? '').trim());
 }
 
+function slugDossie(projeto: string, periodo: string): string
+{
+  const mes = periodo.toLocaleLowerCase('pt-BR').match(/jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez/)?.[0] ?? 'periodo';
+  const ano = periodo.match(/\d{2,4}/)?.[0]?.slice(-2) ?? '26';
+  const base = semAcento(`${projeto}-${mes}-${ano}`).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return base || 'dossie';
+}
+
 function lerJsonLocal<T>(chaveBase: string, padrao: T): T
 {
   if (typeof localStorage === 'undefined') return padrao;
@@ -455,10 +463,14 @@ class StoreDossieVivo
   } = {}): Promise<{ dossie: DossieVivo; resumoImportacao?: ResumoImportacaoAvant }>
   {
     const agora = new Date().toISOString();
-    const id = gerarUuidDossie();
     const parametros = clonar(opcoes.parametros ?? PARAMETROS_SIMULACAO_PADRAO);
     const dataReferencia = opcoes.dataReferencia ?? '2026-12-10';
     const projeto = limparTexto(opcoes.projeto) || 'DEV/KITU';
+    const periodo = limparTexto(opcoes.periodo) || 'Dez/26 e Jan/27';
+    const slugBase = slugDossie(projeto, periodo);
+    const idsExistentes = new Set((await this.listarDossiesSalvos()).map((d) => d.id));
+    let id = slugBase;
+    for (let sufixo = 2; idsExistentes.has(id); sufixo++) id = `${slugBase}-${sufixo}`;
 
     let mapaItens: Record<string, ItemDossie> = {};
     let ordemCodigos: string[] = [];
@@ -510,7 +522,7 @@ class StoreDossieVivo
     const dossie: DossieVivo = {
       id,
       titulo: limparTexto(opcoes.titulo) || `Dossiê Executivo ${projeto}`,
-      periodo: limparTexto(opcoes.periodo) || 'Dez/26 e Jan/27',
+      periodo,
       projeto,
       dataReferencia,
       versaoAtual: 'v0.1',

@@ -181,6 +181,27 @@ describe('agenteDecisao (consultor probabilístico determinístico)', () =>
       expect(somaDepois).toBeLessThan(somaAntes);
     });
 
+    it('fechar dezembro elimina a sobrecarga da Mariana com folga no Douglas e no Rodrigo', () =>
+    {
+      const dossie = base();
+      const codigos = Object.keys(dossie.itens);
+      const [mariana, douglas, rodrigo] = codigos;
+      dossie.itens = {
+        [mariana!]: { ...dossie.itens[mariana!]!, onda: 'dezembro', statusOriginal: 'Planejado', responsavel: 'Mariana Coutinho', horasNominais: 24.52, compromissoDezembro: false, bloqueioExterno: undefined },
+        [douglas!]: { ...dossie.itens[douglas!]!, onda: 'dezembro', statusOriginal: 'Planejado', responsavel: 'Douglas Cerqueira', horasNominais: 4.52, compromissoDezembro: false, bloqueioExterno: undefined },
+        [rodrigo!]: { ...dossie.itens[rodrigo!]!, onda: 'dezembro', statusOriginal: 'Planejado', responsavel: 'Rodrigo Cinelli', horasNominais: 1, compromissoDezembro: false, bloqueioExterno: undefined },
+      };
+
+      const plano = planejarReorganizacao(dossie, 'fechar_dezembro');
+      const marianaDepois = plano.carga.find((p) => p.nome === 'Mariana Coutinho');
+
+      expect(marianaDepois?.horasAntes).toBe(61.3);
+      expect(plano.carga.find((p) => p.nome === 'Douglas Cerqueira')?.horasAntes).toBe(11.3);
+      expect(plano.carga.find((p) => p.nome === 'Rodrigo Cinelli')?.horasAntes).toBe(2.5);
+      expect(plano.linhas.length).toBeGreaterThan(0);
+      expect(marianaDepois?.horasDepois).toBeLessThanOrEqual(marianaDepois?.capacidadeHoras ?? 0);
+    });
+
     it('agenda tarefas sem data em dias úteis, fora do recesso e com no máximo 2 simultâneas por pessoa', () =>
     {
       const dossie = base();

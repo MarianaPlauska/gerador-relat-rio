@@ -1510,6 +1510,36 @@ export function planejarReorganizacao(
       mudar(c.codigo, { onda: 'janeiro', notaDecisao: 'Movida para janeiro para manter dezembro no limite seguro.' });
     }
 
+    // Segunda passada: corrige sobrecarga semanal individual, usando a folga real da equipe.
+    const realocados = new Set(candidatas.map((i) => i.codigo));
+    for (let rodada = 0; rodada < itensAntes.length; rodada++)
+    {
+      const carga = calcularCargaEquipe(estadoAtual(), equipeBase, parametros);
+      const origem = carga.filter((p) => p.horasProjetadasAtivas > p.capacidadeSaudavelHoras)
+        .sort((a, b) => b.percentualUso - a.percentualUso)[0];
+      if (!origem) break;
+      const candidatos = estadoAtual().filter((i) =>
+        (i.onda === 'dezembro' || i.onda === 'estabilizacao')
+        && !i.compromissoDezembro && !i.bloqueioExterno && !realocados.has(i.codigo)
+        && mesmoResponsavelDossie(i.responsavel, origem.nome))
+        .sort((a, b) => (a.horasNominais ?? 0) - (b.horasNominais ?? 0));
+      if (!candidatos.length) break;
+      const item = candidatos[0]!;
+      const horas = (item.horasNominais ?? 0) * parametros.fatorMargem;
+      const destinos = carga.filter((p) => p.id !== origem.id)
+        .sort((a, b) => a.horasProjetadasAtivas / a.capacidadeSaudavelHoras - b.horasProjetadasAtivas / b.capacidadeSaudavelHoras);
+      const destino = destinos.find((p) => p.horasProjetadasAtivas + horas <= p.capacidadeSaudavelHoras);
+      realocados.add(item.codigo);
+      if (destino)
+      {
+        mudar(item.codigo, { responsavel: destino.nome, notaDecisao: `Redistribuída de ${origem.nome.split(' ')[0]} para aliviar a capacidade semanal.` });
+      }
+      else
+      {
+        mudar(item.codigo, { onda: 'janeiro', notaDecisao: 'Movida para janeiro para manter a equipe dentro do limite semanal.' });
+      }
+    }
+
     const alvos: Array<{ item: ItemDossie; inicioMinimo: string }> = [];
     for (const c of candidatas)
     {

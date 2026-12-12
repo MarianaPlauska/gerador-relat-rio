@@ -462,16 +462,15 @@
 
   <dl class="legenda-regua" aria-label="Como ler a régua">
     {#each legendaRegua as item (item.rotulo)}
-      <div class="item-legenda">
+    <div class="item-legenda">
         <dt>
           {#if item.tipo === 'traco'}
             <span class="traco-limite"></span>
           {:else}
             <span class="amostra amostra-{item.tipo}"></span>
           {/if}
-          {item.rotulo}
+          {item.tipo === 'dez' ? 'Dezembro' : item.tipo === 'estouro' ? 'Estouro' : item.tipo === 'p2' ? 'Futuro/Espera' : 'Corte 70%'}
         </dt>
-        <dd>{item.texto}</dd>
       </div>
     {/each}
   </dl>
@@ -482,7 +481,7 @@
   {
     display: flex;
     flex-direction: column;
-    gap: var(--space-16);
+    gap: var(--space-8);
     min-width: 0;
   }
 
@@ -515,11 +514,11 @@
   .legenda-regua
   {
     margin: 0;
-    padding-top: var(--space-12);
+    padding-top: var(--space-8);
     border-top: 1px solid var(--color-line);
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: var(--space-8) var(--space-16);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8) var(--space-12);
     font-family: var(--font-ui);
     font-size: var(--font-size-2xs);
     color: var(--color-muted);
@@ -532,12 +531,6 @@
     gap: var(--space-4);
     font-weight: 600;
     color: var(--color-ink);
-  }
-
-  .item-legenda dd
-  {
-    margin: var(--space-4) 0 0;
-    line-height: 1.4;
   }
 
   .amostra
