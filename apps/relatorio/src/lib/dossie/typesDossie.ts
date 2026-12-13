@@ -3,6 +3,7 @@ export type OndaDossie = 'estabilizacao' | 'dezembro' | 'espera' | 'janeiro' | '
 export type RegimeCalendario = 'recesso_21_31' | 'recesso_24_31' | 'sem_24_25_31' | 'so_natal';
 
 export type FatorMargemDossie = 1 | 1.8 | 2.5;
+export type OndaPlanoDossie = 'DEZ' | 'VIRADA' | 'MEIO_JAN' | 'Q1';
 
 export interface ParametrosSimulacao
 {
@@ -11,6 +12,7 @@ export interface ParametrosSimulacao
   reservaSuportePct: number;
   limiteSimultaneasPorPessoa: number;
   fatorMargem: FatorMargemDossie;
+  metaConfiancaPct?: 50 | 85;
 }
 
 export interface ItemDossie
@@ -42,6 +44,8 @@ export interface ItemDossie
   nivelEntregaManual?: NivelEntrega;
   complexidadeManual?: NivelComplexidade;
   dependeDe?: string[];
+  ondaPlanejada?: OndaPlanoDossie;
+  motivoAlocacao?: string;
 }
 
 export type NivelEntrega = 'compromisso_critica' | 'evolucao_estrutural' | 'ajuste_suporte';
@@ -59,7 +63,9 @@ export type CampoEditavelItemDossie =
   | 'notaDecisao'
   | 'nivelEntregaManual'
   | 'complexidadeManual'
-  | 'dependeDe';
+  | 'dependeDe'
+  | 'ondaPlanejada'
+  | 'motivoAlocacao';
 
 export type MudancasItemDossie = Partial<Pick<ItemDossie, CampoEditavelItemDossie>>;
 
@@ -205,6 +211,7 @@ export const PARAMETROS_SIMULACAO_PADRAO: ParametrosSimulacao = {
   reservaSuportePct: 30,
   limiteSimultaneasPorPessoa: 2,
   fatorMargem: 2.5,
+  metaConfiancaPct: 85,
 };
 
 export const EQUIPE_PADRAO_DEV: CapacidadePessoaDossie[] = [

@@ -28,6 +28,7 @@
     "exceljs": "4.4.0",
     "firebase": "^13.2.0",
     "jspdf": "^4.2.1",
+    "pdfjs-dist": "^6.5.438",
     "pdfmake": "^0.3.12",
     "read-excel-file": "^9.3.17",
     "tesseract.js": "^7.0.0"

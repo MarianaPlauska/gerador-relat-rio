@@ -58,6 +58,7 @@ export function janelasDasOndas(dossie: Pick<DossiePdf, 'dataReferencia' | 'para
 
 export function ondaExecutivaDoItem(item: ItemDossie, janelas: Record<OndaExecutiva, JanelaOnda>): OndaExecutiva
 {
+  if (item.ondaPlanejada) return item.ondaPlanejada;
   if (item.onda === 'dezembro' || item.onda === 'estabilizacao') return 'DEZ';
   if (item.onda === 'pausado_p2') return 'Q1';
   const data = item.inicio && item.inicio > janelas.DEZ.fim ? item.inicio : (item.vencimento ?? item.inicio);

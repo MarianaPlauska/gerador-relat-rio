@@ -21,7 +21,9 @@
     | 'trash'
     | 'edit'
     | 'audit'
-    | 'more';
+    | 'more'
+    | 'arrowLeft'
+    | 'arrowRight';
 
   let { name, size = 16 }: { name: NomeIcone; size?: 16 | 20 } = $props();
 </script>
@@ -68,6 +70,10 @@
     <path d="m9.5 9.5 3.5 3.5M4.5 6.5l1.3 1.3 2.5-2.7" />
   {:else if name === 'more'}
     <circle cx="3" cy="8" r=".8" /><circle cx="8" cy="8" r=".8" /><circle cx="13" cy="8" r=".8" />
+  {:else if name === 'arrowLeft'}
+    <path d="M13 8H3M7 4l-4 4 4 4" />
+  {:else if name === 'arrowRight'}
+    <path d="M3 8h10M9 4l4 4-4 4" />
   {:else if name === 'pdf'}
     <path d="M4 2.5h5l3 3V13.5H4z" />
     <path d="M9 2.5v3h3M6 9h4M6 11h3" />

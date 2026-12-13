@@ -799,6 +799,17 @@ class StoreDossieVivo
     this.agendarAutosave();
   }
 
+  atualizarDataReferencia(dataReferencia: string): void
+  {
+    const doc = this.estado.ativo;
+    if (!doc || somenteLeitura() || !/^\d{4}-\d{2}-\d{2}$/.test(dataReferencia) || dataReferencia === doc.dataReferencia) return;
+    this.registrarLog('parametros', doc.dataReferencia, dataReferencia, { justificativa: 'Data base da simulação alterada.' });
+    doc.dataReferencia = dataReferencia;
+    const recalculado = recalcularTodosItens(doc);
+    doc.itens = recalculado.itens;
+    this.agendarAutosave();
+  }
+
   atualizarNarrativaDossie(parcial: Partial<NarrativaExecutivaDossie>): void
   {
     const doc = this.estado.ativo;

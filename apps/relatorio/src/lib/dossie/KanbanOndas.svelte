@@ -1,0 +1,199 @@
+<script lang="ts">
+  import { resumirOndas, ROTULOS_ONDA_EXECUTIVA, ORDEM_ONDAS_EXECUTIVAS, type OndaExecutiva } from './pdfVetorial/ondas.ts';
+  import { classificarPrioridade } from './agenteDecisao.ts';
+  import type { DossieVivo, ItemDossie } from './typesDossie.ts';
+  import { Icon, IconButton } from '../ui/index.ts';
+
+  let { dossie, responsaveis, aoMover, aoTrocarResponsavel }: {
+    dossie: DossieVivo;
+    responsaveis: string[];
+    aoMover: (item: ItemDossie, onda: OndaExecutiva) => void;
+    aoTrocarResponsavel: (item: ItemDossie, nome: string) => void;
+  } = $props();
+
+  const resumo = $derived(resumirOndas(dossie));
+  const motivo = (item: ItemDossie): string => item.motivoAlocacao
+    ?? (item.bloqueioExterno ? 'Bloqueio externo'
+      : item.compromissoDezembro ? 'Compromisso DEZ/26'
+        : /teto|excedente/i.test(item.notaDecisao ?? '') ? 'Movido por teto P85'
+          : ['critica', 'alta'].includes(classificarPrioridade(item)) ? 'Prioridade' : 'Capacidade livre');
+  const fmt = (valor: number): string => valor.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  const prioridade = (item: ItemDossie): string => classificarPrioridade(item);
+</script>
+
+<section class="kanban-ondas" aria-label="Alocação por janela de entrega">
+  {#each resumo as coluna (coluna.onda)}
+    {@const idx = ORDEM_ONDAS_EXECUTIVAS.indexOf(coluna.onda)}
+    <section class="coluna-onda" aria-label={ROTULOS_ONDA_EXECUTIVA[coluna.onda]}>
+      <header class="cabecalho-onda">
+        <h2>{ROTULOS_ONDA_EXECUTIVA[coluna.onda]}</h2>
+        <p>{coluna.janela.diasUteis} d.u. · Teto P{dossie.parametros.metaConfiancaPct ?? 85}: {coluna.tetoSeguro} · Ocupação: {coluna.ocupacaoPct}%</p>
+      </header>
+      <ul class="lista-cards">
+        {#each coluna.itens as item (item.codigo)}
+          <li class="card-onda" title={`${item.codigo} · ${item.titulo}`}>
+            <div class="linha-card">
+              <strong class="codigo">{item.codigo}</strong>
+              <span class="titulo-card">{item.titulo}</span>
+              <span class="horas">{fmt((item.horasNominais ?? 0) * dossie.parametros.fatorMargem)}h</span>
+            </div>
+            <div class="linha-motivo">
+              <span>{motivo(item)}</span>
+              <span class="prioridade">{prioridade(item)}</span>
+            </div>
+            <div class="controles-card">
+              <IconButton label={`Mover ${item.codigo} uma onda antes`} size="compact" variant="ghost" disabled={idx <= 0} onclick={() => aoMover(item, ORDEM_ONDAS_EXECUTIVAS[Math.max(0, idx - 1)]!)}>
+                {#snippet icon()}<Icon name="arrowLeft" />{/snippet}
+              </IconButton>
+              <IconButton label={`Mover ${item.codigo} uma onda depois`} size="compact" variant="ghost" disabled={idx >= ORDEM_ONDAS_EXECUTIVAS.length - 1} onclick={() => aoMover(item, ORDEM_ONDAS_EXECUTIVAS[Math.min(ORDEM_ONDAS_EXECUTIVAS.length - 1, idx + 1)]!)}>
+                {#snippet icon()}<Icon name="arrowRight" />{/snippet}
+              </IconButton>
+              <select aria-label={`Responsável de ${item.codigo}`} value={item.responsavel} onchange={(e) => aoTrocarResponsavel(item, (e.currentTarget as HTMLSelectElement).value)}>
+                <option value="">Sem dono</option>
+                {#each responsaveis as nome (nome)}<option value={nome}>{nome.split(' ')[0]}</option>{/each}
+              </select>
+            </div>
+          </li>
+        {:else}
+          <li class="vazio">Sem demandas.</li>
+        {/each}
+      </ul>
+    </section>
+  {/each}
+</section>
+
+<style>
+  .kanban-ondas
+  {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-8);
+    width: 100%;
+    min-width: 0;
+  }
+
+  .coluna-onda
+  {
+    min-width: 0;
+    border-left: 1px solid var(--color-line);
+  }
+
+  .cabecalho-onda
+  {
+    padding: 0 var(--space-8) var(--space-8);
+    border-bottom: 1px solid var(--color-line-strong);
+  }
+
+  .cabecalho-onda h2
+  {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--font-size-md);
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+
+  .cabecalho-onda p
+  {
+    margin: var(--space-4) 0 0;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-2xs);
+    color: var(--color-muted);
+    white-space: nowrap;
+  }
+
+  .lista-cards
+  {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    margin: 0;
+    padding: var(--space-4);
+    list-style: none;
+  }
+
+  .card-onda
+  {
+    min-width: 0;
+    padding: var(--space-4) var(--space-8);
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .linha-card,
+  .linha-motivo,
+  .controles-card
+  {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .codigo,
+  .horas,
+  .prioridade
+  {
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-2xs);
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+
+  .titulo-card
+  {
+    overflow: hidden;
+    min-width: 0;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    color: var(--color-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .horas { margin-left: auto; }
+
+  .linha-motivo
+  {
+    justify-content: space-between;
+    padding-left: var(--space-4);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-2xs);
+    color: var(--color-muted);
+  }
+
+  .prioridade { text-transform: uppercase; }
+
+  .controles-card select
+  {
+    min-width: 0;
+    height: var(--space-32);
+    margin-left: auto;
+    padding: 0 var(--space-4);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-2xs);
+  }
+
+  .vazio
+  {
+    padding: var(--space-8);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    color: var(--color-faint);
+  }
+
+  @media (width <= 900px)
+  {
+    .kanban-ondas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (width <= 560px)
+  {
+    .kanban-ondas { grid-template-columns: 1fr; }
+    .cabecalho-onda p { white-space: normal; }
+  }
+</style>

@@ -6,6 +6,7 @@ import {
   descreverDiaNaoUtilBrRj,
   formatarDataBrDossie,
   recalcularItemDossie,
+  contarDiasUteisDossie,
   somarDiasIsoDossie,
 } from './parserAvantExpandido.ts';
 import {
@@ -20,6 +21,7 @@ import {
   type NivelEntrega,
   type NivelPrioridade,
   type ParametrosSimulacao,
+  type OndaPlanoDossie,
   type RegimeCalendario,
 } from './typesDossie.ts';
 
@@ -262,7 +264,8 @@ export function limiteSeguroNaJanela(
 ): number
 {
   const fator = (ehDezembro ? FATOR_RITMO_REGIME[parametros.regime] : 1) * calcularFatorCapacidade(parametros, equipe);
-  return simularMonteCarlo(diasUteis, VAZAO_SEMANAL_BASE, { iteracoes: 10_000, fatorRitmo: fator, semente }).p85;
+  const sim = simularMonteCarlo(diasUteis, VAZAO_SEMANAL_BASE, { iteracoes: 10_000, fatorRitmo: fator, semente });
+  return parametros.metaConfiancaPct === 50 ? sim.p50 : sim.p85;
 }
 
 function simularMes(opcoes: {
@@ -303,7 +306,7 @@ function simularMes(opcoes: {
     escopoAlvo: Math.max(1, entregasPlanejadas),
   });
 
-  const limiteSeguroEntregas = sim.p85;
+  const limiteSeguroEntregas = parametros.metaConfiancaPct === 50 ? sim.p50 : sim.p85;
   const entregasMediana = sim.p50;
   const chanceCumprimentoPct = entregasPlanejadas <= 0 ? 100 : sim.chanceEscopoPct;
   const excessoEntregas = Math.max(0, entregasPlanejadas - limiteSeguroEntregas);
@@ -371,6 +374,7 @@ function calcularCargaEquipe(
     for (const item of itensDaPessoa)
     {
       const horas = item.horasNominais ?? 0;
+      const alocadaForaDaJanelaAtual = Boolean(item.ondaPlanejada && item.ondaPlanejada !== 'DEZ');
       if (item.onda === 'janeiro')
       {
         horasJaneiroNominais += horas;
@@ -381,12 +385,12 @@ function calcularCargaEquipe(
         horasNominaisDezembro += horas;
         ativosLista.push(item);
       }
-      else if (ehFuturaEmAndamento(item))
+      else if (ehFuturaEmAndamento(item) && !alocadaForaDaJanelaAtual)
       {
         horasFuturasEmAndamento += horas;
         ativosLista.push(item);
       }
-      else if (item.onda === 'janeiro' && estaEmAndamentoItem(item))
+      else if (item.onda === 'janeiro' && estaEmAndamentoItem(item) && !alocadaForaDaJanelaAtual)
       {
         horasNominaisDezembro += horas;
         ativosLista.push(item);
@@ -1339,6 +1343,7 @@ export interface PlanoReorganizacao
 }
 
 type MudancasPlano = MutacaoItemRecomendada['mudancas'];
+const ROTULOS_ONDA_PLANO: Record<OndaPlanoDossie, string> = { DEZ: 'Dez/26', VIRADA: 'Virada', MEIO_JAN: 'Meio Jan/27', Q1: '1º TRI/27' };
 
 const ROTULO_CURTO_ONDA: Record<ItemDossie['onda'], string> = {
   estabilizacao: 'Base',
@@ -1476,6 +1481,22 @@ export function planejarReorganizacao(
   const inicioJaneiro = emDezembro ? proximoDiaUtilPlano(`${ano + 1}-01-01`, parametros) : amanha;
   const fimDezembro = ultimoDiaUtilDezembro(ano, parametros);
   const itensAntes = Object.values(dossie.itens);
+  const inicioJaneiroAno = emDezembro ? ano + 1 : ano;
+  const janelasPlano: Array<{ onda: OndaPlanoDossie; inicio: string; fim: string }> = [
+    { onda: 'DEZ', inicio: `${ano}-12-${dataRef.slice(8, 10)}`, fim: `${ano}-12-23` },
+    { onda: 'VIRADA', inicio: `${inicioJaneiroAno - 1}-12-28`, fim: `${inicioJaneiroAno}-01-08` },
+    { onda: 'MEIO_JAN', inicio: `${inicioJaneiroAno}-01-11`, fim: `${inicioJaneiroAno}-01-22` },
+    { onda: 'Q1', inicio: `${inicioJaneiroAno}-01-25`, fim: `${inicioJaneiroAno}-03-31` },
+  ];
+  const ondaDoItem = (item: ItemDossie): OndaPlanoDossie =>
+  {
+    if (item.ondaPlanejada) return item.ondaPlanejada;
+    if (item.onda === 'dezembro' || item.onda === 'estabilizacao') return 'DEZ';
+    const data = item.inicio ?? item.vencimento;
+    if (!data || data <= janelasPlano[1]!.fim) return 'VIRADA';
+    if (data <= janelasPlano[2]!.fim) return 'MEIO_JAN';
+    return 'Q1';
+  };
 
   const mudancas = new Map<string, MudancasPlano>();
   const mudar = (codigo: string, parcial: MudancasPlano): void =>
@@ -1502,42 +1523,12 @@ export function planejarReorganizacao(
   if (objetivo === 'fechar_dezembro')
   {
     const candidatas = selecionarCandidatasParaJaneiro(
-      itensAntes.filter((i) => i.onda === 'dezembro' && !i.compromissoDezembro),
+      itensAntes.filter((i) => i.onda === 'dezembro' && !i.compromissoDezembro && !i.bloqueioExterno),
       dezembroAntes.excessoEntregas,
     );
     for (const c of candidatas)
     {
-      mudar(c.codigo, { onda: 'janeiro', notaDecisao: 'Movida para janeiro para manter dezembro no limite seguro.' });
-    }
-
-    // Segunda passada: corrige sobrecarga semanal individual, usando a folga real da equipe.
-    const realocados = new Set(candidatas.map((i) => i.codigo));
-    for (let rodada = 0; rodada < itensAntes.length; rodada++)
-    {
-      const carga = calcularCargaEquipe(estadoAtual(), equipeBase, parametros);
-      const origem = carga.filter((p) => p.horasProjetadasAtivas > p.capacidadeSaudavelHoras)
-        .sort((a, b) => b.percentualUso - a.percentualUso)[0];
-      if (!origem) break;
-      const candidatos = estadoAtual().filter((i) =>
-        (i.onda === 'dezembro' || i.onda === 'estabilizacao')
-        && !i.compromissoDezembro && !i.bloqueioExterno && !realocados.has(i.codigo)
-        && mesmoResponsavelDossie(i.responsavel, origem.nome))
-        .sort((a, b) => (a.horasNominais ?? 0) - (b.horasNominais ?? 0));
-      if (!candidatos.length) break;
-      const item = candidatos[0]!;
-      const horas = (item.horasNominais ?? 0) * parametros.fatorMargem;
-      const destinos = carga.filter((p) => p.id !== origem.id)
-        .sort((a, b) => a.horasProjetadasAtivas / a.capacidadeSaudavelHoras - b.horasProjetadasAtivas / b.capacidadeSaudavelHoras);
-      const destino = destinos.find((p) => p.horasProjetadasAtivas + horas <= p.capacidadeSaudavelHoras);
-      realocados.add(item.codigo);
-      if (destino)
-      {
-        mudar(item.codigo, { responsavel: destino.nome, notaDecisao: `Redistribuída de ${origem.nome.split(' ')[0]} para aliviar a capacidade semanal.` });
-      }
-      else
-      {
-        mudar(item.codigo, { onda: 'janeiro', notaDecisao: 'Movida para janeiro para manter a equipe dentro do limite semanal.' });
-      }
+      mudar(c.codigo, { onda: 'janeiro', ondaPlanejada: 'VIRADA', motivoAlocacao: 'Movido por teto P85', notaDecisao: 'Movida para a virada para manter dezembro no limite seguro.' });
     }
 
     const alvos: Array<{ item: ItemDossie; inicioMinimo: string }> = [];
@@ -1647,9 +1638,83 @@ export function planejarReorganizacao(
   {
     for (const i of itensAntes)
     {
-      if (!i.bloqueioExterno || i.onda === 'espera' || i.onda === 'pausado_p2') continue;
+      if (!i.bloqueioExterno || i.onda === 'espera') continue;
       mudar(i.codigo, { onda: 'espera', notaDecisao: `Em espera até destravar: ${i.bloqueioExterno}.` });
     }
+  }
+
+  const agendarNaJanela = (item: ItemDossie, janela: { onda: OndaPlanoDossie; inicio: string }) =>
+    agendarEmDiasUteis({
+      alvos: [{ item: { ...item, onda: 'janeiro' }, inicioMinimo: janela.inicio }],
+      todos: estadoAtual(),
+      equipe: equipeBase,
+      parametros,
+    }).get(item.codigo);
+
+  // As restrições de capacidade e teto pertencem às ações que reorganizam o plano.
+  // Agendamento e isolamento mantêm o escopo específico de cada ação.
+  if (objetivo === 'fechar_dezembro' || objetivo === 'equilibrar_carga')
+  {
+  // Restrição dura: capacidade individual semanal até 100%.
+  const movimentadosPorCapacidade = new Set<string>();
+  for (let rodada = 0; rodada < itensAntes.length; rodada++)
+  {
+    const carga = calcularCargaEquipe(estadoAtual(), equipeBase, parametros);
+    const origem = carga.filter((p) => p.horasProjetadasAtivas > p.capacidadeSaudavelHoras)
+      .sort((a, b) => b.percentualUso - a.percentualUso)[0];
+    if (!origem) break;
+    const candidato = estadoAtual().filter((i) =>
+      i.onda !== 'pausado_p2' && i.onda !== 'espera' && !i.compromissoDezembro && !i.bloqueioExterno
+      && !movimentadosPorCapacidade.has(i.codigo) && mesmoResponsavelDossie(i.responsavel, origem.nome))
+      .sort((a, b) => (a.horasNominais ?? 0) - (b.horasNominais ?? 0))[0];
+    if (!candidato) break;
+    const horas = (candidato.horasNominais ?? 0) * parametros.fatorMargem;
+    const destino = carga.filter((p) => p.id !== origem.id && p.horasProjetadasAtivas + horas <= p.capacidadeSaudavelHoras)
+      .sort((a, b) => a.percentualUso - b.percentualUso)[0];
+    movimentadosPorCapacidade.add(candidato.codigo);
+    if (destino)
+    {
+      mudar(candidato.codigo, { responsavel: destino.nome, motivoAlocacao: 'Capacidade livre', notaDecisao: `Redistribuída para ${destino.nome.split(' ')[0]} dentro da capacidade semanal.` });
+      continue;
+    }
+    const idxAtual = janelasPlano.findIndex((j) => j.onda === ondaDoItem(candidato));
+    if (idxAtual < 0 || idxAtual >= janelasPlano.length - 1) break;
+    const proxima = janelasPlano[idxAtual + 1]!;
+    const datas = agendarNaJanela(candidato, proxima);
+    mudar(candidato.codigo, {
+      onda: 'janeiro', ondaPlanejada: proxima.onda,
+      ...(datas ? { inicio: datas.inicio, vencimento: datas.vencimento } : { inicio: proxima.inicio }),
+      motivoAlocacao: 'Movido por teto P85',
+      notaDecisao: 'Movida para a próxima janela para respeitar a capacidade semanal.',
+    });
+  }
+
+  // Teto P50/P85 em cascata. Excesso da virada avança ao meio de janeiro, sem saltar a janela livre.
+  for (let idx = 0; idx < janelasPlano.length - 1; idx++)
+  {
+    const janela = janelasPlano[idx]!;
+    const dias = contarDiasUteisDossie(janela.inicio, janela.fim, {
+      incluirFeriadoRj: parametros.incluirFeriadoRj,
+      regime: parametros.regime,
+      considerarRecesso: true,
+    });
+    const teto = limiteSeguroNaJanela(dias, parametros, equipeBase, janela.onda === 'DEZ', 20261211 + idx);
+    const ocupantes = estadoAtual().filter((i) => i.onda !== 'pausado_p2' && ondaDoItem(i) === janela.onda)
+      .sort((a, b) => PESO_PRIORIDADE[classificarPrioridade(b)] - PESO_PRIORIDADE[classificarPrioridade(a)] || (b.horasNominais ?? 0) - (a.horasNominais ?? 0));
+    while (ocupantes.length > teto)
+    {
+      const movel = [...ocupantes].reverse().find((i) => !i.compromissoDezembro && !i.bloqueioExterno);
+      if (!movel) break;
+      const proxima = janelasPlano[idx + 1]!;
+      const datas = agendarNaJanela(movel, proxima);
+      mudar(movel.codigo, {
+        onda: 'janeiro', ondaPlanejada: proxima.onda, motivoAlocacao: 'Movido por teto P85',
+        ...(datas ? { inicio: datas.inicio, vencimento: datas.vencimento } : { inicio: proxima.inicio }),
+        notaDecisao: `Movida para ${proxima.onda} pelo teto P${parametros.metaConfiancaPct ?? 85} da janela.`,
+      });
+      ocupantes.splice(ocupantes.findIndex((i) => i.codigo === movel.codigo), 1);
+    }
+  }
   }
 
   return montarPreviaReorganizacao(dossie, objetivo, mudancas);
@@ -1729,6 +1794,16 @@ export function montarPreviaReorganizacao(
       if (depois.onda === 'espera') vaoParaEspera += 1;
       else if (depois.onda === 'pausado_p2') pausadas += 1;
       else mudamDeMes += 1;
+    }
+    if (antes.ondaPlanejada !== depois.ondaPlanejada && depois.ondaPlanejada)
+    {
+      partesAntes.push(antes.ondaPlanejada ? ROTULOS_ONDA_PLANO[antes.ondaPlanejada] : 'Alocação atual');
+      partesDepois.push(ROTULOS_ONDA_PLANO[depois.ondaPlanejada]);
+    }
+    if (antes.motivoAlocacao !== depois.motivoAlocacao && depois.motivoAlocacao)
+    {
+      partesAntes.push(antes.motivoAlocacao ?? 'Sem motivo registrado');
+      partesDepois.push(depois.motivoAlocacao);
     }
     else if (mudancas.get(antes.codigo)?.onda === 'pausado_p2')
     {

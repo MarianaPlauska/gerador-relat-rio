@@ -12,13 +12,11 @@
     classificarNivelEntrega,
     classificarPrioridade,
     criaCicloDependencia,
-    descreverDiretriz,
     explicarMetodologia,
     exportarPdfDossieCliente,
     formatarDataBrDossie,
     gerarDiretrizesPorPessoa,
     gerarParecerAgente,
-    interpretarDiretrizes,
     mesmoResponsavelDossie,
     planejarReorganizacao,
     storeDossie,
@@ -28,15 +26,17 @@
     type NivelEntrega,
     type ObjetivoReorganizacao,
     type OndaDossie,
-    type ResultadoDiretrizes,
   } from '#lib/dossie/index.ts';
-  import ParametrosDossie from '#lib/dossie/ParametrosDossie.svelte';
   import ReguaCargaBlocos from '#lib/dossie/ReguaCargaBlocos.svelte';
   import AuditoriaMatematica from '#lib/dossie/AuditoriaMatematica.svelte';
   import CenaSvg from '#lib/dossie/CenaSvg.svelte';
   import PainelAnotacoesGestao from '#lib/dossie/PainelAnotacoesGestao.svelte';
-  import { graficoGantt, graficoKanban, graficoLinhaTempo } from '#lib/dossie/pdfVetorial/graficos.ts';
+  import { analisarAnotacoesGestao } from '#lib/inteligencia/parserAnotacoesGestao.ts';
+  import { janelasDasOndas, type OndaExecutiva } from '#lib/dossie/pdfVetorial/ondas.ts';
+  import { graficoGantt, graficoLinhaTempo } from '#lib/dossie/pdfVetorial/graficos.ts';
   import type { ResultadoAnotacoes } from '#lib/inteligencia/parserAnotacoesGestao.ts';
+  import ParametrosDossie from '#lib/dossie/ParametrosDossie.svelte';
+  import KanbanOndas from '#lib/dossie/KanbanOndas.svelte';
   import { Button, Icon, IconButton, SegmentedControl, Select, SideDrawer } from '#lib/ui/index.ts';
 
   interface PassoSimulacao
@@ -57,7 +57,6 @@
 
   const dossieId = $derived(page.params.id ?? '');
 
-  let calibragemAberta = $state(false);
   let editandoCabecalho = $state(false);
   let combinadosAberto = $state(false);
   let gavetaRevisoes = $state(false);
@@ -70,13 +69,10 @@
   let menuAcoesAberto = $state(false);
   let objetivo = $state<ObjetivoReorganizacao | undefined>(undefined);
   let passoReorgId = $state<string | undefined>(undefined);
-  let resultadoDiretrizes = $state<ResultadoDiretrizes | undefined>(undefined);
-  let diretrizesAplicadasNoPasso = $state(false);
   let objetivoInicializado = false;
-  let modoAgente = $state<'objetivos' | 'anotacoes'>('objetivos');
-  let diretrizAberta = $state(false);
-  let visao = $state<'capacidade' | 'raias' | 'gantt' | 'kanban'>('capacidade');
+  let visao = $state<'capacidade' | 'raias' | 'gantt' | 'kanban'>('kanban');
   let gavetaAuditoria = $state(false);
+  let gavetaDiretrizes = $state(false);
   let passoAnotacoesId = $state<string | undefined>(undefined);
   let editandoItemCodigo = $state<string | undefined>(undefined);
 
@@ -86,14 +82,10 @@
     { id: 'gantt', label: 'Cronograma' },
     { id: 'kanban', label: 'Kanban por onda' },
   ];
-  const MODOS_AGENTE = [
-    { id: 'objetivos', label: 'Reorganizar' },
-    { id: 'anotacoes', label: 'Colar anotações da gestão' },
-  ];
-
   let pilhaSimulacoes = $state<PassoSimulacao[]>([]);
 
-  let inputCsv = $state<HTMLInputElement | undefined>(undefined);
+  let inputArquivo = $state<HTMLInputElement | undefined>(undefined);
+  let importandoArquivo = $state(false);
 
   const NIVEIS_ENTREGA: NivelEntrega[] = ['compromisso_critica', 'evolucao_estrutural', 'ajuste_suporte'];
   const COMPLEXIDADES: NivelComplexidade[] = ['alta', 'media', 'baixa'];
@@ -132,10 +124,10 @@
 
   const cenasVisao = $derived.by(() =>
   {
-    if (!dossie || visao === 'capacidade') return [];
+    if (!dossie || visao === 'capacidade' || visao === 'kanban') return [];
     if (visao === 'raias') return [graficoLinhaTempo(dossie)];
     if (visao === 'gantt') return graficoGantt(dossie);
-    return [graficoKanban(dossie)];
+    return [];
   });
 
   // Abre o agente já no objetivo mais urgente, sem coluna vazia.
@@ -150,23 +142,10 @@
   });
 
   const planoObjetivo = $derived(dossie && objetivo ? planejarReorganizacao(dossie, objetivo) : undefined);
-  const plano = $derived(resultadoDiretrizes?.plano ?? planoObjetivo);
+  const plano = $derived(planoObjetivo);
   const diretrizesPessoa = $derived(dossie ? gerarDiretrizesPorPessoa(dossie) : []);
   const metodologia = $derived(dossie && parecer ? explicarMetodologia(parecer, dossie.parametros) : []);
-  const temPlanoReorg = $derived((plano?.linhas.length ?? 0) > 0);
   const passoReorg = $derived(pilhaSimulacoes.find((p) => p.id === passoReorgId));
-
-  const contagensPlano = $derived.by(() =>
-  {
-    if (!plano) return [];
-    return [
-      { rotulo: 'mudam de mês', n: plano.mudamDeMes },
-      { rotulo: 'ganham data real', n: plano.ganhamData },
-      { rotulo: 'trocam de dono', n: plano.trocamDono },
-      { rotulo: 'vão para espera', n: plano.vaoParaEspera },
-      { rotulo: 'pausadas', n: plano.pausadas },
-    ].filter((c) => c.n > 0);
-  });
 
   const codigosEmConflitoSet = $derived.by(() =>
   {
@@ -246,22 +225,9 @@
   function aplicarReorganizacao(): void
   {
     if (!plano || plano.mutacoes.length === 0 || !dossie) return;
-    const porDiretriz = Boolean(resultadoDiretrizes);
-    const rotulo = porDiretriz
-      ? 'diretrizes da supervisão'
-      : (OBJETIVOS_REORGANIZACAO.find((o) => o.id === objetivo)?.rotulo ?? 'Reorganização');
+    const rotulo = OBJETIVOS_REORGANIZACAO.find((o) => o.id === objetivo)?.rotulo ?? 'Reorganização';
     const backup = storeDossie.aplicarLoteItensDossie(plano.mutacoes, `Reorganização aplicada: ${rotulo}`);
     passoReorgId = registrarPasso({ rotulo: `Reorganização: ${rotulo}`, backup });
-    diretrizesAplicadasNoPasso = porDiretriz && Boolean(passoReorgId);
-    if (diretrizesAplicadasNoPasso)
-    {
-      const texto = dossie.narrativaExecutiva.diretrizesSupervisao?.trim() ?? '';
-      const registro = `${formatarDataBrDossie(new Date().toISOString().slice(0, 10))}: ${texto}`;
-      storeDossie.atualizarNarrativaDossie({
-        diretrizesAplicadas: [...(dossie.narrativaExecutiva.diretrizesAplicadas ?? []), registro],
-      });
-    }
-    resultadoDiretrizes = undefined;
   }
 
   function desfazerReorganizacao(): void
@@ -271,28 +237,6 @@
     storeDossie.restaurarBackupItensDossie(alvo.backup, `Desfeita: ${alvo.rotulo}`);
     pilhaSimulacoes = pilhaSimulacoes.filter((p) => p.id !== alvo.id);
     passoReorgId = undefined;
-    if (diretrizesAplicadasNoPasso)
-    {
-      storeDossie.atualizarNarrativaDossie({
-        diretrizesAplicadas: (dossie.narrativaExecutiva.diretrizesAplicadas ?? []).slice(0, -1),
-      });
-      diretrizesAplicadasNoPasso = false;
-    }
-  }
-
-  function interpretarESimular(): void
-  {
-    const texto = dossie?.narrativaExecutiva.diretrizesSupervisao?.trim();
-    if (!dossie || !texto) return;
-    objetivo = undefined;
-    resultadoDiretrizes = interpretarDiretrizes(texto, dossie);
-    diretrizAberta = false;
-  }
-
-  function escolherObjetivo(id: ObjetivoReorganizacao): void
-  {
-    resultadoDiretrizes = undefined;
-    objetivo = id;
   }
 
   function aplicarAnotacoes(resultado: ResultadoAnotacoes, texto: string): void
@@ -300,10 +244,21 @@
     if (!dossie) return;
     const mutacoes = resultado.movimentos
       .filter((m) => dossie.itens[m.codigo] && Object.keys(m.mudancas).length)
-      .map((m) => ({ codigo: m.codigo, mudancas: m.mudancas }));
+      .map((m) => ({
+        codigo: m.codigo,
+        mudancas: {
+          ...m.mudancas,
+          ...(m.depois === 'DEZ_IMEDIATO' ? { ondaPlanejada: 'DEZ' as const }
+            : m.depois === 'VIRADA_DEZ_JAN' ? { ondaPlanejada: 'VIRADA' as const }
+              : m.depois === 'MEIO_JAN_27' ? { ondaPlanejada: 'MEIO_JAN' as const }
+                : m.depois === 'Q1_2027' ? { ondaPlanejada: 'Q1' as const } : {}),
+          motivoAlocacao: m.motivo.slice(0, 80),
+        },
+      }));
     const backup = storeDossie.aplicarLoteItensDossie(mutacoes, 'Anotações da gestão aplicadas');
     passoAnotacoesId = registrarPasso({ rotulo: 'Anotações da gestão', backup });
     if (!passoAnotacoesId) return;
+    gavetaDiretrizes = false;
     storeDossie.atualizarNarrativaDossie({
       anotacoesAplicadas: {
         aplicadaEm: new Date().toISOString().slice(0, 10),
@@ -379,6 +334,8 @@
       item.codigo,
       {
         onda: 'janeiro',
+        ondaPlanejada: 'VIRADA',
+        motivoAlocacao: 'Movido por teto P85',
         notaDecisao: 'Movida para janeiro na mesa de equilíbrio.',
       },
       `${item.codigo} movida para janeiro`,
@@ -403,31 +360,84 @@
       item.codigo,
       {
         responsavel: novoResponsavel,
+        motivoAlocacao: 'Capacidade livre',
         notaDecisao: `Transferida para ${novoResponsavel} na mesa de capacidade.`,
       },
       `${item.codigo} passada para ${novoResponsavel.split(' ')[0]}`,
     );
   }
 
-  async function aoImportarCsv(evento: Event): Promise<void>
+  function moverItemParaOnda(item: ItemDossie, onda: OndaExecutiva): void
+  {
+    const inicio = janelasDasOndas(dossie!)[onda].inicio;
+    const mudancas: MudancasItemDossie = {
+      onda: onda === 'DEZ' ? 'dezembro' : 'janeiro',
+      ondaPlanejada: onda,
+      inicio,
+      vencimento: item.vencimento && item.vencimento > inicio ? item.vencimento : inicio,
+      motivoAlocacao: item.compromissoDezembro && onda === 'DEZ' ? 'Compromisso DEZ/26' : 'Realocação manual',
+    };
+    simularMudancaIndividual(item.codigo, mudancas, `${item.codigo} movido para ${onda}`);
+  }
+
+  function importarMudancasDeTexto(texto: string): void
+  {
+    if (!dossie || !texto.trim()) return;
+    storeDossie.atualizarNarrativaDossie({ anotacoesGestao: texto });
+    const resultado = analisarAnotacoesGestao(texto, dossie);
+    aplicarAnotacoes(resultado, texto);
+    avisoTopo = `Diretrizes interpretadas: ${resultado.movimentos.filter((m) => Object.keys(m.mudancas).length).length} demanda(s) alterada(s).`;
+  }
+
+  async function extrairTextoPdf(arquivo: File): Promise<string>
+  {
+    const [{ getDocument, GlobalWorkerOptions }, worker] = await Promise.all([
+      import('pdfjs-dist'),
+      import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+    ]);
+    GlobalWorkerOptions.workerSrc = worker.default;
+    const documento = await getDocument({ data: new Uint8Array(await arquivo.arrayBuffer()) }).promise;
+    const paginas: string[] = [];
+    for (let numero = 1; numero <= documento.numPages; numero++)
+    {
+      const pagina = await documento.getPage(numero);
+      const conteudo = await pagina.getTextContent();
+      paginas.push(conteudo.items.map((item) => 'str' in item ? item.str : '').join(' '));
+    }
+    return paginas.join('\n');
+  }
+
+  async function aoImportarArquivo(evento: Event): Promise<void>
   {
     const input = evento.currentTarget as HTMLInputElement;
     const arquivo = input.files?.[0];
-    if (!arquivo) return;
-    const matchData = arquivo.name.match(/(\d{4}-\d{2}-\d{2})/);
-    const texto = await arquivo.text();
-    const resumo = storeDossie.importarCsvParaDossieAtivo(texto, {
-      ...(matchData?.[1] ? { dataReferencia: matchData[1] } : {}),
-    });
-    if (resumo)
+    if (!arquivo || !dossie) return;
+    importandoArquivo = true;
+    try
     {
-      pilhaSimulacoes = [];
-      const ondas = resumo.contagemPorOnda;
-      const dezTotal = (ondas?.dezembro ?? 0) + (ondas?.estabilizacao ?? 0);
-      const janTotal = ondas?.janeiro ?? 0;
-      avisoTopo = `CSV importado (${arquivo.name}): ${resumo.abertosImportados} demandas abertas (${fmt(resumo.horasTotaisAtivas ?? 0)}h · Dez: ${dezTotal}, Jan: ${janTotal}).`;
+      if (arquivo.name.toLowerCase().endsWith('.csv'))
+      {
+        const matchData = arquivo.name.match(/(\d{4}-\d{2}-\d{2})/);
+        const resumo = storeDossie.importarCsvParaDossieAtivo(await arquivo.text(), {
+          ...(matchData?.[1] ? { dataReferencia: matchData[1] } : {}),
+        });
+        if (resumo) avisoTopo = `CSV importado: ${resumo.abertosImportados} demandas abertas.`;
+      }
+      else
+      {
+        const texto = arquivo.name.toLowerCase().endsWith('.pdf') ? await extrairTextoPdf(arquivo) : await arquivo.text();
+        importarMudancasDeTexto(texto);
+      }
+      input.value = '';
     }
-    input.value = '';
+    catch (e)
+    {
+      avisoTopo = e instanceof Error ? `Falha ao importar: ${e.message}` : 'Não foi possível ler o arquivo.';
+    }
+    finally
+    {
+      importandoArquivo = false;
+    }
   }
 
   async function confirmarCongelar(): Promise<void>
@@ -534,11 +544,11 @@
 
       <div class="acoes-utilitarias sem-impressao">
         <input
-          bind:this={inputCsv}
+          bind:this={inputArquivo}
           class="input-oculto"
           type="file"
-          accept=".csv,.txt"
-          onchange={aoImportarCsv}
+          accept=".csv,.pdf,.txt,.md"
+          onchange={aoImportarArquivo}
         />
 
         <IconButton label="Auditoria matemática" size="compact" variant="ghost" onclick={() => (gavetaAuditoria = true)}>
@@ -550,12 +560,6 @@
           </IconButton>
           {#if menuAcoesAberto}
             <div class="painel-acoes" role="menu">
-              <button type="button" role="menuitem" class="item-menu" onclick={() => { calibragemAberta = !calibragemAberta; menuAcoesAberto = false; }}>
-                {calibragemAberta ? 'Fechar parâmetros' : 'Parâmetros'}
-              </button>
-              <button type="button" role="menuitem" class="item-menu" onclick={() => { inputCsv?.click(); menuAcoesAberto = false; }}>
-                Importar CSV
-              </button>
               <button type="button" role="menuitem" class="item-menu" onclick={() => { gavetaRevisoes = true; menuAcoesAberto = false; }}>
                 Revisões ({storeDossie.estado.revisoes.length})
               </button>
@@ -575,240 +579,82 @@
       <p class="mensagem-erro sem-impressao" role="alert">{storeDossie.estado.erro}</p>
     {/if}
 
-    <!-- 1. Estado da janela em uma linha, sem ação que replique a reorganização -->
-    <section class="faixa-realidade" aria-label="Estado atual da janela de entregas">
-      <div class="metricas-realidade">
-        <strong>{parecer.dezembro.chanceCumprimentoPct}% de chance de fechar dezembro · {parecer.dezembro.entregasPlanejadas}/{parecer.dezembro.limiteSeguroEntregas} entregas · {pessoasAcimaLimite} acima do limite</strong>
-      </div>
-
-      {#if pilhaSimulacoes.length > 0}
-        <div class="acoes-realidade sem-impressao">
-          <Button size="compact" variant="secondary" onclick={desfazerUltimaAcao}>
-            Desfazer ({pilhaSimulacoes.length})
-          </Button>
-        </div>
-      {/if}
-
-      {#if avisoTopo}
-        <p class="linha-aviso sem-impressao" role="status">
-          <span>{avisoTopo}</span>
-          <button type="button" class="link-discreto" onclick={() => (avisoTopo = undefined)}>Fechar</button>
-        </p>
-      {/if}
-    </section>
-
-    {#if calibragemAberta}
+    <div class="linha-parametros">
       <ParametrosDossie
         parametros={dossie.parametros}
+        dataReferencia={dossie.dataReferencia}
         aoMudar={(parcial) => storeDossie.atualizarParametrosSimulacao(parcial)}
+        aoMudarData={(data) => storeDossie.atualizarDataReferencia(data)}
       />
+      <Button size="compact" variant="ghost" disabled={importandoArquivo} onclick={() => inputArquivo?.click()}>
+        {importandoArquivo ? 'Lendo arquivo…' : 'Importar arquivo'}
+      </Button>
+    </div>
+
+    <p class="metricas-atual">
+      {parecer.dezembro.chanceCumprimentoPct}% de chance de fechar dezembro · Meta P{dossie.parametros.metaConfiancaPct ?? 85} ·
+      {parecer.dezembro.entregasPlanejadas}/{parecer.dezembro.limiteSeguroEntregas} entregas · {pessoasAcimaLimite} acima da capacidade semanal
+    </p>
+
+    <div class="toolbar-planejamento">
+      <div class="acoes-planejamento sem-impressao">
+        <Select
+          label="Ação de equilíbrio"
+          value={objetivo ?? 'fechar_dezembro'}
+          options={OBJETIVOS_REORGANIZACAO.map((obj) => ({ id: obj.id, label: obj.rotulo }))}
+          compact
+          aomudar={(valor) => (objetivo = valor as ObjetivoReorganizacao)}
+        />
+        <Button variant="primary" size="compact" disabled={!plano?.mutacoes.length} onclick={aplicarReorganizacao}>
+          Equilibrar plano
+        </Button>
+        {#if passoReorg}
+          <Button size="compact" variant="ghost" onclick={desfazerReorganizacao}>Desfazer</Button>
+        {/if}
+        <Button size="compact" variant="secondary" onclick={() => (gavetaDiretrizes = true)}>Colar diretrizes</Button>
+      </div>
+      <SegmentedControl label="Visão" options={VISOES} bind:value={visao} />
+    </div>
+
+    {#if avisoTopo}
+      <p class="linha-aviso sem-impressao" role="status">
+        <span>{avisoTopo}</span>
+        <button type="button" class="link-discreto" onclick={() => (avisoTopo = undefined)}>Fechar</button>
+      </p>
     {/if}
 
-    <!-- 2 e 3. Mesa Central em 2 colunas acopladas por filete: Regua de Blocos por Pessoa + Agente Consultor -->
-    <section class="mesa-decisao" class:ampla={visao !== 'capacidade'} aria-label="Mesa de carga da equipe e decisões do agente">
-      <div class="coluna-blocos">
-        <div class="seletor-visao sem-impressao">
-          <SegmentedControl label="Visão do cronograma" options={VISOES} bind:value={visao} />
+    {#if plano?.mutacoes.length}
+      <p class="resumo-plano" role="status">
+        {plano.mutacoes.length} ajustes · chance de dezembro {plano.chanceDezembroAntesPct}% → {plano.chanceDezembroDepoisPct}% ·
+        {plano.carga.filter((p) => p.usoDepoisPct > 100).length} pessoas acima da capacidade semanal após o plano
+      </p>
+    {/if}
+
+    <section class="area-mesa" aria-label="Quadro de simulação do dossiê">
+      {#if visao === 'kanban'}
+        <KanbanOndas
+          {dossie}
+          responsaveis={opcoesResponsaveis}
+          aoMover={moverItemParaOnda}
+          aoTrocarResponsavel={trocarResponsavelBloco}
+        />
+      {:else if visao === 'capacidade'}
+        <ReguaCargaBlocos
+          itens={itensOrdenados}
+          equipe={parecer.equipe}
+          parametros={dossie.parametros}
+          aoMoverJaneiro={moverBlocoParaJaneiro}
+          aoPausar={pausarBloco}
+          aoTrocarResponsavel={trocarResponsavelBloco}
+        />
+      {:else}
+        <div class="visao-cena">
+          {#each cenasVisao as cena (cena.id)}
+            <CenaSvg {cena} />
+          {/each}
         </div>
-        {#if visao === 'capacidade'}
-          <ReguaCargaBlocos
-            itens={itensOrdenados}
-            equipe={parecer.equipe}
-            parametros={dossie.parametros}
-            aoMoverJaneiro={moverBlocoParaJaneiro}
-            aoPausar={pausarBloco}
-            aoTrocarResponsavel={trocarResponsavelBloco}
-          />
-        {:else}
-          <div class="visao-cena">
-            {#each cenasVisao as cena (cena.id)}
-              <CenaSvg {cena} />
-            {/each}
-          </div>
-        {/if}
-      </div>
-
-      <aside class="coluna-agente" aria-label="Agente reorganizador do cronograma">
-        <header class="topo-agente">
-          <h2 class="titulo-agente">Reorganizar cronograma</h2>
-          <span class="sub-agente">
-            Janeiro: {parecer.janeiro.entregasPlanejadas} de {parecer.janeiro.limiteSeguroEntregas} vagas seguras
-          </span>
-        </header>
-
-        <div class="controles-agente sem-impressao">
-          <SegmentedControl label="Modo do agente" options={MODOS_AGENTE} bind:value={modoAgente} />
-          {#if modoAgente === 'objetivos'}
-            <Select
-              label="Objetivo da reorganização"
-              value={objetivo ?? 'fechar_dezembro'}
-              options={OBJETIVOS_REORGANIZACAO.map((obj) => ({ id: obj.id, label: obj.rotulo }))}
-              compact
-              aomudar={(valor) => escolherObjetivo(valor as ObjetivoReorganizacao)}
-            />
-          {/if}
-        </div>
-
-        {#if modoAgente === 'anotacoes'}
-          <PainelAnotacoesGestao
-            {dossie}
-            aplicada={Boolean(passoAnotacoesId)}
-            aoAplicar={aplicarAnotacoes}
-            aoDesfazer={desfazerAnotacoes}
-          />
-        {:else}
-        <div class="diretriz-livre sem-impressao">
-          <button
-            type="button"
-            class="link-discreto"
-            aria-expanded={diretrizAberta}
-            onclick={() => (diretrizAberta = !diretrizAberta)}
-          >
-            {diretrizAberta ? '− Fechar diretriz por texto' : '+ Diretriz por texto'}
-          </button>
-          {#if diretrizAberta}
-            <div class="campo-diretrizes">
-              <label class="rotulo-diretrizes" for="diretrizes-supervisao">Diretrizes da supervisão</label>
-              <textarea
-                id="diretrizes-supervisao"
-                class="textarea-combinados"
-                rows="3"
-                placeholder="Ex.: manter DEV-343 em dezembro e passar faturamento para outra pessoa"
-                value={dossie.narrativaExecutiva.diretrizesSupervisao ?? ''}
-                onfocus={() => storeDossie.marcarCampoEmFoco('narrativa.diretrizesSupervisao')}
-                onblur={() => storeDossie.liberarCampoEmFoco('narrativa.diretrizesSupervisao')}
-                oninput={(e) =>
-                  storeDossie.atualizarNarrativaDossie({
-                    diretrizesSupervisao: (e.currentTarget as HTMLTextAreaElement).value,
-                  })}
-              ></textarea>
-              <Button
-                size="compact"
-                variant="secondary"
-                disabled={!dossie.narrativaExecutiva.diretrizesSupervisao?.trim()}
-                onclick={interpretarESimular}
-              >
-                Interpretar e simular
-              </Button>
-            </div>
-          {/if}
-        </div>
-
-        {#if resultadoDiretrizes && !diretrizAberta}
-          <div class="leitura-diretrizes">
-            <ul class="lista-leitura">
-              {#each resultadoDiretrizes.diretrizes as d, idx (idx)}
-                <li class:nao-entendida={d.acao === 'nao_entendida'}>{descreverDiretriz(d)}</li>
-              {/each}
-            </ul>
-            {#if resultadoDiretrizes.avisos.length}
-              <ul class="lista-avisos">
-                {#each resultadoDiretrizes.avisos as aviso (aviso)}
-                  <li>{aviso}</li>
-                {/each}
-              </ul>
-            {/if}
-          </div>
-        {/if}
-
-        {#if passoReorg}
-          <div class="linha-aplicada sem-impressao" role="status">
-            <span>{passoReorg.rotulo} aplicada.</span>
-            <button type="button" class="btn-desfazer-item" onclick={desfazerReorganizacao}>Desfazer</button>
-          </div>
-        {/if}
-
-        {#if diretrizAberta}
-          <p class="dica-agente">Interprete a diretriz para conferir o plano antes de aplicar.</p>
-        {:else if !plano}
-          <p class="dica-agente">Escolha um objetivo ou escreva diretrizes para ver o plano completo antes de aplicar.</p>
-        {:else if !temPlanoReorg}
-          <p class="estado-equilibrado">Nada a mudar com o cronograma atual.</p>
-        {:else}
-          <div class="previa-plano">
-            <p class="linha-numeros">
-              <span>Chance de dezembro <strong>{plano.chanceDezembroAntesPct}% -> {plano.chanceDezembroDepoisPct}%</strong></span>
-              <span>Entregas em dezembro <strong>{plano.entregasDezembroAntes} -> {plano.entregasDezembroDepois}</strong></span>
-              <span>Espera média <strong>{fmt(plano.esperaAntesDias)}d -> {fmt(plano.esperaDepoisDias)}d</strong></span>
-            </p>
-            {#if contagensPlano.length}
-              <p class="linha-contagens">
-                <!-- avoid-ai-design-ignore: SD4d -->
-                {contagensPlano.map((c) => `${c.n} ${c.rotulo}`).join(' · ')}
-              </p>
-            {/if}
-
-            <ul class="lista-carga">
-              {#each plano.carga as p (p.nome)}
-                <li class:muda={p.horasAntes !== p.horasDepois}>
-                  <span>{p.nome.split(' ')[0]}</span>
-                  <span class="mono">
-                    {fmt(p.horasAntes)}h -> {fmt(p.horasDepois)}h de {fmt(p.capacidadeHoras)}h
-                  </span>
-                  <span
-                    class="mono"
-                    class:texto-risco={p.usoDepoisPct > 105}
-                    class:texto-ok={p.usoDepoisPct <= 100}
-                  >{p.usoDepoisPct}%</span>
-                </li>
-              {/each}
-            </ul>
-
-            <details class="detalhes-mudancas">
-              <summary>Ver mudanças no plano ({plano.linhas.length})</summary>
-              <ul class="lista-mudancas">
-                {#each plano.linhas as linha (linha.codigo)}
-                  <li>
-                    <span class="mono">{linha.codigo}</span>
-                    <span class="titulo-mudanca">{linha.titulo}</span>
-                    <span class="mono antes-depois">{linha.antes} -> <strong>{linha.depois}</strong></span>
-                    {#if linha.motivo}
-                      <span class="motivo-mudanca">Por: {linha.motivo}</span>
-                    {/if}
-                  </li>
-                {/each}
-              </ul>
-            </details>
-
-            <div class="sem-impressao">
-              <Button variant="primary" size="compact" onclick={aplicarReorganizacao}>
-                Aplicar reorganização
-              </Button>
-            </div>
-          </div>
-        {/if}
-        {/if}
-
-        <div class="rodape-combinados">
-          {#if combinadosAberto || dossie.narrativaExecutiva.observacoesGestao?.trim()}
-            <label class="campo-combinados">
-              <span>Combinado da reunião</span>
-              <textarea
-                class="textarea-combinados"
-                rows="2"
-                placeholder="Anote acordos fechados com a diretoria antes de congelar..."
-                value={dossie.narrativaExecutiva.observacoesGestao ?? ''}
-                onfocus={() => storeDossie.marcarCampoEmFoco('narrativa.observacoesGestao')}
-                onblur={() => storeDossie.liberarCampoEmFoco('narrativa.observacoesGestao')}
-                oninput={(e) =>
-                  storeDossie.atualizarNarrativaDossie({
-                    observacoesGestao: (e.currentTarget as HTMLTextAreaElement).value,
-                  })}
-              ></textarea>
-            </label>
-          {:else}
-            <button
-              type="button"
-              class="link-discreto sem-impressao"
-              onclick={() => (combinadosAberto = true)}
-            >
-              + Anotar combinado da reunião
-            </button>
-          {/if}
-        </div>
-      </aside>
+      {/if}
     </section>
-
     <!-- Detalhes sob demanda em duas gavetas compactas -->
     <div class="rodape-detalhes sem-impressao">
       <details class="gaveta-detalhe">
@@ -933,7 +779,7 @@
                   <th>Horas nom.</th>
                   <th>Prazo</th>
                   <th>Depende de</th>
-                  <th>Observação</th>
+                  <th>Status</th>
                   <th>Ações</th>
                 </tr>
               </thead>
@@ -942,7 +788,7 @@
                   {#if editandoItemCodigo !== item.codigo}
                     <tr class:linha-alerta={codigosEmConflitoSet.has(item.codigo)}>
                       <td class="cel-mono">{item.codigo}</td>
-                      <td><div class="titulo-demanda">{item.titulo}</div><div class="meta-linha">{item.modulo}</div></td>
+                      <td><div class="titulo-demanda" title={item.titulo}>{item.titulo}</div></td>
                       <td>{ROTULOS_ONDA_DOSSIE[item.onda]}</td>
                       <td>{ROTULOS_PRIORIDADE[classificarPrioridade(item)]}</td>
                       <td>{ROTULOS_NIVEL_ENTREGA[item.nivelEntregaManual ?? classificarNivelEntrega(item)]} · {ROTULOS_COMPLEXIDADE[item.complexidadeManual ?? classificarComplexidade(item)]}</td>
@@ -962,7 +808,7 @@
                       {/if}
                     </td>
                     <td>
-                      <div class="titulo-demanda">{item.titulo}</div>
+                      <div class="titulo-demanda" title={item.titulo}>{item.titulo}</div>
                       <div class="meta-linha">{item.modulo} · {item.statusOriginal}</div>
                     </td>
                     <td>
@@ -1130,13 +976,7 @@
                       </div>
                     </td>
                     <td>
-                      {#if item.anomaliaData}
-                        <span class="texto-risco">{item.anomaliaData}</span>
-                      {:else if item.bloqueioExterno}
-                        <span class="texto-aviso">{item.bloqueioExterno}</span>
-                      {:else}
-                        <span class="meta-linha">{item.notaDecisao || 'Sem pendência'}</span>
-                      {/if}
+                      <span title={item.anomaliaData ?? item.bloqueioExterno}>{item.statusOriginal}</span>
                     </td>
                     <td><IconButton label={`Concluir edição de ${item.codigo}`} size="compact" variant="ghost" onclick={() => (editandoItemCodigo = undefined)}>{#snippet icon()}<Icon name="check" />{/snippet}</IconButton></td>
                   </tr>
@@ -1150,6 +990,17 @@
     </div>
   {/if}
 </main>
+
+<SideDrawer bind:open={gavetaDiretrizes} title="Colar diretrizes">
+  {#if dossie}
+    <PainelAnotacoesGestao
+      {dossie}
+      aplicada={Boolean(passoAnotacoesId)}
+      aoAplicar={aplicarAnotacoes}
+      aoDesfazer={desfazerAnotacoes}
+    />
+  {/if}
+</SideDrawer>
 
 <SideDrawer bind:open={gavetaAuditoria} title="Auditoria matemática">
   {#if dossie}
@@ -1216,8 +1067,8 @@
 <style>
   .dossie-pagina
   {
-    max-width: 1240px;
-    margin: 0 auto;
+    width: 100%;
+    margin: 0;
     padding: var(--space-16) var(--space-24) var(--space-32);
     display: flex;
     flex-direction: column;
@@ -1332,30 +1183,15 @@
     color: var(--color-muted);
   }
 
-  .seletor-visao
-  {
-    margin-bottom: var(--space-12);
-  }
-
   .visao-cena
   {
     display: flex;
     flex-direction: column;
-    gap: var(--space-16);
+    gap: var(--space-8);
+    width: 100%;
+    min-width: 0;
     overflow-x: auto;
   }
-
-  .mesa-decisao.ampla
-  {
-    grid-template-columns: 1fr;
-  }
-
-  .mesa-decisao.ampla .coluna-blocos
-  {
-    border-right: 0;
-    border-bottom: 1px solid var(--color-line);
-  }
-
   .chip-dependencia
   {
     display: inline-flex;
@@ -1387,63 +1223,117 @@
     font-size: var(--font-size-ui);
   }
 
-  /* 1. Faixa de Realidade: 1 linha compacta */
-  .faixa-realidade
-  {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--space-8) var(--space-16);
-    padding: 0 0 var(--space-8);
-    border-bottom: 1px solid var(--color-line);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-ui);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .metricas-realidade
-  {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-4) var(--space-12);
-  }
-
   .texto-risco
   {
     color: var(--color-danger);
     font-weight: 600;
   }
 
-  .texto-aviso
+  .linha-parametros
   {
-    color: var(--color-warn);
+    display: flex;
+    align-items: end;
+    gap: var(--space-8);
+    min-width: 0;
   }
 
-  .acoes-realidade
+  .linha-parametros :global(.parametros-dossie) { flex: 1 1 auto; }
+
+  .metricas-atual,
+  .resumo-plano
   {
-    display: inline-flex;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-2xs);
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .toolbar-planejamento
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    padding: var(--space-4) 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .acoes-planejamento
+  {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-8);
   }
 
-  .controles-agente
+  .area-mesa
   {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: end;
-    gap: var(--space-8);
+    width: 100%;
+    min-width: 0;
   }
 
-  .diretriz-livre
+  .tabela-scroll
   {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-8);
+    width: 100%;
+    overflow-x: auto;
   }
 
+  .tabela-executiva
+  {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    color: var(--color-ink);
+  }
+
+  .tabela-executiva th,
+  .tabela-executiva td
+  {
+    height: var(--space-32);
+    padding: 0 var(--space-8);
+    border-bottom: 1px solid var(--color-line);
+    text-align: left;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  .tabela-executiva th
+  {
+    position: sticky;
+    top: 0;
+    background: var(--color-surface);
+    font-size: var(--font-size-2xs);
+    font-weight: 600;
+    color: var(--color-muted);
+  }
+
+  .titulo-demanda
+  {
+    max-width: 340px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .controle-tabela
+  {
+    max-width: 160px;
+    height: var(--space-32);
+    padding: 0 var(--space-4);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+  }
+
+  .controle-horas { width: var(--space-48); }
+
+  .linha-alerta { background: var(--color-hover); }
   .titulo-secao-detalhe
   {
     margin: 0;
@@ -1455,203 +1345,10 @@
     font-weight: 600;
   }
 
-  /* 2 e 3. Mesa central em 2 colunas sem cartoes empilhados */
-  .mesa-decisao
-  {
-    display: grid;
-    grid-template-columns: 1.25fr 0.95fr;
-    background: var(--color-surface);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-panel);
-    overflow: hidden;
-  }
-
-  .coluna-blocos
-  {
-    padding: var(--space-16);
-    border-right: 1px solid var(--color-line);
-    min-width: 0;
-  }
-
-  .coluna-agente
-  {
-    padding: var(--space-16);
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-start;
-    gap: var(--space-8);
-    min-width: 0;
-  }
-
-  .topo-agente
-  {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: var(--space-8);
-    flex-wrap: wrap;
-    padding-bottom: var(--space-8);
-    border-bottom: 1px solid var(--color-line);
-  }
-
-  .titulo-agente
-  {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: var(--font-size-md);
-    font-weight: 600;
-    color: var(--color-ink);
-  }
-
-  .sub-agente
-  {
-    font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
-    color: var(--color-muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .estado-equilibrado
-  {
-    margin: 0;
-    font-family: var(--font-ui);
-    font-size: var(--font-size-ui);
-    line-height: 1.45;
-    color: var(--color-ok);
-  }
-
-  .controles-agente :global([role='group'])
-  {
-    min-width: 0;
-  }
-
   .item-menu:focus-visible
   {
     outline: none;
     box-shadow: var(--shadow-focus);
-  }
-
-  .dica-agente
-  {
-    margin: 0;
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    color: var(--color-muted);
-  }
-
-  .linha-aplicada
-  {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--space-8);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    color: var(--color-ok);
-  }
-
-  .previa-plano
-  {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-12);
-    flex: 1 1 auto;
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    color: var(--color-ink);
-  }
-
-  .linha-numeros
-  {
-    margin: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-4) var(--space-16);
-    color: var(--color-muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .linha-numeros strong
-  {
-    color: var(--color-ink);
-    font-family: var(--font-mono);
-  }
-
-  .linha-contagens
-  {
-    margin: 0;
-    color: var(--color-ink);
-    font-weight: 600;
-  }
-
-  .lista-carga,
-  .lista-mudancas
-  {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .lista-carga li
-  {
-    display: grid;
-    grid-template-columns: 72px 1fr auto;
-    gap: var(--space-8);
-    padding: var(--space-4) 0;
-    color: var(--color-muted);
-  }
-
-  .lista-carga li.muda
-  {
-    color: var(--color-ink);
-  }
-
-  .lista-mudancas
-  {
-    max-height: 260px;
-    overflow-y: auto;
-  }
-
-  .detalhes-mudancas
-  {
-    border-top: 1px solid var(--color-line);
-  }
-
-  .detalhes-mudancas > summary
-  {
-    padding: var(--space-4) 0;
-    color: var(--color-muted);
-    cursor: pointer;
-  }
-
-  .lista-mudancas li
-  {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 0 var(--space-8);
-    padding: var(--space-8) 0;
-    border-bottom: 1px solid var(--color-line);
-  }
-
-  .titulo-mudanca
-  {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .antes-depois
-  {
-    grid-column: 1 / -1;
-    color: var(--color-muted);
-  }
-
-  .antes-depois strong
-  {
-    color: var(--color-ink);
   }
 
   .mono
@@ -1661,37 +1358,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .texto-ok
-  {
-    color: var(--color-ok);
-  }
-
-  .campo-diretrizes
-  {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-  }
-
-  .rotulo-diretrizes
-  {
-    font-family: var(--font-ui);
-    font-size: var(--font-size-2xs);
-    font-weight: 600;
-    color: var(--color-muted);
-  }
-
-  .leitura-diretrizes
-  {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-  }
-
-  .lista-leitura,
-  .lista-avisos
+  .lista-leitura
   {
     margin: 0;
     padding-left: var(--space-16);
@@ -1699,455 +1366,6 @@
     flex-direction: column;
     gap: var(--space-4);
     color: var(--color-ink);
-  }
-
-  .lista-leitura .nao-entendida,
-  .lista-avisos
-  {
-    color: var(--color-warn);
-  }
-
-  .motivo-mudanca
-  {
-    grid-column: 1 / -1;
-    font-size: var(--font-size-2xs);
-    color: var(--color-muted);
-  }
-
-  .bloco-pessoa
-  {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    padding-bottom: var(--space-12);
-    border-bottom: 1px solid var(--color-line);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    color: var(--color-ink);
-  }
-
-  .bloco-pessoa:last-child
-  {
-    padding-bottom: 0;
-    border-bottom: 0;
-  }
-
-  .topo-pessoa
-  {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-8);
-  }
-
-  .texto-diretriz,
-  .formula
-  {
-    margin: 0;
-    line-height: 1.45;
-  }
-
-  .resumo-formula
-  {
-    line-clamp: 2;
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-
-  .formula
-  {
-    color: var(--color-accent);
-  }
-
-  .pilha-controles
-  {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-  }
-
-  .menu-acoes
-  {
-    position: relative;
-  }
-
-  .painel-acoes
-  {
-    position: absolute;
-    right: 0;
-    top: calc(100% + var(--space-4));
-    z-index: var(--z-overlay);
-    min-width: 200px;
-    display: flex;
-    flex-direction: column;
-    padding: var(--space-4);
-    background: var(--color-surface);
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-control);
-  }
-
-  .item-menu
-  {
-    height: var(--space-32);
-    padding: 0 var(--space-8);
-    background: transparent;
-    color: var(--color-ink);
-    border: 0;
-    border-radius: var(--radius-control);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .item-menu:hover
-  {
-    background: var(--color-hover);
-  }
-
-  .btn-desfazer-item
-  {
-    height: var(--space-32);
-    padding: 0 var(--space-8);
-    background: transparent;
-    color: var(--color-muted);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-control);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .btn-desfazer-item:hover
-  {
-    color: var(--color-ink);
-    border-color: var(--color-line-strong);
-    background: var(--color-hover);
-  }
-
-  .rodape-combinados
-  {
-    padding-top: var(--space-8);
-    border-top: 1px solid var(--color-line);
-  }
-
-  .link-discreto
-  {
-    border: 0;
-    background: transparent;
-    padding: 0;
-    color: var(--color-muted);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    cursor: pointer;
-  }
-
-  .link-discreto:hover
-  {
-    color: var(--color-ink);
-    text-decoration: underline;
-  }
-
-  .campo-combinados
-  {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-2xs);
-    color: var(--color-muted);
-  }
-
-  .textarea-combinados
-  {
-    width: 100%;
-    padding: var(--space-8);
-    background: var(--color-field);
-    color: var(--color-ink);
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-control);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    resize: vertical;
-  }
-
-  .textarea-combinados:focus-visible
-  {
-    outline: none;
-    box-shadow: var(--shadow-focus);
-  }
-
-  /* 4. Rodape sob demanda recolhido por padrao */
-  .rodape-detalhes
-  {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
-  }
-
-  .gaveta-detalhe
-  {
-    background: var(--color-surface);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-panel);
-    overflow: hidden;
-  }
-
-  .resumo-gaveta
-  {
-    padding: var(--space-12) var(--space-16);
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--space-8);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-label);
-    font-weight: 600;
-    color: var(--color-ink);
-    cursor: pointer;
-    user-select: none;
-  }
-
-  .resumo-gaveta:hover
-  {
-    background: var(--color-hover);
-  }
-
-  .meta-gaveta
-  {
-    font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
-    font-weight: 400;
-    color: var(--color-muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .corpo-gaveta
-  {
-    padding: var(--space-16);
-    border-top: 1px solid var(--color-line);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-16);
-  }
-
-  .barra-filtros
-  {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-4);
-  }
-
-  .filtro-btn
-  {
-    height: var(--space-32);
-    padding: 0 var(--space-8);
-    background: var(--color-field);
-    color: var(--color-muted);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-control);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    font-variant-numeric: tabular-nums;
-    cursor: pointer;
-  }
-
-  .filtro-btn:hover
-  {
-    color: var(--color-ink);
-    background: var(--color-hover);
-  }
-
-  .filtro-btn.ativo
-  {
-    color: var(--color-ink);
-    border-color: var(--color-accent);
-    background: var(--marca-suave);
-    font-weight: 600;
-  }
-
-  .tabela-scroll
-  {
-    overflow-x: auto;
-  }
-
-  .tabela-executiva
-  {
-    width: 100%;
-    border-collapse: collapse;
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-  }
-
-  .tabela-executiva th,
-  .tabela-executiva td
-  {
-    text-align: left;
-    padding: var(--space-8) var(--space-12);
-    border-bottom: 1px solid var(--color-line);
-    vertical-align: middle;
-  }
-
-  .tabela-executiva tbody tr:last-child td
-  {
-    border-bottom: 0;
-  }
-
-  .tabela-executiva th
-  {
-    font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
-    font-weight: 600;
-    color: var(--color-muted);
-    background: var(--color-field);
-    white-space: nowrap;
-  }
-
-  .linha-alerta
-  {
-    box-shadow: var(--shadow-warn-row);
-  }
-
-  .titulo-demanda
-  {
-    font-weight: 600;
-    color: var(--color-ink);
-  }
-
-  .meta-linha
-  {
-    font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
-    color: var(--color-muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .cel-mono
-  {
-    font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
-    color: var(--color-ink);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .controle-tabela
-  {
-    height: var(--space-32);
-    padding: 0 var(--space-8);
-    background: var(--color-field);
-    color: var(--color-ink);
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-control);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    max-width: 190px;
-  }
-
-  .controle-horas
-  {
-    width: 72px;
-    font-family: var(--font-mono);
-  }
-
-  .controle-tabela:focus-visible
-  {
-    outline: none;
-    box-shadow: var(--shadow-focus);
-  }
-
-  .bloco-nao-encontrado
-  {
-    background: var(--color-surface);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-panel);
-    padding: var(--space-24);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-12);
-  }
-
-  .estado-carregando
-  {
-    font-family: var(--font-ui);
-    font-size: var(--font-size-ui);
-    color: var(--color-muted);
-  }
-
-  .form-drawer,
-  .lista-drawer
-  {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-16);
-  }
-
-  .texto-drawer
-  {
-    margin: 0;
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    color: var(--color-muted);
-    line-height: 1.45;
-  }
-
-  .campo-drawer
-  {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    color: var(--color-muted);
-  }
-
-  .campo-drawer input
-  {
-    height: var(--size-control);
-    padding: 0 var(--space-8);
-    background: var(--color-field);
-    color: var(--color-ink);
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-control);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-ui);
-  }
-
-  .campo-drawer input:focus-visible
-  {
-    outline: none;
-    box-shadow: var(--shadow-focus);
-  }
-
-  .rodape-drawer
-  {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-8);
-  }
-
-  .item-revisao
-  {
-    padding: var(--space-12);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-control);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
-  }
-
-  .topo-revisao,
-  .rodape-revisao
-  {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--space-8);
   }
 
   .topo-revisao strong
@@ -2166,23 +1384,12 @@
 
   @media (width <= 960px)
   {
-    .mesa-decisao
-    {
-      grid-template-columns: 1fr;
-    }
-
-    .coluna-blocos
-    {
-      border-right: 0;
-      border-bottom: 1px solid var(--color-line);
-    }
+    .linha-parametros { align-items: flex-end; }
+    .toolbar-planejamento { align-items: flex-start; }
   }
 
-  @media (width <= 520px)
+  @media (width <= 620px)
   {
-    .controles-agente
-    {
-      grid-template-columns: 1fr;
-    }
-  }
-</style>
+    .linha-parametros { align-items: stretch; flex-direction: column; }
+    .acoes-planejamento { width: 100%; }
+  }</style>

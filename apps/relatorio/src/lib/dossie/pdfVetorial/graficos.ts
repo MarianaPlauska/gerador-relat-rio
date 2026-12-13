@@ -210,6 +210,7 @@ export function distribuirEmRaias(
 ): { barras: BarraRaia[]; semData: string[] }
 {
   const semData: string[] = [];
+  const semDataItens: ItemDossie[] = [];
   const candidatas: Array<{ item: ItemDossie; inicio: string; fim: string; atrasada: boolean }> = [];
   const hoje = dossie.dataReferencia;
   for (const item of itens)
@@ -219,6 +220,7 @@ export function distribuirEmRaias(
     if (!ini || !fimBruto)
     {
       semData.push(item.codigo);
+      semDataItens.push(item);
       continue;
     }
     const atrasada = fimBruto < hoje;
@@ -236,6 +238,17 @@ export function distribuirEmRaias(
     fimRaia[raia] = c.fim > fimRaia[raia] ? c.fim : fimRaia[raia];
     return { ...c, raia, colisao: livre < 0 };
   });
+  for (const item of semDataItens)
+  {
+    const raia = (fimRaia[0] <= fimRaia[1] ? 0 : 1) as 0 | 1;
+    const inicio = fimRaia[raia]
+      ? somarDiasUteisDossie(fimRaia[raia], 1, dossie.parametros.incluirFeriadoRj)
+      : hoje;
+    const dias = Math.min(15, Math.max(1, Math.ceil(horasProjetadas(item, dossie) / Math.max(0.5, horasPorDia))));
+    const fim = somarDiasUteisDossie(inicio, dias - 1, dossie.parametros.incluirFeriadoRj);
+    fimRaia[raia] = fim;
+    barras.push({ item, inicio, fim, raia, colisao: false, atrasada: false });
+  }
   return { barras, semData };
 }
 

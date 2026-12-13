@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compararPareceresDossie, gerarParecerAgente, planejarReorganizacao } from './agenteDecisao.ts';
 import { criarItensBaselineDevKitu, recalcularItemDossie } from './parserAvantExpandido.ts';
+import { resumirOndas } from './pdfVetorial/ondas.ts';
 import {
   EQUIPE_PADRAO_DEV,
   PARAMETROS_SIMULACAO_PADRAO,
@@ -202,6 +203,43 @@ describe('agenteDecisao (consultor probabilístico determinístico)', () =>
       expect(marianaDepois?.horasDepois).toBeLessThanOrEqual(marianaDepois?.capacidadeHoras ?? 0);
     });
 
+    it('equilibra a carga individual e respeita o teto P85 em cascata entre Virada e Meio Jan', () =>
+    {
+      const dossie = base();
+      const modelo = Object.values(dossie.itens)[0]!;
+      dossie.itens = Object.fromEntries(Array.from({ length: 30 }, (_, idx) =>
+      {
+        const codigo = `DEV-${800 + idx}`;
+        return [codigo, {
+          ...modelo,
+          codigo,
+          numeroUnico: 800 + idx,
+          titulo: `Demanda ${idx + 1}`,
+          onda: 'dezembro' as const,
+          ondaPlanejada: 'VIRADA' as const,
+          statusOriginal: 'Planejado',
+          responsavel: 'Mariana Coutinho',
+          horasNominais: 24.52 / 13,
+          compromissoDezembro: false,
+          bloqueioExterno: undefined,
+          vencimento: undefined,
+          inicio: undefined,
+        }];
+      }));
+
+      const plano = planejarReorganizacao(dossie, 'fechar_dezembro');
+      const depois = aplicar(dossie, plano);
+      const ondas = resumirOndas({ ...depois, ordemCodigos: Object.keys(depois.itens) });
+      const virada = ondas.find((onda) => onda.onda === 'VIRADA')!;
+      const meioJaneiro = ondas.find((onda) => onda.onda === 'MEIO_JAN')!;
+
+      expect(plano.carga.every((p) => p.usoDepoisPct <= 100)).toBe(true);
+      expect(virada.itens.length).toBeLessThanOrEqual(virada.tetoSeguro);
+      expect(meioJaneiro.itens.length).toBeGreaterThan(0);
+      expect(meioJaneiro.itens.length).toBeLessThanOrEqual(meioJaneiro.tetoSeguro);
+      expect(meioJaneiro.itens.some((item) => item.motivoAlocacao === 'Movido por teto P85')).toBe(true);
+    });
+
     it('agenda tarefas sem data em dias úteis, fora do recesso e com no máximo 2 simultâneas por pessoa', () =>
     {
       const dossie = base();
@@ -241,7 +279,10 @@ describe('agenteDecisao (consultor probabilístico determinístico)', () =>
     {
       const dossie = base();
       const plano = planejarReorganizacao(dossie, 'isolar_bloqueios');
-      for (const mut of plano.mutacoes) expect(mut.mudancas.onda).toBe('espera');
+      for (const item of Object.values(dossie.itens).filter((i) => i.bloqueioExterno && i.onda !== 'espera'))
+      {
+        expect(plano.mutacoes.find((mut) => mut.codigo === item.codigo)?.mudancas.onda).toBe('espera');
+      }
       const texto = plano.linhas.map((l) => `${l.antes} ${l.depois} ${l.titulo}`).join(' ');
       expect(texto).not.toMatch(/[—–]/);
     });
