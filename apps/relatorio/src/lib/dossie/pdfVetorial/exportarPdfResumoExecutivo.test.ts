@@ -23,17 +23,44 @@ function criarDossie(): DossieVivo
 
 describe('PDF do resumo executivo', () =>
 {
-  it('gera duas páginas A4 retrato, com desenho vetorial e sem imagens ou travessões', async () =>
+  it('cabe em 4 ou 5 páginas, com os 4 gráficos vetoriais e sem imagem, travessão ou texto longo', async () =>
   {
     const { jsPDF } = await import('jspdf');
     const dossie = criarDossie();
-    const { doc, textos } = montarPdfResumoExecutivo(jsPDF, fontes, dossie, gerarResumoExecutivoPadrao(dossie), false);
-    expect(doc.getNumberOfPages()).toBe(2);
+    const resumo = gerarResumoExecutivoPadrao(dossie);
+    resumo.resumoDireto = `${'Entrega da janela atual dentro do teto seguro. '.repeat(12)}MARCA_CORTADA`;
+    const { doc, textos, paginasGraficos } = montarPdfResumoExecutivo(jsPDF, fontes, dossie, resumo, false);
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(4);
+    expect(doc.getNumberOfPages()).toBeLessThanOrEqual(5);
+    doc.setPage(1);
     expect(doc.internal.pageSize.getWidth()).toBeLessThan(doc.internal.pageSize.getHeight());
-    const fluxo = (doc as unknown as { internal: { pages: string[][] } }).internal.pages.slice(1).flat().join('\n');
-    for (const op of [' re\n', '\nf\n', '\nS\n', '\nBT\n', ' Tj\n']) expect(fluxo).toContain(op);
-    expect(doc.output()).not.toMatch(/\/Subtype\s*\/Image/);
-    expect([...textos, doc.output()].join('\n')).not.toMatch(/[—–]/);
+    doc.setPage(doc.getNumberOfPages());
+    expect(doc.internal.pageSize.getWidth()).toBeLessThan(doc.internal.pageSize.getHeight());
+
+    const paginas = (doc as unknown as { internal: { pages: string[][] } }).internal.pages;
+    for (const grafico of ['capacidade', 'linhaTempo', 'gantt', 'kanban'] as const)
+    {
+      expect(paginasGraficos[grafico].length, grafico).toBeGreaterThan(0);
+      for (const n of paginasGraficos[grafico])
+      {
+        const conteudo = paginas[n]!.join('\n');
+        for (const op of [' re\n', '\nf\n', '\nS\n', '\nBT\n', ' Tj\n']) expect(conteudo, `${grafico} ${op}`).toContain(op);
+      }
+    }
+    for (const n of [...paginasGraficos.linhaTempo, ...paginasGraficos.gantt, ...paginasGraficos.kanban])
+    {
+      doc.setPage(n);
+      expect(doc.internal.pageSize.getWidth()).toBeGreaterThan(doc.internal.pageSize.getHeight());
+    }
+
+    const bruto = doc.output();
+    expect(bruto).not.toMatch(/\/Subtype\s*\/Image/);
+    expect(bruto).not.toMatch(/\/XObject\s*<<\s*\/[A-Za-z]/);
+    expect([...textos, bruto].join('\n')).not.toMatch(/[—–]/);
     expect(textos.join('\n')).toContain('Mariana Coutinho');
+    expect(textos.join('\n')).toContain('Conta real do tempo');
+    expect(textos.join('\n')).toContain('O que manter, adiantar ou adiar');
+    expect(textos.join('\n')).not.toContain('MARCA_CORTADA');
+    expect(textos.join('\n')).not.toMatch(/Como as contas foram feitas|Diretrizes de direcionamento/);
   });
 });

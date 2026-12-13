@@ -19,7 +19,6 @@
     gerarParecerAgente,
     gerarResumoExecutivoPadrao,
     montarDadosResumoExecutivo,
-    exportarPdfResumoExecutivoCliente,
     mesmoResponsavelDossie,
     planejarReorganizacao,
     storeDossie,
@@ -121,7 +120,6 @@
   const resumoPadrao = $derived(dossie ? gerarResumoExecutivoPadrao(dossie) : undefined);
   const resumoDiretoria = $derived(dossie ? (dossie.resumoExecutivo?.atualizadoManualmente ? dossie.resumoExecutivo : resumoPadrao!) : undefined);
   let refinandoResumo = $state(false);
-  let menuExportacaoAberto = $state(false);
 
   const resumoExibido = $derived(
     dossie?.narrativaExecutiva.resumoCenarioEditado?.trim() || parecer?.resumoCenario || '',
@@ -491,9 +489,9 @@
       const arquivo = await exportarPdfDossieCliente({
         dossie,
         parecer,
-        resumoExibido,
+        resumoExibido: resumoDiretoria?.resumoDireto || resumoExibido,
         itensOrdenados,
-        profundidade: 'completa',
+        profundidade: 'diretoria',
       });
       avisoTopo = `PDF vetorial baixado: ${arquivo}`;
     }
@@ -536,14 +534,6 @@
     finally { refinandoResumo = false; }
   }
 
-  async function exportarResumoExecutivo(): Promise<void>
-  {
-    if (!dossie || !resumoDiretoria || exportandoPdf) return;
-    exportandoPdf = true; menuExportacaoAberto = false;
-    try { avisoTopo = `PDF baixado: ${await exportarPdfResumoExecutivoCliente(dossie, resumoDiretoria)}`; }
-    catch (e) { avisoTopo = e instanceof Error ? `Falha ao gerar PDF: ${e.message}` : 'Não foi possível gerar o PDF.'; }
-    finally { exportandoPdf = false; }
-  }
 </script>
 
 <svelte:window onkeydown={atalhoTeclado} />
@@ -617,15 +607,9 @@
             </div>
           {/if}
         </div>
-        <div class="menu-acoes">
-          <IconButton label="Exportar PDF" size="compact" variant="ghost" disabled={exportandoPdf} expanded={menuExportacaoAberto} onclick={() => (menuExportacaoAberto = !menuExportacaoAberto)}>
-            {#snippet icon()}<Icon name="pdf" />{/snippet}
-          </IconButton>
-          {#if menuExportacaoAberto}<div class="painel-acoes" role="menu">
-            <button type="button" role="menuitem" class="item-menu" onclick={exportarResumoExecutivo}>PDF Resumo Executivo (2 págs)</button>
-            <button type="button" role="menuitem" class="item-menu" onclick={() => { menuExportacaoAberto = false; void exportarPdf(); }}>PDF Dossiê Completo (com Gantt e Kanban)</button>
-          </div>{/if}
-        </div>
+        <IconButton label="Exportar PDF" size="compact" variant="ghost" disabled={exportandoPdf} onclick={() => void exportarPdf()}>
+          {#snippet icon()}<Icon name="pdf" />{/snippet}
+        </IconButton>
       </div>
     </header>
 

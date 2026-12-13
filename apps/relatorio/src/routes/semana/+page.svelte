@@ -14,6 +14,10 @@
   import { montarMotorProbabilistico } from '#lib/previsao/motorProbabilistico.ts';
   import PrevisaoOndas from '#lib/previsao/PrevisaoOndas.svelte';
   import { retornosItens, retornosResumo, sincronizarRetornosComDados, type ItemRetornoSemana } from '#lib/retornosResumo.svelte.ts';
+  import { dossieDaFila } from '#lib/dossie/dossieDaFila.ts';
+  import { gerarParecerAgente } from '#lib/dossie/agenteDecisao.ts';
+  import { exportarPdfDossieCliente } from '#lib/dossie/exportarPdfDossie.ts';
+  import { gerarResumoExecutivoPadrao } from '#lib/dossie/resumoExecutivo.ts';
   import { analisarSemana } from '#lib/semana/analiseSemanal.ts';
   import { fotoAnteriorDoProjeto } from '#lib/governanca/classificacao.ts';
   import { dataCurta } from '#lib/semana.ts';
@@ -326,6 +330,44 @@
       erroRetorno = textoDoErro(falha);
     }
   }
+
+  let exportandoPdf = $state(false);
+  let avisoPdf = $state('');
+
+  async function exportarPdfEnxuto(): Promise<void>
+  {
+    if (exportandoPdf) return;
+    exportandoPdf = true;
+    avisoPdf = '';
+    try
+    {
+      const dossie = dossieDaFila({
+        projeto,
+        semana,
+        sexta,
+        cards: cardsComEtapas,
+        pessoas: dados.pessoas,
+      });
+      const parecer = gerarParecerAgente(dossie);
+      const resumo = gerarResumoExecutivoPadrao(dossie);
+      const arquivo = await exportarPdfDossieCliente({
+        dossie,
+        parecer,
+        resumoExibido: resumo.resumoDireto,
+        itensOrdenados: dossie.ordemCodigos.map((codigo) => dossie.itens[codigo]!).filter(Boolean),
+        profundidade: 'diretoria',
+      });
+      avisoPdf = `PDF baixado: ${arquivo}`;
+    }
+    catch (falha)
+    {
+      avisoPdf = textoDoErro(falha);
+    }
+    finally
+    {
+      exportandoPdf = false;
+    }
+  }
 </script>
 
 <svelte:head><title>Semana · OrbisOS</title></svelte:head>
@@ -359,12 +401,17 @@
         <Icon name="copy" />
         Link ao vivo
       </Button>
-      <Button variant="secondary" onclick={() => (gavetaPdf = true)}>
+      <Button variant="secondary" disabled={exportandoPdf} onclick={() => void exportarPdfEnxuto()}>
         <Icon name="pdf" />
-        Exportar PDF (Gestão)
+        Exportar PDF
+      </Button>
+      <Button variant="ghost" size="compact" onclick={() => (gavetaPdf = true)}>
+        Planilha
       </Button>
     </div>
   </header>
+
+  {#if avisoPdf}<p class="nota" role="status">{avisoPdf}</p>{/if}
 
   <GavetasSaida {dados} {semana} {sexta} {projeto} {foto} {cards} bind:gavetaPdf bind:gavetaLinkVivo {gravarAgora} />
 

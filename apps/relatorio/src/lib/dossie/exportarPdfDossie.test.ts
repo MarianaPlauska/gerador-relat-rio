@@ -93,6 +93,8 @@ describe('auditoria do stream PDF', () =>
       doc.setPage(n);
       return doc.internal.pageSize.getWidth() > doc.internal.pageSize.getHeight();
     };
+    expect(doc.getNumberOfPages()).toBeLessThanOrEqual(5);
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(4);
     expect(paginasGraficos.capacidade.every((n) => !paisagem(n))).toBe(true);
     for (const n of [...paginasGraficos.linhaTempo, ...paginasGraficos.gantt, ...paginasGraficos.kanban]) expect(paisagem(n)).toBe(true);
     expect(paisagem(doc.getNumberOfPages())).toBe(false);

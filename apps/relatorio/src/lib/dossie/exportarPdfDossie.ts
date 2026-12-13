@@ -1,31 +1,15 @@
 import type { jsPDF } from 'jspdf';
 import { semAcento } from '@supervisao/core';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
-import {
-  classificarComplexidade,
-  classificarNivelEntrega,
-  classificarPrioridade,
-  explicarMetodologia,
-  gerarDiretrizesPorPessoa,
-  type ParecerAgente,
-} from './agenteDecisao.ts';
+import { mesmoResponsavelDossie, type ParecerAgente } from './agenteDecisao.ts';
 import { formatarDataBrDossie } from './parserAvantExpandido.ts';
 import { OPACIDADE_SECUNDARIA, PALETA_IMPRESSAO as P, type Cena } from './pdfVetorial/cena.ts';
 import { desenharCena, type FamiliasPdf } from './pdfVetorial/desenharCena.ts';
 import { carregarFontesPdf, registrarFontesPdf, type FontesPdf } from './pdfVetorial/fontesPdf.ts';
 import { cenaMarcaOrbis, graficoCapacidade, graficoGantt, graficoKanban, graficoLinhaTempo } from './pdfVetorial/graficos.ts';
-import { janelasDasOndas, ondaExecutivaDoItem, resumirOndas, ROTULOS_ONDA_EXECUTIVA } from './pdfVetorial/ondas.ts';
-import { decisoesBinarias, matrizTradeOffs, sintetizarOndas } from './pdfVetorial/sinteseExecutiva.ts';
-import {
-  ROTULOS_COMPLEXIDADE,
-  ROTULOS_NIVEL_ENTREGA,
-  ROTULOS_PRIORIDADE,
-  type AlertaAnotacaoDossie,
-  type DossieVivo,
-  type ItemDossie,
-  type NivelComplexidade,
-  type NivelEntrega,
-} from './typesDossie.ts';
+import { cargaPorPessoaNaJanela, resumirOndas } from './pdfVetorial/ondas.ts';
+import { gerarResumoExecutivoPadrao } from './resumoExecutivo.ts';
+import type { AlertaAnotacaoDossie, DossieVivo, ItemDossie } from './typesDossie.ts';
 
 export const AUTORA_DOSSIE = 'Mariana Coutinho';
 
@@ -87,9 +71,8 @@ export function montarPdfDossie(
   compress = true,
 ): DocumentoPdfDossie
 {
-  const { dossie, parecer, resumoExibido, itensOrdenados, profundidade } = opcoes;
+  const { dossie, resumoExibido } = opcoes;
   const anotacoes = dossie.narrativaExecutiva.anotacoesAplicadas;
-  const analiseAnotacoes = opcoes.analiseAnotacoes ?? anotacoes;
   const doc = new JsPdf({ orientation: 'portrait', unit: 'pt', format: 'a4', compress });
   const familias: FamiliasPdf = registrarFontesPdf(doc, fontes);
   const textos: string[] = [];
@@ -180,72 +163,79 @@ export function montarPdfDossie(
     `Projeto ${dossie.projeto} · ${dossie.periodo} · Posição de ${formatarDataBrDossie(dossie.dataReferencia)} · Versão ${dossie.versaoAtual} · Elaborado por ${AUTORA_DOSSIE}`,
     { tam: 8.4, op: OPACIDADE_SECUNDARIA, apos: 6 },
   );
-  if (resumoExibido.trim()) escrever(resumoExibido, { tam: 9.4, apos: 4 });
+  if (resumoExibido.trim())
+  {
+    secao('Resumo direto');
+    const linhasResumo = (doc.splitTextToSize(textoSeguroPdfDossie(resumoExibido), larguraUtil()) as string[]).slice(0, 3);
+    for (const linhaResumo of linhasResumo) escrever(linhaResumo, { tam: 9.4, apos: 1 });
+  }
   if (anotacoes?.movidos.length)
   {
     escrever(`Ajustes da reunião de ${formatarDataBrDossie(anotacoes.aplicadaEm)} aplicados ao cronograma: ${anotacoes.movidos.join(', ')}.`, { tam: 8.8, apos: 4 });
   }
 
-  const resumo = resumirOndas(dossie);
-  secao('Síntese decisória por onda');
-  const corStatus = { ok: P.seguro, atencao: P.atencao, estouro: P.estouro } as const;
-  for (const linha of sintetizarOndas(dossie, resumo))
+  const carga = cargaPorPessoaNaJanela(dossie);
+  const meta = dossie.parametros.metaConfiancaPct ?? 85;
+  const diasLivres = Math.round(carga.diasUteis * (1 - dossie.parametros.reservaSuportePct / 100) * 10) / 10;
+  const tempoSeguro = Math.round(carga.diasUteis * (meta / 100) * 10) / 10;
+  secao('Conta real do tempo');
+  const contas = [
+    ['Dias úteis reais', String(carga.diasUteis)],
+    [`Tempo seguro (${meta}%)`, String(tempoSeguro)],
+    ['Fatia do suporte', `${dossie.parametros.reservaSuportePct}%`],
+    ['Dias livres para projetos', String(diasLivres)],
+  ];
+  const colGrade = larguraUtil() / 2;
+  const yGrade = y;
+  contas.forEach(([rotulo, valor], indice) =>
   {
-    garantir(26);
-    doc.setFillColor(corStatus[linha.status]);
-    doc.rect(MARGEM, y + 2.5, 6, 6, 'F');
-    escrever(linha.rotulo, { tam: 9.2, peso: 'bold', recuo: 12, apos: 0 });
-    escrever(linha.frase, { tam: 8.8, recuo: 12, apos: 5 });
-  }
-
-  secao('Decisões pendentes da gestão');
-  const decisoes = decisoesBinarias(dossie, analiseAnotacoes, resumo);
-  if (!decisoes.length) escrever('Nenhuma decisão pendente: o plano cabe na capacidade sem trocas.', { tam: 8.8, op: OPACIDADE_SECUNDARIA });
-  decisoes.forEach((d, i) =>
-  {
-    escrever(`${i + 1}. ${d.pergunta}`, { tam: 8.9, peso: 'bold', apos: 1 });
-    escrever(`Opção A: ${d.opcaoA}`, { tam: 8.6, recuo: 12, apos: 0 });
-    escrever(`Opção B: ${d.opcaoB}`, { tam: 8.6, recuo: 12, apos: 5 });
-  });
-
-  secao('Matriz de trocas (1 para 1)');
-  const trocas = matrizTradeOffs(dossie);
-  if (!trocas.length) escrever('Nenhuma troca necessária para manter cada pessoa em até 85% da capacidade planejável.', { tam: 8.8, op: OPACIDADE_SECUNDARIA });
-  else
-  {
-    const colunas = [
-      { titulo: 'Pessoa', x: 0, w: 58 },
-      { titulo: 'Entra', x: 62, w: 128 },
-      { titulo: 'Sai', x: 194, w: 150 },
-      { titulo: 'Efeito', x: 348, w: larguraUtil() - 348 },
-    ];
-    garantir(20);
-    doc.setFillColor(P.estrutura);
-    opacidade(0.35);
-    doc.rect(MARGEM, y, larguraUtil(), 15, 'F');
-    opacidade(1);
-    fonte('bold', 7.6);
+    const x = MARGEM + (indice % 2) * colGrade;
+    const linhaY = yGrade + Math.floor(indice / 2) * 22;
+    fonte('normal', 8);
+    opacidade(OPACIDADE_SECUNDARIA);
     doc.setTextColor(P.tinta);
-    for (const c of colunas) doc.text(c.titulo, MARGEM + c.x + 3, y + 10.5);
-    y += 18;
-    for (const t of trocas)
-    {
-      fonte('normal', 8.2);
-      const celulas = [t.pessoa, t.entra, t.sai, t.efeito].map((v, i) => doc.splitTextToSize(textoSeguroPdfDossie(v), colunas[i]!.w - 4) as string[]);
-      const h = Math.max(...celulas.map((c) => c.length)) * 10.6 + 4;
-      garantir(h);
-      celulas.forEach((linhas, i) => linhas.forEach((l, k) => doc.text(l, MARGEM + colunas[i]!.x + 3, y + 8.6 + k * 10.6)));
-      y += h;
-      doc.setDrawColor(P.estrutura);
-      doc.setLineWidth(0.4);
-      doc.line(MARGEM, y - 1.5, MARGEM + larguraUtil(), y - 1.5);
-    }
+    doc.text(rotulo ?? '', x, linhaY + 8);
+    opacidade(1);
+    fonte('bold', 11);
+    doc.text(valor ?? '', x + colGrade - 12, linhaY + 8, { align: 'right' });
+  });
+  y = yGrade + 48;
+
+  secao('Retrato da equipe');
+  const colunasEquipe = [0, 128, 198, 262, 338, 430];
+  const cabecalhoEquipe = ['Responsável', 'Já entregou', 'Em aberto', 'Tempo comum', `Tempo seguro (${meta}%)`, 'Críticas/Altas'];
+  fonte('bold', 7.2);
+  doc.setTextColor(P.tinta);
+  cabecalhoEquipe.forEach((rotulo, indice) => doc.text(rotulo, MARGEM + (colunasEquipe[indice] ?? 0), y + 8));
+  y += 16;
+  for (const pessoa of carga.pessoas)
+  {
+    const dela = Object.values(dossie.itens).filter((item) => mesmoResponsavelDossie(item.responsavel, pessoa.nome));
+    const entregues = dela.filter((item) => /conclu|resolv/i.test(item.statusOriginal)).length;
+    const abertos = dela.length - entregues;
+    const criticas = dela.filter((item) => /critic|alta/i.test(item.prioridadeOriginal ?? '')).length;
+    const valores = [
+      pessoa.nome.split(' ')[0] ?? pessoa.nome,
+      String(entregues),
+      String(abertos),
+      `${fmt(pessoa.capacidadeTotal)}h`,
+      `${fmt(pessoa.capacidadePlanejavel)}h`,
+      String(criticas),
+    ];
+    fonte('normal', 8);
+    valores.forEach((valor, indice) => doc.text(valor, MARGEM + (colunasEquipe[indice] ?? 0), y + 8));
+    y += 13;
   }
 
   const capacidade = graficoCapacidade(dossie, larguraUtil());
-  secao('Capacidade por pessoa em dezembro');
-  garantir(capacidade.altura);
-  cena(capacidade, 'capacidade');
+  secao('Capacidade por pessoa');
+  let escalaCapacidade = (limiteY() - y) / capacidade.altura;
+  if (escalaCapacidade < 0.55)
+  {
+    novaPagina('portrait');
+    escalaCapacidade = Math.min(1, (limiteY() - y) / capacidade.altura);
+  }
+  cena(capacidade, 'capacidade', Math.min(1, escalaCapacidade));
 
   // Páginas 2 a 4 (paisagem): linha do tempo, Gantt por onda e kanban.
   novaPagina('landscape');
@@ -253,140 +243,67 @@ export function montarPdfDossie(
   const linhaTempo = graficoLinhaTempo(dossie, larguraUtil());
   cena(linhaTempo, 'linhaTempo', Math.min(1, (limiteY() - y) / linhaTempo.altura));
 
-  const paginasGantt = graficoGantt(dossie, larguraUtil());
-  paginasGantt.forEach((c, i) =>
-  {
-    novaPagina('landscape');
-    tituloPaisagem(
-      `Cronograma por onda${paginasGantt.length > 1 ? ` (${i + 1} de ${paginasGantt.length})` : ''}`,
-      'Barras pela data de início e prazo do AVANT. "!" indica data inválida; "Dep." indica dependência de terceiro.',
-    );
-    cena(c, 'gantt', Math.min(1, (limiteY() - y) / c.altura));
-  });
-
   novaPagina('landscape');
-  tituloPaisagem('Kanban executivo por onda', 'Teto seguro: quantas entregas cabem na janela com 85% de confiança.');
-  cena(graficoKanban(dossie, larguraUtil(), limiteY() - y - 20), 'kanban');
+  tituloPaisagem('Gantt e kanban por onda', 'Início e vencimento na barra. O kanban mostra o teto seguro da janela.');
+  const gantt = graficoGantt(dossie, larguraUtil(), 8)[0];
+  const faixa = Math.max(160, (limiteY() - y) / 2 - 8);
+  if (gantt) cena(gantt, 'gantt', Math.min(1, faixa / gantt.altura));
+  cena(graficoKanban(dossie, larguraUtil(), Math.max(140, limiteY() - y - 8)), 'kanban');
 
-  // Página 5 em diante (retrato): diretrizes, tabela completa e metodologia.
   novaPagina('portrait');
-  secao('Diretrizes de direcionamento por pessoa');
-  for (const d of gerarDiretrizesPorPessoa(dossie))
+  secao('O que manter, adiantar ou adiar');
+  const ondas = resumirOndas(dossie);
+  const acaoDe = (onda: string) => onda === 'DEZ' ? 'Manter' : onda === 'VIRADA' ? 'Adiantar' : 'Adiar';
+  const linhasDecisao = ondas.flatMap((onda) => onda.itens.slice(0, 2).map((item) => ({
+    fazer: acaoDe(onda.onda),
+    tarefa: item.codigo,
+    prazo: formatarDataBrDossie(item.vencimento).slice(0, 5) || 'Sem data',
+    motivo: textoSeguroPdfDossie(item.notaDecisao || item.titulo || 'Capacidade da janela').slice(0, 80),
+  }))).slice(0, 8);
+  const colunasDecisao = [0, 78, 168, 236];
+  const cabecalhoDecisao = ['O que fazer', 'Tarefas AVANT', 'Novo prazo', 'Motivo'];
+  fonte('bold', 8);
+  doc.setTextColor(P.tinta);
+  cabecalhoDecisao.forEach((rotulo, indice) => doc.text(rotulo, MARGEM + (colunasDecisao[indice] ?? 0), y + 8));
+  y += 14;
+  if (!linhasDecisao.length) escrever('Nenhuma tarefa na base desta versão.', { tam: 8.4, apos: 2 });
+  for (const linha of linhasDecisao)
   {
-    escrever(`${d.nome} · ${fmt(d.horasProjetadas)} h de ${fmt(d.capacidadeHoras)} h (${d.percentualUso}%, ${d.rotuloStatus})`, { tam: 9, peso: 'bold', apos: 1 });
-    const niveis = (Object.keys(ROTULOS_NIVEL_ENTREGA) as NivelEntrega[]).map((n) => `${ROTULOS_NIVEL_ENTREGA[n]}: ${d.porNivel[n]}`).join(' · ');
-    const complexidades = (Object.keys(ROTULOS_COMPLEXIDADE) as NivelComplexidade[])
-      .map((c) => `${ROTULOS_COMPLEXIDADE[c].toLowerCase()} ${d.porComplexidade[c]}`)
-      .join(', ');
-    escrever(`${d.totalEntregas} entregas · ${niveis} · Complexidade ${complexidades}`, { tam: 8, op: OPACIDADE_SECUNDARIA, recuo: 8, apos: 1 });
-    escrever(`Diretriz: ${d.diretriz}`, { tam: 8.6, recuo: 8, apos: 6 });
-  }
-  const aplicadas = dossie.narrativaExecutiva.diretrizesAplicadas ?? [];
-  if (aplicadas.length)
-  {
-    escrever('Diretrizes da supervisão aplicadas ao cronograma', { tam: 9, peso: 'bold', apos: 1 });
-    for (const registro of aplicadas) escrever(`· ${registro}`, { tam: 8.4, recuo: 8, apos: 2 });
+    const motivo = (doc.splitTextToSize(linha.motivo, larguraUtil() - (colunasDecisao[3] ?? 0)) as string[])[0] ?? '';
+    const valores = [linha.fazer, linha.tarefa, linha.prazo, motivo];
+    fonte('normal', 8);
+    valores.forEach((valor, indice) => doc.text(textoSeguroPdfDossie(valor), MARGEM + (colunasDecisao[indice] ?? 0), y + 8));
+    y += 12;
   }
 
-  if (profundidade === 'completa' && itensOrdenados.length)
+  secao('Plano de ação');
+  const plano = gerarResumoExecutivoPadrao(dossie);
+  const metade = larguraUtil() / 2;
+  const parteA = plano.regrasOperacao.protecao.slice(0, 4);
+  const parteB = plano.regrasOperacao.suporteAlinhamento.slice(0, 4);
+  const yPlano = y;
+  fonte('bold', 9);
+  doc.text('Parte A, fechar a janela atual', MARGEM, yPlano + 9);
+  doc.text('Parte B, puxar o principal da próxima janela', MARGEM + metade + 8, yPlano + 9);
+  const escreverParte = (itens: string[], x: number) =>
   {
-    const janelas = janelasDasOndas(dossie);
-    secao('Detalhamento das demandas');
-    const COL = {
-      codigo: { x: 2, w: 44 },
-      demanda: { x: 48, w: 128 },
-      onda: { x: 180, w: 68 },
-      prioridade: { x: 252, w: 48 },
-      complexidade: { x: 302, w: 64 },
-      responsavel: { x: 370, w: 66 },
-      horas: { x: 440, w: 34 },
-      prazo: { x: 478, w: 36 },
-    } as const;
-    const LINHA = 9.6;
-    const cabecalho = () =>
+    let linhaY = yPlano + 24;
+    fonte('normal', 8);
+    for (const item of itens)
     {
-      doc.setFillColor(P.estrutura);
-      opacidade(0.35);
-      doc.rect(MARGEM, y, larguraUtil(), 16, 'F');
-      opacidade(1);
-      fonte('bold', 6.8);
-      doc.setTextColor(P.tinta);
-      const titulos: Array<[keyof typeof COL, string]> = [
-        ['codigo', 'CÓDIGO'], ['demanda', 'DEMANDA'], ['onda', 'ONDA'], ['prioridade', 'PRIORIDADE'],
-        ['complexidade', 'COMPLEXIDADE'], ['responsavel', 'RESPONSÁVEL'], ['horas', 'HORAS'], ['prazo', 'PRAZO'],
-      ];
-      for (const [chave, titulo] of titulos) doc.text(titulo, MARGEM + COL[chave].x, y + 10.8);
-      y += 20;
-    };
-    const quebrar = (texto: string, w: number, tam: number, peso: 'normal' | 'bold' = 'normal') =>
-    {
-      fonte(peso, tam);
-      return doc.splitTextToSize(textoSeguroPdfDossie(texto), w) as string[];
-    };
-    garantir(40);
-    cabecalho();
-    for (const item of itensOrdenados)
-    {
-      const titulo = quebrar(item.titulo, COL.demanda.w, 7.8);
-      const nota = item.anomaliaData || item.bloqueioExterno || item.notaDecisao || '';
-      const notaLinhas = nota ? quebrar(nota, COL.demanda.w, 6.9) : [];
-      const onda = quebrar(ROTULOS_ONDA_EXECUTIVA[ondaExecutivaDoItem(item, janelas)], COL.onda.w, 7.4);
-      const resp = quebrar(item.responsavel || 'Sem dono', COL.responsavel.w, 7.4);
-      const prioridade = quebrar(ROTULOS_PRIORIDADE[classificarPrioridade(item)], COL.prioridade.w, 7.4);
-      const complexidade = quebrar(ROTULOS_COMPLEXIDADE[classificarComplexidade(item)], COL.complexidade.w, 7.4);
-      const nivel = quebrar(ROTULOS_NIVEL_ENTREGA[classificarNivelEntrega(item)], COL.complexidade.w, 6.6);
-      const linhas = Math.max(titulo.length + notaLinhas.length, onda.length, resp.length, prioridade.length, complexidade.length + nivel.length);
-      const h = Math.max(18, linhas * LINHA + 7);
-      if (y + h > limiteY())
-      {
-        novaPagina('portrait');
-        cabecalho();
-      }
-      const yb = y + 9;
-      const escreverEm = (ls: string[], x: number, y0: number) => ls.forEach((l, i) => doc.text(l, MARGEM + x, y0 + i * LINHA));
-
-      doc.setFont(familias.mono, familias.monoTemNegrito ? 'bold' : 'normal');
-      doc.setFontSize(6.8);
-      doc.setTextColor(P.tinta);
-      doc.text(textoSeguroPdfDossie(item.codigo), MARGEM + COL.codigo.x, yb);
-      fonte('normal', 7.8);
-      escreverEm(titulo, COL.demanda.x, yb);
-      if (notaLinhas.length)
-      {
-        fonte('normal', 6.9);
-        doc.setTextColor(item.anomaliaData ? P.estouro : P.tinta);
-        if (!item.anomaliaData) opacidade(OPACIDADE_SECUNDARIA);
-        escreverEm(notaLinhas, COL.demanda.x, yb + titulo.length * LINHA);
-        opacidade(1);
-        doc.setTextColor(P.tinta);
-      }
-      fonte('normal', 7.4);
-      escreverEm(onda, COL.onda.x, yb);
-      escreverEm(resp, COL.responsavel.x, yb);
-      doc.setTextColor(classificarPrioridade(item) === 'critica' ? P.estouro : P.tinta);
-      escreverEm(prioridade, COL.prioridade.x, yb);
-      doc.setTextColor(P.tinta);
-      escreverEm(complexidade, COL.complexidade.x, yb);
-      fonte('normal', 6.6);
-      opacidade(OPACIDADE_SECUNDARIA);
-      escreverEm(nivel, COL.complexidade.x, yb + complexidade.length * LINHA);
-      opacidade(1);
-      fonte('normal', 7.4);
-      doc.text(`${fmt((item.horasNominais ?? 0) * dossie.parametros.fatorMargem)} h`, MARGEM + COL.horas.x, yb);
-      doc.text(formatarDataBrDossie(item.vencimento).slice(0, 5) || 'Sem data', MARGEM + COL.prazo.x, yb);
-      y += h;
-      doc.setDrawColor(P.estrutura);
-      doc.setLineWidth(0.4);
-      doc.line(MARGEM, y - 2, MARGEM + larguraUtil(), y - 2);
+      const frase = (doc.splitTextToSize(textoSeguroPdfDossie(item), metade - 16) as string[])[0] ?? '';
+      doc.text(frase, x, linhaY);
+      linhaY += 12;
     }
-  }
+    return linhaY;
+  };
+  y = Math.max(escreverParte(parteA, MARGEM), escreverParte(parteB, MARGEM + metade + 8)) + 4;
 
-  secao('Como as contas foram feitas');
-  for (const m of explicarMetodologia(parecer, dossie.parametros))
+  secao('Confirmações pendentes da gestão');
+  for (const item of plano.confirmacoesGestao.slice(0, 3))
   {
-    escrever(m.titulo, { tam: 9, peso: 'bold', apos: 1 });
-    escrever(m.conta, { tam: 8.4, recuo: 8, apos: 1 });
-    escrever(m.porque, { tam: 8.4, recuo: 8, op: OPACIDADE_SECUNDARIA, apos: 6 });
+    const frase = (doc.splitTextToSize(textoSeguroPdfDossie(item), larguraUtil()) as string[])[0] ?? '';
+    escrever(frase, { tam: 8.2, apos: 1 });
   }
 
   const total = doc.getNumberOfPages();
@@ -400,7 +317,7 @@ export function montarPdfDossie(
     fonte('normal', 7.2);
     doc.setTextColor(P.tinta);
     opacidade(OPACIDADE_SECUNDARIA);
-    doc.text(textoSeguroPdfDossie(`OrbisOS · ${dossie.titulo} · ${dossie.versaoAtual} · Elaborado por ${AUTORA_DOSSIE}`), MARGEM, yRodape);
+    doc.text('PL Brasil Health & Safety · Equipe DEV/KITU · Elaborado por Mariana Coutinho', MARGEM, yRodape);
     doc.text(`Página ${p} de ${total}`, largura() - MARGEM, yRodape, { align: 'right' });
     opacidade(1);
   }
