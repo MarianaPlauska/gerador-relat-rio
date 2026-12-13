@@ -108,6 +108,14 @@ export interface NarrativaExecutivaDossie
   anotacoesAplicadas?: AnotacoesAplicadasDossie;
 }
 
+export interface ResumoExecutivoDossie
+{
+  resumoDireto: string;
+  confirmacoesGestao: string[];
+  regrasOperacao: { protecao: string[]; suporteAlinhamento: string[] };
+  atualizadoManualmente: boolean;
+}
+
 export interface AlertaAnotacaoDossie
 {
   tipo: string;
@@ -134,6 +142,7 @@ export interface DossieVivo
   rotuloVersaoAtual?: string;
   parametros: ParametrosSimulacao;
   narrativaExecutiva: NarrativaExecutivaDossie;
+  resumoExecutivo?: ResumoExecutivoDossie;
   equipe: CapacidadePessoaDossie[];
   itens: Record<string, ItemDossie>;
   ordemCodigos: string[];

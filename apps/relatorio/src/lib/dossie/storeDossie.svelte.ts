@@ -32,6 +32,7 @@ import {
   type NarrativaExecutivaDossie,
   type OndaDossie,
   type ParametrosSimulacao,
+  type ResumoExecutivoDossie,
   type ResumoImportacaoAvant,
   type RevisaoDossie,
 } from './typesDossie.ts';
@@ -836,6 +837,27 @@ class StoreDossieVivo
       higienizada.observacoesGestao = limparTexto(parcial.observacoesGestao);
     }
     doc.narrativaExecutiva = higienizada;
+    this.agendarAutosave();
+  }
+
+  atualizarResumoExecutivoDossie(resumo: ResumoExecutivoDossie): void
+  {
+    const doc = this.estado.ativo;
+    if (!doc || somenteLeitura()) return;
+    const higienizado: ResumoExecutivoDossie = {
+      resumoDireto: limparTexto(resumo.resumoDireto).replace(/[—–]/g, '-'),
+      confirmacoesGestao: resumo.confirmacoesGestao.map((linha) => limparTexto(linha).replace(/[—–]/g, '-')).filter(Boolean),
+      regrasOperacao: {
+        protecao: resumo.regrasOperacao.protecao.map((linha) => limparTexto(linha).replace(/[—–]/g, '-')).filter(Boolean),
+        suporteAlinhamento: resumo.regrasOperacao.suporteAlinhamento.map((linha) => limparTexto(linha).replace(/[—–]/g, '-')).filter(Boolean),
+      },
+      atualizadoManualmente: resumo.atualizadoManualmente,
+    };
+    const antes = JSON.stringify(doc.resumoExecutivo ?? {});
+    const depois = JSON.stringify(higienizado);
+    if (antes === depois) return;
+    this.registrarLog('narrativa', antes, depois, { justificativa: 'Resumo executivo do dossiê atualizado.' });
+    doc.resumoExecutivo = higienizado;
     this.agendarAutosave();
   }
 

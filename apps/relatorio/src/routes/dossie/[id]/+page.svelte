@@ -17,6 +17,9 @@
     formatarDataBrDossie,
     gerarDiretrizesPorPessoa,
     gerarParecerAgente,
+    gerarResumoExecutivoPadrao,
+    montarDadosResumoExecutivo,
+    exportarPdfResumoExecutivoCliente,
     mesmoResponsavelDossie,
     planejarReorganizacao,
     storeDossie,
@@ -38,6 +41,7 @@
   import ParametrosDossie from '#lib/dossie/ParametrosDossie.svelte';
   import KanbanOndas from '#lib/dossie/KanbanOndas.svelte';
   import { Button, Icon, IconButton, SegmentedControl, Select, SideDrawer } from '#lib/ui/index.ts';
+  import RelatorioExecutivo from '#lib/dossie/RelatorioExecutivo.svelte';
 
   interface PassoSimulacao
   {
@@ -70,7 +74,7 @@
   let objetivo = $state<ObjetivoReorganizacao | undefined>(undefined);
   let passoReorgId = $state<string | undefined>(undefined);
   let objetivoInicializado = false;
-  let visao = $state<'capacidade' | 'raias' | 'gantt' | 'kanban'>('kanban');
+  let visao = $state<'capacidade' | 'raias' | 'gantt' | 'kanban' | 'relatorio'>('kanban');
   let gavetaAuditoria = $state(false);
   let gavetaDiretrizes = $state(false);
   let passoAnotacoesId = $state<string | undefined>(undefined);
@@ -81,6 +85,7 @@
     { id: 'raias', label: 'Raias por pessoa' },
     { id: 'gantt', label: 'Cronograma' },
     { id: 'kanban', label: 'Kanban por onda' },
+    { id: 'relatorio', label: 'Relatório' },
   ];
   let pilhaSimulacoes = $state<PassoSimulacao[]>([]);
 
@@ -113,6 +118,10 @@
   const itensOrdenados = $derived(storeDossie.itensOrdenados);
   const itensPorOnda = $derived(storeDossie.itensPorOnda);
   const parecer = $derived(dossie ? gerarParecerAgente(dossie) : undefined);
+  const resumoPadrao = $derived(dossie ? gerarResumoExecutivoPadrao(dossie) : undefined);
+  const resumoDiretoria = $derived(dossie ? (dossie.resumoExecutivo?.atualizadoManualmente ? dossie.resumoExecutivo : resumoPadrao!) : undefined);
+  let refinandoResumo = $state(false);
+  let menuExportacaoAberto = $state(false);
 
   const resumoExibido = $derived(
     dossie?.narrativaExecutiva.resumoCenarioEditado?.trim() || parecer?.resumoCenario || '',
@@ -445,6 +454,7 @@
     congelando = true;
     try
     {
+      if (resumoDiretoria) storeDossie.atualizarResumoExecutivoDossie(resumoDiretoria);
       const rev = await storeDossie.congelarRevisao(rotuloRevisao);
       if (rev)
       {
@@ -495,6 +505,44 @@
     {
       exportandoPdf = false;
     }
+  }
+
+  function alterarResumoExecutivo(resumo: NonNullable<typeof resumoDiretoria>): void
+  {
+    storeDossie.atualizarResumoExecutivoDossie(resumo);
+  }
+
+  function regerarResumoExecutivo(): void
+  {
+    if (resumoPadrao) storeDossie.atualizarResumoExecutivoDossie(resumoPadrao);
+  }
+
+  async function refinarResumoExecutivo(): Promise<void>
+  {
+    if (!dossie || !resumoDiretoria || refinandoResumo) return;
+    refinandoResumo = true;
+    try
+    {
+      const resposta = await fetch('/api/redigir-executivo', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(montarDadosResumoExecutivo(dossie, resumoDiretoria)),
+      });
+      if (!resposta.ok) return;
+      const texto = await resposta.json() as Partial<typeof resumoDiretoria>;
+      if (typeof texto.resumoDireto !== 'string' || !Array.isArray(texto.confirmacoesGestao) || !texto.regrasOperacao) return;
+      alterarResumoExecutivo({ ...resumoDiretoria, ...texto, atualizadoManualmente: true });
+    }
+    catch { /* mantém a redação determinística atual */ }
+    finally { refinandoResumo = false; }
+  }
+
+  async function exportarResumoExecutivo(): Promise<void>
+  {
+    if (!dossie || !resumoDiretoria || exportandoPdf) return;
+    exportandoPdf = true; menuExportacaoAberto = false;
+    try { avisoTopo = `PDF baixado: ${await exportarPdfResumoExecutivoCliente(dossie, resumoDiretoria)}`; }
+    catch (e) { avisoTopo = e instanceof Error ? `Falha ao gerar PDF: ${e.message}` : 'Não foi possível gerar o PDF.'; }
+    finally { exportandoPdf = false; }
   }
 </script>
 
@@ -569,9 +617,15 @@
             </div>
           {/if}
         </div>
-        <IconButton label="Exportar PDF" size="compact" variant="ghost" disabled={exportandoPdf} onclick={exportarPdf}>
-          {#snippet icon()}<Icon name="pdf" />{/snippet}
-        </IconButton>
+        <div class="menu-acoes">
+          <IconButton label="Exportar PDF" size="compact" variant="ghost" disabled={exportandoPdf} expanded={menuExportacaoAberto} onclick={() => (menuExportacaoAberto = !menuExportacaoAberto)}>
+            {#snippet icon()}<Icon name="pdf" />{/snippet}
+          </IconButton>
+          {#if menuExportacaoAberto}<div class="painel-acoes" role="menu">
+            <button type="button" role="menuitem" class="item-menu" onclick={exportarResumoExecutivo}>PDF Resumo Executivo (2 págs)</button>
+            <button type="button" role="menuitem" class="item-menu" onclick={() => { menuExportacaoAberto = false; void exportarPdf(); }}>PDF Dossiê Completo (com Gantt e Kanban)</button>
+          </div>{/if}
+        </div>
       </div>
     </header>
 
@@ -631,7 +685,9 @@
     {/if}
 
     <section class="area-mesa" aria-label="Quadro de simulação do dossiê">
-      {#if visao === 'kanban'}
+      {#if visao === 'relatorio' && resumoDiretoria}
+        <RelatorioExecutivo {dossie} resumo={resumoDiretoria} aoAlterar={alterarResumoExecutivo} aoRegerar={regerarResumoExecutivo} aoRefinar={refinarResumoExecutivo} refinando={refinandoResumo} />
+      {:else if visao === 'kanban'}
         <KanbanOndas
           {dossie}
           responsaveis={opcoesResponsaveis}
