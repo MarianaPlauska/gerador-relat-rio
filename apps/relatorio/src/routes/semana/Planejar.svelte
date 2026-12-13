@@ -1058,7 +1058,7 @@
     else delete g.extratoApresentadoEm;
     publicarGov();
     registrarMemoriaSemana({
-      dados: $state.snapshot(dados) as Dados,
+      dados,
       semana,
       projeto,
       cards,
@@ -1088,7 +1088,7 @@
     };
     publicarGov();
     registrarMemoriaSemana({
-      dados: $state.snapshot(dados) as Dados,
+      dados,
       semana,
       projeto,
       cards,

@@ -4,6 +4,7 @@ import
   type Ata, type Fluxograma, type MatrizPriorizacao, type Planilha, type RelatorioVivo, type Bloco, type ControleCard, type CriterioOrdenacaoCards, type MarcaCalendario, type Lista, type Modelo, type CorSemaforo, type Pessoa, type PlanoSemana, type Promessa, type RegistroPainel, type Risco, type Snapshot,
 } from '@supervisao/core';
 import { agendarEnvio, baixarImagem, chaveDoEspaco, enviarPendenteAgora, imagemConfirmada, iniciarNuvem, marcarLocal, nuvemPronta, preferirLocalNaSync, sincronizacaoAberta, somenteLeitura } from './nuvem.svelte.ts';
+import type { RegistroMemoriaSemana } from './previsao/memoriaHistorica.ts';
 import { capturasSemImagem, separarImagens } from './imagens.ts';
 
 // o que eu escrevo no relatório de cada foto
@@ -52,6 +53,14 @@ export interface NotasRelatorio
   observacaoEquipe?: string;
   // redação dos blocos, só com números já auditados; a pessoa pode apagar
   redacao?: RedacaoDiretoria;
+  // resumo de segunda/sexta saído da análise da semana; editável, sincronizado com o restante
+  pulso?: {
+    resumo: string;
+    oQueAndou: string;
+    bloqueios: string;
+    chance: string;
+    origem: 'deterministico' | 'ia';
+  };
 }
 
 export interface RedacaoDiretoria
@@ -258,6 +267,8 @@ export interface Dados
   tratativasRetorno?: Record<string, TratativaRetorno>;
   // resumo executivo por projeto e semana, compartilhado pela sincronização geral
   resumosEmailSemana?: Record<string, ResumoEmailSemana>;
+  // memória probabilística da semana, a mesma chave orbis-memoria-historica-semanas, agora na nuvem
+  memoriaHistoricaSemanas?: Record<string, RegistroMemoriaSemana>;
 }
 
 export interface DemandaResumoSemana

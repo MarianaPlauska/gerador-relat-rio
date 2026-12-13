@@ -207,6 +207,26 @@ export function montarRegistroMemoriaSemana(opcoes: {
   };
 }
 
+function mapaEfetivo(dados?: Dados): Record<string, RegistroMemoriaSemana>
+{
+  return { ...lerMapaLocal(), ...(dados?.memoriaHistoricaSemanas ?? {}) };
+}
+
+export function migrarMemoriaLocal(dados: Dados): void
+{
+  const local = lerMapaLocal();
+  const nuvem = dados.memoriaHistoricaSemanas ?? {};
+  const faltam = Object.keys(local).filter((chave) => !(chave in nuvem));
+  if (!faltam.length) return;
+  const mapa = { ...nuvem };
+  for (const chave of faltam)
+  {
+    const registro = local[chave];
+    if (registro) mapa[chave] = registro;
+  }
+  dados.memoriaHistoricaSemanas = mapa;
+}
+
 function lerMapaLocal(): Record<string, RegistroMemoriaSemana>
 {
   if (typeof localStorage === 'undefined') return {};
@@ -247,22 +267,19 @@ export function registrarMemoriaSemana(opcoes: {
 }): RegistroMemoriaSemana
 {
   const registro = montarRegistroMemoriaSemana(opcoes);
-  const mapa = lerMapaLocal();
+  const mapa = mapaEfetivo(opcoes.dados);
   const chave = chaveMemoria(registro.projeto, registro.semana);
   const anterior = mapa[chave];
-  if (anterior && anterior.evento === 'fechamento' && registro.evento === 'congelamento')
-  {
-    return anterior;
-  }
-  mapa[chave] = registro;
+  if (!(anterior && anterior.evento === 'fechamento' && registro.evento === 'congelamento')) mapa[chave] = registro;
+  opcoes.dados.memoriaHistoricaSemanas = mapa;
   gravarMapaLocal(mapa);
-  return registro;
+  return mapa[chave] ?? registro;
 }
 
-export function carregarMemoriaSemanas(projeto?: string): RegistroMemoriaSemana[]
+export function carregarMemoriaSemanas(projeto?: string, dados?: Dados): RegistroMemoriaSemana[]
 {
   const alvo = projeto?.trim().toUpperCase();
-  return Object.values(lerMapaLocal())
+  return Object.values(mapaEfetivo(dados))
     .filter((item) => !alvo || item.projeto.toUpperCase() === alvo)
     .sort((a, b) => a.semana.localeCompare(b.semana));
 }
@@ -272,7 +289,7 @@ export function consolidarMemoriaProjeto(dados: Dados, projeto: string): Registr
   const projUp = (projeto || dados.prefixo || 'DEV').trim().toUpperCase();
   const mapa = new Map<string, RegistroMemoriaSemana>();
 
-  for (const salvo of carregarMemoriaSemanas(projUp))
+  for (const salvo of carregarMemoriaSemanas(projUp, dados))
   {
     mapa.set(salvo.semana, salvo);
   }

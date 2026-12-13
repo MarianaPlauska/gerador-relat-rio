@@ -9,10 +9,12 @@
   import { criaCicloDependencia, montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas } from '#lib/governanca/impactoSemana.ts';
   import { metaDoMes } from '#lib/governanca.ts';
   import { analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi } from '#lib/previsao/analiseTempo.ts';
-  import { consolidarMemoriaProjeto } from '#lib/previsao/memoriaHistorica.ts';
+  import { consolidarMemoriaProjeto, migrarMemoriaLocal } from '#lib/previsao/memoriaHistorica.ts';
   import { montarMotorProbabilistico } from '#lib/previsao/motorProbabilistico.ts';
   import PrevisaoOndas from '#lib/previsao/PrevisaoOndas.svelte';
   import { retornosItens, retornosResumo, sincronizarRetornosComDados, type ItemRetornoSemana } from '#lib/retornosResumo.svelte.ts';
+  import { analisarSemana } from '#lib/semana/analiseSemanal.ts';
+  import { fotoAnteriorDoProjeto } from '#lib/governanca/classificacao.ts';
   import { dataCurta } from '#lib/semana.ts';
   import AjudaFormula from '#lib/semana/AjudaFormula.svelte';
   import MapaDependencias from '#lib/semana/MapaDependencias.svelte';
@@ -20,6 +22,7 @@
   import { BarChart, Button, DataTable, Icon, Input, LineChart, MetricCard, SegmentedControl, Select, SideDrawer, Tabs } from '#lib/ui/index.ts';
   import { fotosDoProjeto, leituraParaPlanejar } from '#lib/visao.ts';
   import Fechar from './Fechar.svelte';
+  import PulsoSemana from './PulsoSemana.svelte';
   import { aplicarEtapas } from './etapas.ts';
   import { comDonoCadastrado, comLeitura, historicoDoBacklog, semanaNoCiclo } from './fila.ts';
   import GavetasSaida from './GavetasSaida.svelte';
@@ -29,6 +32,7 @@
   let dados = $state<Dados>(carregar());
   $effect(() =>
   {
+    migrarMemoriaLocal(dados);
     salvar($state.snapshot(dados));
   });
 
@@ -96,6 +100,16 @@
   const capacidadeTotal = $derived(capacidades.reduce((soma, p) => soma + p.capacidade, 0));
   const excedenteSemana = $derived(analisarExcedente(abertas, gov.extrato, dados.pessoas));
   const memoriaProjeto = $derived(consolidarMemoriaProjeto(dados, projeto));
+  const pulso = $derived(analisarSemana({
+    dados,
+    projeto,
+    segunda: semana,
+    fotoAtual: foto,
+    fotoAnterior: fotoAnteriorDoProjeto(dados, foto, projeto),
+    gov,
+    historico: memoriaProjeto,
+    hoje,
+  }));
   const motorProb = $derived(montarMotorProbabilistico({
     semana,
     historico,
@@ -365,6 +379,8 @@
       </p>
     </div>
   </section>
+
+  <PulsoSemana analise={pulso} />
 
   <Tabs
     label="Etapas da semana"

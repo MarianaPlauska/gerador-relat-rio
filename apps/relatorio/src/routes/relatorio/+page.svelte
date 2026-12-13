@@ -12,6 +12,8 @@
   import { baixarTexto, copiar, textoPacote, textoTeams } from '#lib/saidas.ts';
   import { contextoDoRelatorio, dataCurta, dataMedia, hoje, periodoDaSemana, semaforoDoRelatorio, semanasDisponiveis, type Periodo } from '#lib/semana.ts';
   import { analisarSemanaPorCategoria, fotoAnteriorDoProjeto } from '#lib/governanca/classificacao.ts';
+  import { analisarSemana, aplicarPulso, pulsoDe, redigirResumoSegunda, type PulsoEditavel } from '#lib/semana/analiseSemanal.ts';
+  import { consolidarMemoriaProjeto } from '#lib/previsao/memoriaHistorica.ts';
   import { chaveLinkVivo, desativarLinkVivo, publicarOuAtualizarLinkVivo } from '#lib/exportacao/linkVivo.ts';
   import { baixarXlsxSemana } from '#lib/exportacao/xlsxSemana.ts';
   import { lerSessao } from '#lib/sessao.ts';
@@ -144,6 +146,7 @@
   ];
   let redigindo = $state(false);
   let erroRedacao = $state('');
+  let refinandoPulso = $state(false);
 
   async function pedirRedacao()
   {
@@ -182,6 +185,43 @@
     finally
     {
       redigindo = false;
+    }
+  }
+
+  function editarPulso(campo: keyof Omit<PulsoEditavel, 'origem'>, valor: string)
+  {
+    const base = dados.relatorios[chave]?.pulso ?? (pulsoCalculado ? pulsoDe(pulsoCalculado) : undefined);
+    if (!base)
+    {
+      if (campo === 'resumo') anotar('resumo', valor || undefined);
+      return;
+    }
+    dados.relatorios[chave] = {
+      ...dados.relatorios[chave],
+      pulso: { ...base, [campo]: valor },
+      ...(campo === 'resumo' ? { resumo: valor || undefined } : {}),
+    };
+  }
+
+  function atualizarPulso()
+  {
+    if (!pulsoCalculado) return;
+    dados.relatorios[chave] = { ...dados.relatorios[chave], pulso: pulsoDe(pulsoCalculado), resumo: pulsoCalculado.textos.resumo };
+  }
+
+  async function refinarPulso()
+  {
+    if (!pulsoCalculado || refinandoPulso) return;
+    refinandoPulso = true;
+    erroRedacao = '';
+    try
+    {
+      const textos = await redigirResumoSegunda(pulsoCalculado);
+      dados.relatorios[chave] = { ...dados.relatorios[chave], pulso: { ...textos, origem: 'ia' }, resumo: textos.resumo };
+    }
+    finally
+    {
+      refinandoPulso = false;
     }
   }
 
@@ -295,6 +335,22 @@
   });
 
   const projetoAtual = $derived(ctx.atual.foto?.pasta || dados.prefixo || 'DEV');
+  const pulsoCalculado = $derived.by(() => periodo.livre ? undefined : analisarSemana({
+    dados,
+    projeto: projetoAtual,
+    segunda: semana,
+    fotoAtual: ctx.atual.foto,
+    fotoAnterior: fotoAnteriorDoProjeto(dados, ctx.atual.foto, projetoAtual),
+    gov: dados.governancaSemanal?.[semana] ?? {},
+    historico: consolidarMemoriaProjeto(dados, projetoAtual),
+    hoje: hoje(),
+  }));
+  $effect(() =>
+  {
+    const calculado = pulsoCalculado;
+    if (!calculado || dados.relatorios[chave]?.pulso) return;
+    dados.relatorios[chave] = aplicarPulso(dados.relatorios[chave], pulsoDe(calculado));
+  });
   const semanaRef = $derived(periodo.livre ? segundaDaSemana(periodo.fim) : semana);
   const chaveVivo = $derived(chaveLinkVivo(projetoAtual, semanaRef));
   const linkVivoAtual = $derived(dados.linksVivosSemana?.[chaveVivo]);
@@ -633,9 +689,24 @@
         rows="5"
         value={notas.resumo ?? resumoPronto}
         placeholder={resumoPronto || 'Em 2 ou 3 frases: como a semana está e o que muda para a gestão.'}
-        oninput={(e) => anotar('resumo', e.currentTarget.value || undefined)}
+        oninput={(e) => editarPulso('resumo', e.currentTarget.value)}
       ></textarea>
-      <EscreverComIa instrucao="Escreva um resumo executivo de 3 a 4 frases sobre o período: como está o prazo contra a meta, o que mudou e o que pede atenção." fatos={() => textoPacote(dados, ctx, notas, true)} aceitar={(t) => anotar('resumo', t)} />
+      {#if pulsoCalculado}
+        <label>O que andou
+          <textarea rows="2" value={notas.pulso?.oQueAndou ?? pulsoCalculado.textos.oQueAndou} oninput={(e) => editarPulso('oQueAndou', e.currentTarget.value)}></textarea>
+        </label>
+        <label>Bloqueios e estagnação
+          <textarea rows="3" value={notas.pulso?.bloqueios ?? pulsoCalculado.textos.bloqueios} oninput={(e) => editarPulso('bloqueios', e.currentTarget.value)}></textarea>
+        </label>
+        <label>Chance da semana
+          <textarea rows="3" value={notas.pulso?.chance ?? pulsoCalculado.textos.chance} oninput={(e) => editarPulso('chance', e.currentTarget.value)}></textarea>
+        </label>
+        <div class="titulo-bloco">
+          <Button variant="ghost" size="compact" onclick={atualizarPulso}>Atualizar da semana</Button>
+          <Button variant="secondary" size="compact" loading={refinandoPulso} onclick={refinarPulso}>Refinar texto (IA)</Button>
+        </div>
+      {/if}
+      <EscreverComIa instrucao="Escreva um resumo executivo de 3 a 4 frases sobre o período: como está o prazo contra a meta, o que mudou e o que pede atenção." fatos={() => textoPacote(dados, ctx, notas, true)} aceitar={(t) => editarPulso('resumo', t)} />
       <p class="dica">{executivo ? 'Este texto já entra no PDF. Apague uma frase só se quiser reescrever.' : 'Se ficar vazio, o PDF usa o texto sugerido pelo sistema.'}</p>
       {#if executivo}
         <label class="marcavel">

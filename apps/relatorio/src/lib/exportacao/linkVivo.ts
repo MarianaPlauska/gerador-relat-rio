@@ -20,6 +20,7 @@ import
   type CadeiaDependencia, type ItemExcedenteImpacto, type QuadroPessoa,
 } from '../governanca/impactoSemana.ts';
 import { normalizarAutorPdf } from './pdfHigiene.ts';
+import { analisarSemana } from '../semana/analiseSemanal.ts';
 import { consolidarMemoriaProjeto } from '../previsao/memoriaHistorica.ts';
 import { montarMotorProbabilistico, type ResultadoMotorProbabilistico } from '../previsao/motorProbabilistico.ts';
 
@@ -245,6 +246,21 @@ export function montarEspelhoSemana(dados: Dados, cfg: ConfigLinkVivo): EspelhoS
   const qualidade = historico.filter((l) => l.qualidadePct !== undefined);
 
   const agora = agoraLocal();
+  const pulsoEspelho = analisarSemana({
+    dados,
+    projeto,
+    segunda: semana,
+    fotoAtual: foto,
+    fotoAnterior,
+    gov,
+    historico: consolidarMemoriaProjeto(dados, projeto),
+    hoje: agora.slice(0, 10),
+  });
+  const notaPulso = [pulsoEspelho.textos.resumo, pulsoEspelho.textos.oQueAndou, pulsoEspelho.textos.bloqueios, pulsoEspelho.textos.chance].filter((trecho) => trecho.trim()).join('\n\n');
+  const destaquesPulso = pulsoEspelho.itens
+    .filter((item) => item.sinal === 'travado' || item.sinal === 'estagnacao')
+    .slice(0, 6)
+    .map((item) => `${item.codigo}: ${item.motivo}`);
   const destaques = cfg.destaques
     .split('\n')
     .map((l) => l.replace(/^[-*•]\s*/, '').trim())
@@ -267,8 +283,8 @@ export function montarEspelhoSemana(dados: Dados, cfg: ConfigLinkVivo): EspelhoS
     situacaoTexto: cfg.situacaoTexto.trim() || 'No prazo',
     situacaoTom: tomDaSituacao(cfg.situacao),
     atualizadoEm: agora,
-    nota: cfg.nota.trim(),
-    destaques,
+    nota: cfg.nota.trim() || notaPulso,
+    destaques: destaques.length ? destaques : destaquesPulso,
     partes: { ...cfg.partes },
     filaResumo: {
       ...(linhaAtual?.entradas !== undefined ? { entradas: linhaAtual.entradas } : {}),

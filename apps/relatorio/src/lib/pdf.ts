@@ -27,6 +27,7 @@ import { MODELOS_EXECUTIVOS, painelExecutivo } from './textosExecutivo.ts';
 import { higienizarDocumentoPdf, higienizarTextoPdf, normalizarAutorPdf } from './pdfHigiene.ts';
 import { consolidarMemoriaProjeto } from './previsao/memoriaHistorica.ts';
 import { montarMotorProbabilistico } from './previsao/motorProbabilistico.ts';
+import { analisarSemana, type TextosSemana } from './semana/analiseSemanal.ts';
 import { analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi } from './semana/analiseTempo.ts';
 import { analisarSemanaPorCategoria, classificarDemanda, fotoAnteriorDoProjeto } from './semana/classificacao.ts';
 import { dependenciaExplicita, montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas, resolverMotivoAtraso, svgMapaDependencias } from './semana/impactoSemana.ts';
@@ -254,6 +255,34 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     return { text: `${nSecao}.${nSub} ${texto}`, style: 'h2', tocItem: true, tocMargin: [14, 0, 0, 0], headlineLevel: 2 };
   };
   const p = (texto: string): Content => ({ text: texto, style: 'p' });
+  let pulsoImpresso = false;
+  const textosPulso = (): TextosSemana =>
+  {
+    if (notas.pulso) return notas.pulso;
+    const projetoPdf = atual.foto?.pasta ?? dados.prefixo ?? 'DEV';
+    return analisarSemana({
+      dados,
+      projeto: projetoPdf,
+      segunda: atual.inicio,
+      fotoAtual: atual.foto,
+      fotoAnterior: anterior?.foto ?? fotoAnteriorDoProjeto(dados, atual.foto, projetoPdf),
+      gov: dados.governancaSemanal?.[atual.inicio] ?? {},
+      historico: consolidarMemoriaProjeto(dados, projetoPdf),
+      hoje: /^\d{4}-\d{2}-\d{2}/.test(notas.capa?.emissao ?? '') ? notas.capa!.emissao!.slice(0, 10) : hoje(),
+    }).textos;
+  };
+  const escreverPulso = () =>
+  {
+    if (pulsoImpresso) return;
+    pulsoImpresso = true;
+    const textos = textosPulso();
+    const manual = limparTextoGestao(notas.resumo ?? '');
+    if (manual && manual !== textos.resumo.trim()) conteudo.push(p(manual));
+    conteudo.push(p(textos.resumo));
+    if (textos.oQueAndou.trim()) conteudo.push(p(textos.oQueAndou));
+    if (textos.bloqueios.trim()) conteudo.push(p(textos.bloqueios));
+    if (textos.chance.trim()) conteudo.push(p(textos.chance));
+  };
   let explicouSituacao = false;
   const desenharPorque = () =>
   {
@@ -478,16 +507,6 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     margin: [0, 2, 0, 10],
   });
 
-  function resumoObjetivo(): string
-  {
-    const ativas = cards.filter((c) => c.situacao !== 'concluido' && !/resolvido|cancelado|conclu/i.test(c.statusCard ?? ''));
-    const atencao = ativas.filter((c) => c.ritmoPainel === 'em_risco' || c.ritmoPainel === 'atrasado' || c.situacao === 'atrasado' || (c.motivosRisco?.length ?? 0) > 0);
-    const pessoas = [...new Set(ativas.map((c) => nomePessoa(donoDoCard(c))).filter((n) => n && n !== '-'))];
-    const ids = atencao.slice(0, 4).map((c) => c.codigo);
-    const idsTexto = ids.length > 1 ? `${ids.slice(0, -1).join(', ')} e ${ids.at(-1)}` : ids[0] ?? '';
-    return `${ativas.length} ${ativas.length === 1 ? 'demanda ativa' : 'demandas ativas'} no projeto ${dados.prefixo}${pessoas.length ? `, sob responsabilidade de ${pessoas.join(', ')}` : ''}${atencao.length ? `; ${atencao.length} em atenção ou risco${idsTexto ? ` (${idsTexto})` : ''}` : '; nenhuma em risco'}.`;
-  }
-
   const desenhar: Record<SecaoPadrao, () => void> = {
   prazos: () =>
   {
@@ -623,7 +642,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   {
     const painel = painelExecutivo(dados, ctx, notas.qualidadePct, notas.revisoes);
     conteudo.push(h1(titulo('extratoSegunda')));
-    conteudo.push(p(resumo.trim() || painel.resumoExtrato));
+    escreverPulso();
     desenharPorque();
     conteudo.push(kpis([
       { rotulo: 'Demandas da semana', valor: String(painel.demandas), detalhe: 'Abertas na leitura atual' },
@@ -659,7 +678,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     const qualidadeCor = painel.qualidade === undefined ? cores.tinta : painel.qualidade >= 95 ? cores.verde : cores.vermelho;
     const filaCor = painel.saidas !== undefined && painel.entradas !== undefined && painel.saidas < painel.entradas ? cores.vermelho : cores.verde;
     conteudo.push(h1(titulo('fechamentoSexta')));
-    conteudo.push(p(resumo.trim() || painel.resumoFechamento));
+    escreverPulso();
     desenharPorque();
     conteudo.push(kpis([
       { rotulo: 'Entregas no prazo', valor: painel.prazo !== undefined ? `${painel.prazo}%` : '-', detalhe: `Meta do mês: ${painel.meta}%`, cor: prazoCor },
@@ -1195,11 +1214,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
           cor: cores.tinta,
         },
       ]));
-      conteudo.push(
-        p(higienizarTextoPdf(`Markov: ${prob.explicacao.cadeiaMarkov}`)),
-        p(higienizarTextoPdf(`Lei de Little: ${prob.explicacao.leiDeLittle}`)),
-        p(higienizarTextoPdf(`Monte Carlo: ${prob.explicacao.monteCarlo}`)),
-      );
+      escreverPulso();
       if (prob.cenarios.length)
       {
         conteudo.push(tabela(
@@ -1235,9 +1250,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       margin: [0, 0, 0, 8],
     });
   }
-  conteudo.push(p(resumoObjetivo()));
-  const textoUsuario = limparTextoGestao(resumo);
-  if (textoUsuario && !/no_ritmo|em_risco|indicador|demandas-plbrasil|\.csv|Mudou desde antes/i.test(resumo)) conteudo.push(p(textoUsuario));
+  escreverPulso();
   desenharPorque();
   const registrosResumo = blocos.some((b) => b.tipo === 'anotacao') ? [] : filtrarRegistros(dados.registros, { de: atual.inicio, ate: ctx.fim });
   if (registrosResumo.length)
@@ -1984,7 +1997,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   const resumoEscrito = notas.resumo?.trim();
   const capaExecutiva = blocos.some((b) => b.tipo === 'secao' && (b.secao === 'extratoSegunda' || b.secao === 'fechamentoSexta' || b.secao === 'diretoria'));
   const explicaNaSecao = blocos.some((b) => b.tipo === 'secao' && (b.secao === 'resumo' || b.secao === 'diretoria' || b.secao === 'extratoSegunda' || b.secao === 'fechamentoSexta'));
-  if (resumoEscrito && !capaExecutiva && !blocos.some((b) => b.tipo === 'secao' && b.secao === 'resumo'))
+  if (resumoEscrito && !pulsoImpresso && !capaExecutiva && !blocos.some((b) => b.tipo === 'secao' && b.secao === 'resumo'))
   {
     conteudo.push(h1(nomesSecoes.resumo));
     conteudo.push(p(resumoEscrito));

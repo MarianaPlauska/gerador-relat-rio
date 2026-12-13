@@ -116,7 +116,7 @@
     g.revisaoSextaFeita = true;
     publicarGov();
     registrarMemoriaSemana({
-      dados: $state.snapshot(dados) as Dados,
+      dados,
       semana,
       projeto,
       cards,
@@ -207,7 +207,7 @@
       g.revisaoSextaFeita = true;
       publicarGov();
       registrarMemoriaSemana({
-        dados: $state.snapshot(dados) as Dados,
+        dados,
         semana,
         projeto,
         cards,
