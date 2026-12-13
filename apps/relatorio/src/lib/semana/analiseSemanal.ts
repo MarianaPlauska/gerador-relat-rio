@@ -101,6 +101,11 @@ function statusDe(card: CardSnapshot): string
   return norm(card.statusCard);
 }
 
+function foraDaMeta(gov: GovernancaSemana, codigo: string): boolean
+{
+  return gov.acoesQuarta?.[codigo]?.status === 'adiado' || !!gov.saiuDaMeta?.[codigo];
+}
+
 function cancelado(card: CardSnapshot): boolean
 {
   return /cancel/.test(statusDe(card));
@@ -434,7 +439,7 @@ export function analisarSemana(entrada: EntradaAnaliseSemanal): AnaliseSemanal
   const hoje = dataIso(entrada.hoje) || segunda;
   const inicioRestante = hoje > sexta ? sexta : hoje < segunda ? segunda : hoje;
   const diasUteisRestantes = hoje > sexta ? 0 : diasEntre(inicioRestante, sexta);
-  const cards = entrada.fotoAtual?.cards ?? [];
+  const cards = (entrada.fotoAtual?.cards ?? []).filter((card) => !foraDaMeta(entrada.gov, card.codigo));
   const anteriores = new Map((entrada.fotoAnterior?.cards ?? []).map((card) => [card.codigo.trim().toUpperCase(), card]));
   const idade = amostraIdadeHistorica(entrada.dados, entrada.projeto, entrada.fotoAtual);
   const itens = cards

@@ -135,6 +135,20 @@ export interface GovernancaSemana
   acoesQuarta?: Record<string, AcaoQuartaItem> | undefined;
   observacaoFechamento?: string | undefined;
   fechamento?: Record<string, FechamentoItem> | undefined;
+  // demandas tiradas da meta desta semana (radar, sexta ou comando); a chance de fechar deixa de contá-las
+  saiuDaMeta?: Record<string, { em: string; motivo?: string | undefined }> | undefined;
+  // checklist pessoal: código do card e o instante em que foi marcado concluído
+  checklistFeito?: Record<string, string> | undefined;
+  intercorrencias?: IntercorrenciaSemana[] | undefined;
+}
+
+export interface IntercorrenciaSemana
+{
+  id: string;
+  descricao: string;
+  horas: number;
+  em: string;
+  pessoa: string;
 }
 
 export interface AcaoQuartaItem

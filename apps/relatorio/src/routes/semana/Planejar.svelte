@@ -21,6 +21,7 @@
   import { consolidarMemoriaProjeto, registrarMemoriaSemana, resumirMemoriaAcumulada } from '#lib/previsao/memoriaHistorica.ts';
   import { calcularMarkovAtraso, estimarRiscoMarkovCard } from '#lib/previsao/motorProbabilistico.ts';
   import { carregarGitMd, correlacionarDemanda, parseMarkdownGit, salvarGitMd, type ItemGitMd } from '#lib/correlacao/motorCorrelacao.ts';
+  import { interpretarComandosSemana, type PropostaComando } from '#lib/semana/interpretadorSemana.ts';
   import BlocoCorrelacao from './BlocoCorrelacao.svelte';
   import { aplicarEtapas, etapasVisiveis } from './etapas.ts';
   import GavetaSimulador from './GavetaSimulador.svelte';
@@ -1128,9 +1129,161 @@
       emitindo = false;
     }
   }
+
+  let comando = $state('');
+  let propostas = $state<PropostaComando[]>([]);
+  let avisoComando = $state('');
+  type DesfazerComando = {
+    cards: { codigo: string; antes: Pick<CardSnapshot, 'responsavelEtapaAtual' | 'responsaveis' | 'prioridadeCard' | 'criticidade'> }[];
+    gov: GovernancaSemana;
+    proxima: { semana: string; gov?: GovernancaSemana };
+  };
+  let desfazerComando = $state<DesfazerComando | undefined>();
+
+  function atualizarCard(codigo: string, patch: Partial<CardSnapshot>)
+  {
+    if (!foto) return;
+    const codUp = codigo.trim().toUpperCase();
+    const data = foto.data;
+    const pasta = (foto.pasta ?? projeto).toUpperCase();
+    dados.fotos = dados.fotos.map((item) =>
+    {
+      const mesma = item.data === data && (item.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === pasta;
+      if (!mesma) return item;
+      return {
+        ...item,
+        cards: (item.cards ?? []).map((card) => (card.codigo.trim().toUpperCase() === codUp ? { ...card, ...patch } : card)),
+      };
+    });
+  }
+
+  function lerComando(valor: string)
+  {
+    comando = valor;
+    propostas = interpretarComandosSemana(
+      valor,
+      abertas.map((card) => ({
+        codigo: card.codigo,
+        titulo: card.titulo,
+        assunto: card.assunto,
+        descricao: card.descricaoCompleta,
+        responsavel: nome(dono(card)),
+        prioridade: card.prioridadeCard,
+      })),
+      pessoas.map((pessoa) => ({ id: pessoa.id, nome: pessoa.nome })),
+    );
+    avisoComando = propostas.some((item) => item.acao === 'nao_entendida' || !item.codigo) ? 'Alguma linha não achou a ação ou o card.' : '';
+  }
+
+  function aplicarComando()
+  {
+    const uteis = propostas.filter((item) => item.codigo && item.acao !== 'nao_entendida');
+    if (!uteis.length) return;
+    const g = garantirGov();
+    const copiaGov = $state.snapshot(g) as GovernancaSemana;
+    const proxima = somarDias(semana, 7);
+    const previaProxima = dados.governancaSemanal?.[proxima];
+    const copiaProxima = previaProxima ? $state.snapshot(previaProxima) as GovernancaSemana : undefined;
+    const cardsAntes = uteis.flatMap((item) =>
+    {
+      const card = abertas.find((atual) => atual.codigo === item.codigo);
+      if (!card) return [];
+      return [{
+        codigo: card.codigo,
+        antes: {
+          responsavelEtapaAtual: card.responsavelEtapaAtual,
+          responsaveis: [...card.responsaveis],
+          prioridadeCard: card.prioridadeCard,
+          criticidade: card.criticidade,
+        },
+      }];
+    });
+    for (const item of uteis)
+    {
+      const codigo = item.codigo!;
+      if (item.acao === 'proxima_semana')
+      {
+        const em = agoraLocal();
+        g.acoesQuarta = { ...g.acoesQuarta, [codigo]: { status: 'adiado', em, nota: item.linha } };
+        g.saiuDaMeta = { ...g.saiuDaMeta, [codigo]: { em, motivo: 'proxima_semana' } };
+        g.prazoAssumido = { ...g.prazoAssumido, [codigo]: somarDias(semana, 11) };
+        dados.governancaSemanal ??= {};
+        const seguinte = dados.governancaSemanal[proxima] ?? {};
+        dados.governancaSemanal[proxima] = {
+          ...seguinte,
+          prazoAssumido: { ...seguinte.prazoAssumido, [codigo]: somarDias(proxima, 4) },
+        };
+      }
+      else if (item.acao === 'passar_para' && item.pessoaId)
+      {
+        atualizarCard(codigo, { responsavelEtapaAtual: item.pessoaId, responsaveis: [item.pessoaId] });
+      }
+      else if (item.acao === 'tirar_de')
+      {
+        const card = abertas.find((atual) => atual.codigo === codigo);
+        const responsaveis = (card?.responsaveis ?? []).filter((id) => id !== item.pessoaId);
+        atualizarCard(codigo, {
+          responsavelEtapaAtual: card?.responsavelEtapaAtual === item.pessoaId ? responsaveis[0] : card?.responsavelEtapaAtual,
+          responsaveis,
+        });
+      }
+      else if (item.acao === 'marcar_critica')
+      {
+        atualizarCard(codigo, { prioridadeCard: 'Crítica', criticidade: 3 });
+      }
+    }
+    desfazerComando = { cards: cardsAntes, gov: copiaGov, proxima: { semana: proxima, gov: copiaProxima } };
+    publicarGov();
+    void gravarAgora();
+    avisoComando = `${uteis.length} ${uteis.length === 1 ? 'alteração aplicada' : 'alterações aplicadas'}.`;
+  }
+
+  function reverterComando()
+  {
+    if (!desfazerComando) return;
+    dados.governancaSemanal ??= {};
+    dados.governancaSemanal[semana] = desfazerComando.gov;
+    if (desfazerComando.proxima.gov) dados.governancaSemanal[desfazerComando.proxima.semana] = desfazerComando.proxima.gov;
+    else delete dados.governancaSemanal[desfazerComando.proxima.semana];
+    for (const item of desfazerComando.cards) atualizarCard(item.codigo, item.antes);
+    publicarGov();
+    void gravarAgora();
+    desfazerComando = undefined;
+    avisoComando = 'Alteração desfeita.';
+  }
 </script>
 
 <p class="nota">{avisoLeitura}</p>
+
+<section class="bloco comando" aria-label="Alteração rápida da semana">
+  <label class="campo-comando">
+    <span>Alteração da semana</span>
+    <textarea
+      rows="2"
+      placeholder="adiar cartão CNPJ&#10;passar DEV-397 para Douglas"
+      value={comando}
+      oninput={(evento) => lerComando(evento.currentTarget.value)}
+    ></textarea>
+  </label>
+  {#if propostas.length}
+    <ul class="propostas">
+      {#each propostas as item, indice (`${item.linha}-${indice}`)}
+        <li>
+          {#if item.codigo}
+            {item.codigo} {item.titulo} · {Math.round(item.confianca * 100)}% · {item.antes} -&gt; {item.depois}
+          {:else}
+            Sem card para «{item.linha}»
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  {#if avisoComando}<p class="nota" role="status">{avisoComando}</p>{/if}
+  <div class="acoes-cabeca">
+    <Button type="button" variant="secondary" size="compact" disabled={!propostas.some((item) => item.codigo && item.acao !== 'nao_entendida')} onclick={aplicarComando}>Aplicar alteração</Button>
+    <Button type="button" variant="ghost" size="compact" disabled={!desfazerComando} onclick={reverterComando}>Desfazer</Button>
+  </div>
+</section>
 
 {#if calibrar.length}
   {#each calibrar as item (item.motivo)}
@@ -1941,6 +2094,42 @@
   {
     display: grid;
     gap: var(--space-12);
+  }
+  .comando { padding-bottom: var(--space-12); border-bottom: 1px solid var(--color-line); }
+  .campo-comando
+  {
+    display: grid;
+    gap: var(--space-4);
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+  }
+  .campo-comando textarea
+  {
+    width: 100%;
+    min-height: var(--space-64);
+    padding: var(--space-12);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+    font-weight: 400;
+    line-height: 1.45;
+    resize: vertical;
+  }
+  .propostas
+  {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
   }
   .cabeca,
   .acoes-cabeca,

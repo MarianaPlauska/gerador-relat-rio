@@ -1,5 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { page } from '$app/state';
   import { agoraLocal, estaConcluido, nomesMarca, segundaDaSemana, somarDias, type MarcaInterativa } from '@supervisao/core';
   import { carregar, salvar, salvarAgora, type Dados, type GovernancaSemana, type TratativaRetorno } from '#lib/armazenamento.ts';
   import { chaveLinkVivo } from '#lib/exportacao/linkVivo.ts';
@@ -22,6 +23,7 @@
   import { BarChart, Button, DataTable, Icon, Input, LineChart, MetricCard, SegmentedControl, Select, SideDrawer, Tabs } from '#lib/ui/index.ts';
   import { fotosDoProjeto, leituraParaPlanejar } from '#lib/visao.ts';
   import Fechar from './Fechar.svelte';
+  import MeuChecklist from './MeuChecklist.svelte';
   import PulsoSemana from './PulsoSemana.svelte';
   import { aplicarEtapas } from './etapas.ts';
   import { comDonoCadastrado, comLeitura, historicoDoBacklog, semanaNoCiclo } from './fila.ts';
@@ -56,7 +58,10 @@
     return () => window.removeEventListener('orbis-contexto', ouvir);
   });
 
-  let aba = $state<'visao' | 'planejar' | 'radar' | 'fechar'>('visao');
+  const abaPedida = page.url.searchParams.get('aba');
+  let aba = $state<'visao' | 'planejar' | 'radar' | 'fechar' | 'checklist'>(
+    abaPedida === 'planejar' || abaPedida === 'radar' || abaPedida === 'fechar' || abaPedida === 'checklist' ? abaPedida : 'visao',
+  );
   let gavetaPdf = $state(false);
   let gavetaLinkVivo = $state(false);
   let gavetaDependencias = $state(false);
@@ -390,6 +395,7 @@
       { id: 'planejar', label: 'Planejar (Sex/Seg)' },
       { id: 'radar', label: 'Radar das 48h (Qua)' },
       { id: 'fechar', label: 'Fechar Semana (Sex)' },
+      { id: 'checklist', label: 'Meu checklist' },
     ]}
   />
 
@@ -737,8 +743,10 @@
     <Planejar {dados} {semana} {projeto} {foto} {cards} {historico} metaPdi={metaDoMes(sexta)} {capacidadeTotal} {sle} {config} {hoje} {avisoLeitura} {garantirGov} {publicarGov} {gravarAgora} />
   {:else if aba === 'radar'}
     <Radar {dados} {semana} {cards} {hoje} {avisoLeitura} {garantirGov} {publicarGov} {gravarAgora} />
-  {:else}
+  {:else if aba === 'fechar'}
     <Fechar {dados} {semana} {projeto} cards={cardsSexta} foto={fotoSexta} {config} {garantirGov} {publicarGov} {gravarAgora} />
+  {:else if aba === 'checklist'}
+    <MeuChecklist {dados} {semana} {projeto} gravar={gravarAgora} />
   {/if}
 </main>
 

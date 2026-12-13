@@ -5,11 +5,10 @@
   import { acharModelo, blocosDoRelatorio, chaveDoRelatorio } from '#lib/modelos.ts';
   import { baixarPdf } from '#lib/pdf.ts';
   import { registrarMemoriaSemana } from '#lib/previsao/memoriaHistorica.ts';
-  import { copiar } from '#lib/saidas.ts';
   import { contextoDoRelatorio, dataCurta, periodoDaSemana } from '#lib/semana.ts';
   import { painelExecutivo } from '#lib/textosExecutivo.ts';
-  import { Button, DataTable, EmptyState, Icon, Input, MetricCard, SegmentedControl, Select, StatusLozenge } from '#lib/ui/index.ts';
-  import { NOMES_MOTIVO, NOMES_NO_PRAZO, calibracao, fechamentoDaSemana, type ConfigFluxo, type NoPrazo } from '#lib/fluxo/motorFluxo.ts';
+  import { Button, EmptyState, Select } from '#lib/ui/index.ts';
+  import { NOMES_MOTIVO, calibracao, fechamentoDaSemana, type ConfigFluxo } from '#lib/fluxo/motorFluxo.ts';
 
   let {
     dados,
@@ -38,134 +37,125 @@
   const meta = $derived(metaDoMes(sexta));
   const qualidadePainel = $derived(foto?.totais.qualidadePct ?? foto?.totais.eficienciaQualidade);
   const fechamento = $derived(fechamentoDaSemana(gov.extrato, cards, gov, sexta, meta, qualidadePainel));
-  const kpis = $derived(fechamento.kpis);
   const calibrar = $derived(calibracao(dados.governancaSemanal, semana, config));
-  const tomPrazo = $derived(kpis.prazoPct === undefined ? 'brand' : kpis.prazoPct >= kpis.meta ? 'success' : 'danger');
-  const tomQualidade = $derived(kpis.qualidadeReal === undefined ? 'brand' : kpis.qualidadeReal >= 95 ? 'success' : 'danger');
-  const selo: Record<NoPrazo, 'neutral' | 'brand' | 'danger' | 'info'> = {
-    sim: 'brand',
-    renegociado: 'info',
-    nao: 'danger',
-    aberto: 'neutral',
-  };
-  const colunas = [
-    { id: 'codigo', label: 'Card', kind: 'code' as const },
-    { id: 'titulo', label: 'Demanda', kind: 'text' as const },
-    { id: 'pessoa', label: 'Quem', kind: 'text' as const },
-    { id: 'estimado', label: 'Estimado', kind: 'text' as const },
-    { id: 'realizado', label: 'Realizado', kind: 'text' as const },
-    { id: 'prazo', label: 'No prazo', kind: 'text' as const },
-  ];
-  const tabela = $derived(fechamento.linhas.map((linha) => ({
-    id: linha.codigo,
-    deviation: linha.noPrazo === 'nao',
-    cells: {
-      codigo: linha.codigo,
-      titulo: linha.titulo,
-      pessoa: linha.responsavel,
-      estimado: linha.estimado,
-      realizado: linha.realizado,
-      prazo: NOMES_NO_PRAZO[linha.noPrazo],
-    },
-  })));
   const motivos = Object.entries(NOMES_MOTIVO).map(([id, label]) => ({ id, label }));
 
   let emitindo = $state(false);
   let erro = $state('');
-  let feedbackFechamento = $state('');
-  let resumoCopiado = $state(false);
-  let motivoLevar = $state<Record<string, MotivoDesvio>>({});
+  let feedback = $state('');
 
-  const abertasSemana = $derived(cards.filter((c) => !estaConcluido(c)));
-
-  function definirObservacao(valor: string)
+  const linhas = $derived.by(() =>
   {
-    const g = garantirGov();
-    if (valor.trim()) g.observacaoFechamento = valor;
-    else delete g.observacaoFechamento;
-    publicarGov();
-    gravarAgora();
-  }
+    const mapa = new Map<string, { codigo: string; titulo: string; concluida: boolean; passou: boolean; voltou: boolean; motivo: string }>();
+    if (gov.extrato)
+    {
+      for (const linha of fechamento.linhas)
+      {
+        mapa.set(linha.codigo, {
+          codigo: linha.codigo,
+          titulo: linha.titulo,
+          concluida: linha.concluido,
+          passou: !!gov.saiuDaMeta?.[linha.codigo],
+          voltou: !!linha.voltouPr,
+          motivo: linha.motivo ?? gov.saiuDaMeta?.[linha.codigo]?.motivo ?? 'bloqueio_externo',
+        });
+      }
+    }
+    for (const card of cards)
+    {
+      if (/cancel/.test((card.statusCard ?? '').toLowerCase()) || mapa.has(card.codigo)) continue;
+      mapa.set(card.codigo, {
+        codigo: card.codigo,
+        titulo: card.titulo || card.assunto || 'Sem título',
+        concluida: estaConcluido(card),
+        passou: !!gov.saiuDaMeta?.[card.codigo] || gov.acoesQuarta?.[card.codigo]?.status === 'adiado',
+        voltou: !!gov.fechamento?.[card.codigo]?.voltouPr,
+        motivo: gov.fechamento?.[card.codigo]?.motivo ?? 'bloqueio_externo',
+      });
+    }
+    return [...mapa.values()];
+  });
 
-  function marcarConcluidaNoFechamento(codigo: string)
+  function patchCard(codigo: string, patch: Partial<CardSnapshot>)
   {
     const codUp = codigo.trim().toUpperCase();
     const pastaAlvo = (projeto || dados.prefixo || 'DEV').toUpperCase();
     const indice = foto
-      ? dados.fotos.findIndex((f) => f === foto || (f.data === foto.data && (f.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === pastaAlvo))
+      ? dados.fotos.findIndex((item) => item === foto || (item.data === foto.data && (item.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === pastaAlvo))
       : -1;
-    const atualizar = (lista: CardSnapshot[]) => lista.map((c) => (c.codigo.trim().toUpperCase() === codUp
-      ? { ...c, situacao: 'concluido' as const, statusCard: 'Concluído', concluidoEm: sexta }
-      : c));
+    const atualizar = (lista: CardSnapshot[]) => lista.map((card) => (card.codigo.trim().toUpperCase() === codUp ? { ...card, ...patch } : card));
     if (indice >= 0)
     {
       const snap = dados.fotos[indice]!;
       dados.fotos = dados.fotos.map((item, i) => (i === indice ? { ...snap, cards: atualizar(snap.cards ?? []) } : item));
     }
-    else if (foto)
+  }
+
+  function alternarConcluida(codigo: string, concluida: boolean)
+  {
+    if (concluida)
     {
-      dados.fotos = [...dados.fotos, { ...foto, data: sexta, pasta: projeto, cards: atualizar(foto.cards ?? []) }];
+      patchCard(codigo, { situacao: 'em_execucao', statusCard: 'Em andamento', concluidoEm: undefined });
+      feedback = `${codigo} voltou para aberta.`;
+    }
+    else
+    {
+      patchCard(codigo, { situacao: 'concluido', statusCard: 'Concluído', concluidoEm: sexta });
+      feedback = `${codigo} marcada como concluída.`;
     }
     gravarAgora();
-    feedbackFechamento = `${codigo} marcada como concluída na semana.`;
   }
 
-  function encerrarESalvarHistorico()
+  function alternarPassou(codigo: string, passou: boolean, motivo: MotivoDesvio)
   {
     const g = garantirGov();
-    g.revisaoSextaFeita = true;
+    if (passou)
+    {
+      const saida = { ...g.saiuDaMeta };
+      delete saida[codigo];
+      g.saiuDaMeta = saida;
+      if (g.acoesQuarta?.[codigo]?.status === 'adiado')
+      {
+        const acoes = { ...g.acoesQuarta };
+        delete acoes[codigo];
+        g.acoesQuarta = acoes;
+      }
+      feedback = `${codigo} permanece nesta semana.`;
+    }
+    else
+    {
+      const em = new Date().toISOString();
+      g.fechamento = { ...g.fechamento, [codigo]: { ...g.fechamento?.[codigo], motivo } };
+      g.saiuDaMeta = { ...g.saiuDaMeta, [codigo]: { em, motivo } };
+      g.acoesQuarta = { ...g.acoesQuarta, [codigo]: { status: 'adiado', em, nota: motivo } };
+      const proxima = somarDias(semana, 7);
+      dados.governancaSemanal ??= {};
+      const seguinte = dados.governancaSemanal[proxima] ?? {};
+      dados.governancaSemanal[proxima] = {
+        ...seguinte,
+        prazoAssumido: { ...seguinte.prazoAssumido, [codigo]: somarDias(proxima, 4) },
+      };
+      feedback = `${codigo} foi para a semana de ${dataCurta(proxima)}.`;
+    }
     publicarGov();
-    registrarMemoriaSemana({
-      dados,
-      semana,
-      projeto,
-      cards,
-      gov: g,
-      evento: 'fechamento',
-    });
     gravarAgora();
-    feedbackFechamento = 'Semana encerrada e snapshot histórico salvo para calibrar Markov e Monte Carlo.';
   }
 
-  function levarParaProxima(codigo: string)
+  function definirMotivo(codigo: string, motivo: MotivoDesvio)
   {
-    const motivo = motivoLevar[codigo] ?? 'bloqueio_externo';
     const g = garantirGov();
     g.fechamento = { ...g.fechamento, [codigo]: { ...g.fechamento?.[codigo], motivo } };
-    const proxima = somarDias(semana, 7);
-    dados.governancaSemanal ??= {};
-    const seguinte = dados.governancaSemanal[proxima] ?? {};
-    dados.governancaSemanal[proxima] = {
-      ...seguinte,
-      prazoAssumido: { ...seguinte.prazoAssumido, [codigo]: somarDias(proxima, 4) },
-    };
+    if (g.saiuDaMeta?.[codigo]) g.saiuDaMeta = { ...g.saiuDaMeta, [codigo]: { ...g.saiuDaMeta[codigo], motivo } };
     publicarGov();
     gravarAgora();
-    feedbackFechamento = `${codigo} foi para a semana de ${dataCurta(proxima)}, com o motivo registrado.`;
   }
 
-  async function copiarResumoSemana()
-  {
-    const linhas = gov.extrato
-      ? fechamento.linhas.map((linha) => `- ${linha.codigo}: ${linha.titulo} | estimado ${linha.estimado} | realizado ${linha.realizado} | ${NOMES_NO_PRAZO[linha.noPrazo]}`)
-      : [];
-    const abertas = abertasSemana.map((item) => `- ${item.codigo}: ${item.titulo || item.assunto || 'Sem título'} (ainda em aberto)`);
-    const texto = [
-      `Fechamento da semana de ${dataCurta(semana)}`,
-      gov.observacaoFechamento?.trim() ? `Lição: ${gov.observacaoFechamento.trim()}` : '',
-      ...linhas,
-      ...abertas,
-    ].filter(Boolean).join('\n');
-    await copiar(texto);
-    resumoCopiado = true;
-    setTimeout(() => (resumoCopiado = false), 2200);
-  }
-
-  function anotar(codigo: string, campo: 'voltouPr' | 'motivo', valor: boolean | MotivoDesvio | undefined)
+  function alternarPr(codigo: string, voltou: boolean)
   {
     const g = garantirGov();
-    g.fechamento = { ...g.fechamento, [codigo]: { ...g.fechamento?.[codigo], [campo]: valor } };
+    g.fechamento = { ...g.fechamento, [codigo]: { ...g.fechamento?.[codigo], voltouPr: !voltou } };
     publicarGov();
+    gravarAgora();
   }
 
   async function baixarFechamento()
@@ -179,24 +169,6 @@
     await baixarPdf({ dados: instantaneo, ctx, notas, resumo, modelo, blocos: blocosDoRelatorio(modelo, notas) });
   }
 
-  async function exportarFechamento()
-  {
-    emitindo = true;
-    erro = '';
-    try
-    {
-      await baixarFechamento();
-    }
-    catch (falha)
-    {
-      erro = `Não consegui emitir o PDF: ${String(falha)}`;
-    }
-    finally
-    {
-      emitindo = false;
-    }
-  }
-
   async function fecharEEmitir()
   {
     emitindo = true;
@@ -206,16 +178,10 @@
       const g = garantirGov();
       g.revisaoSextaFeita = true;
       publicarGov();
-      registrarMemoriaSemana({
-        dados,
-        semana,
-        projeto,
-        cards,
-        gov: g,
-        evento: 'fechamento',
-      });
+      registrarMemoriaSemana({ dados, semana, projeto, cards, gov: g, evento: 'fechamento' });
       gravarAgora();
       await baixarFechamento();
+      feedback = 'Semana fechada. A calibração foi salva e o PDF começou a baixar.';
     }
     catch (falha)
     {
@@ -228,147 +194,57 @@
   }
 </script>
 
-<header class="cabeca">
-  <div>
-    <h2>Fechamento da semana</h2>
-    <p class="nota">Encerre entregas pendentes, registre a lição da semana e salve o snapshot histórico para calibrar as previsões.</p>
-  </div>
-  <div class="acoes-fechar">
-    <Button variant="primary" onclick={encerrarESalvarHistorico}>
-      Encerrar semana e salvar histórico
-    </Button>
-    <Button variant="secondary" onclick={copiarResumoSemana}>
-      {resumoCopiado ? 'Resumo copiado' : 'Copiar resumo da semana'}
-    </Button>
-    <Button variant="secondary" loading={emitindo} onclick={exportarFechamento}>
-      <Icon name="pdf" />
-      Exportar PDF (Fechamento)
-    </Button>
-  </div>
-</header>
-{#if erro}<p class="erro">{erro}</p>{/if}
-{#if feedbackFechamento}<p class="nota" role="status">{feedbackFechamento}</p>{/if}
-
-<section class="bloco-fechar" aria-label="Encerramento e lições da semana">
-  <Input
-    label="Lição ou observação de fechamento da semana"
-    value={gov.observacaoFechamento ?? ''}
-    placeholder="Ex.: Suporte concentrou 35% da semana; limitar WIP em 2 por pessoa na próxima"
-    aodigitar={definirObservacao}
-  />
-  {#if abertasSemana.length}
-    <div class="pendentes-fechar">
-      <p class="nota"><strong>Ainda em aberto nesta semana ({abertasSemana.length}):</strong> marque como concluída se já foi entregue até sexta.</p>
-      <ul class="lista-pendentes">
-        {#each abertasSemana as item (item.codigo)}
-          <li>
-            <span><code>{item.codigo}</code> {item.titulo || item.assunto || 'Sem título'}</span>
-            <Select
-              label={`Motivo para levar ${item.codigo}`}
-              value={motivoLevar[item.codigo] ?? 'bloqueio_externo'}
-              options={motivos}
-              aomudar={(valor) => (motivoLevar = { ...motivoLevar, [item.codigo]: valor as MotivoDesvio })}
-            />
-            <Button variant="ghost" size="compact" onclick={() => levarParaProxima(item.codigo)}>Levar para a próxima semana</Button>
-            <Button variant="ghost" size="compact" onclick={() => marcarConcluidaNoFechamento(item.codigo)}>Marcar concluída</Button>
-          </li>
-        {/each}
-      </ul>
-    </div>
-  {/if}
-</section>
-
-{#if !gov.extrato}
-  <EmptyState title="Sem extrato congelado" text="O fechamento cruza o snapshot da segunda com o CSV da semana. Congele o extrato na aba Planejar." />
-{:else if !foto}
-  <EmptyState title="Sem CSV nesta semana" text="O extrato de segunda está congelado. Importe o CSV até sexta para cruzar o estimado com o realizado." />
-{:else}
-  <section class="faixa" aria-label="Metas da semana">
-    <MetricCard
-      label="Entregas no prazo"
-      value={kpis.prazoPct !== undefined ? `${kpis.prazoPct}%` : '-'}
-      detail={`Meta do mês vigente: >= ${meta}%. Escala: >= 75% nov · >= 80% dez · >= 85% jan.`}
-      progress={kpis.prazoPct}
-      tone={tomPrazo}
-    />
-    <MetricCard
-      label="Qualidade do painel"
-      value={kpis.qualidadeAparente !== undefined ? `${kpis.qualidadeAparente}%` : '-'}
-      detail="Qualidade aparente no CSV da semana."
-      progress={kpis.qualidadeAparente}
-      tone={kpis.qualidadeAparente === undefined ? 'brand' : kpis.qualidadeAparente >= 95 ? 'success' : 'warning'}
-    />
-    <MetricCard
-      label="Qualidade real"
-      value={kpis.qualidadeReal !== undefined ? `${kpis.qualidadeReal}%` : '-'}
-      detail="Meta ≥ 95%. O toggle Voltou em PR? desconta o retorno."
-      progress={kpis.qualidadeReal}
-      tone={tomQualidade}
-    />
-  </section>
-
-  {#if calibrar.length}
-    {#each calibrar as item (item.motivo)}
-      <p class="nota">{item.recomendacao}</p>
-    {/each}
-  {/if}
-
-  <header class="cabeca">
-    <div>
-      <h2>Estimado × realizado</h2>
-      <p class="nota">Snapshot de {gov.extrato.em.slice(8, 10)}/{gov.extrato.em.slice(5, 7)} contra o CSV de {foto.data.slice(8, 10)}/{foto.data.slice(5, 7)}.</p>
-    </div>
-    <Button variant="primary" loading={emitindo} onclick={fecharEEmitir}>Emitir fechamento da semana</Button>
+<section class="fecho" aria-label="Fechamento da semana">
+  <header>
+    <h2>Sexta</h2>
+    <p>
+      {gov.extrato ? `Extrato de ${dataCurta(gov.extrato.em.slice(0, 10))} comparado com a fila atual.` : 'Fila atual, sem extrato congelado.'}
+    </p>
   </header>
   {#if erro}<p class="erro">{erro}</p>{/if}
-  <DataTable columns={colunas} rows={tabela} caption="Extrato de segunda contra o CSV de sexta" />
+  {#if feedback}<p role="status">{feedback}</p>{/if}
+  {#if calibrar.length}<p class="nota">{calibrar[0]?.recomendacao}</p>{/if}
 
-  <h2>Voltou em PR?</h2>
-  <ul>
-    {#each fechamento.linhas as linha (linha.codigo)}
-      <li>
-        <span class="codigo">
-          {linha.codigo}
-          <StatusLozenge tone={selo[linha.noPrazo]}>{NOMES_NO_PRAZO[linha.noPrazo]}</StatusLozenge>
-        </span>
-        {#if linha.concluido}
-          <div class="rito">
-            <p>Voltou em PR?</p>
-            <SegmentedControl
-              label={`Voltou em PR? ${linha.codigo}`}
-              value={linha.voltouPr ? 'sim' : 'nao'}
-              options={[{ id: 'nao', label: 'Não' }, { id: 'sim', label: 'Sim' }]}
-              onchange={(valor) => anotar(linha.codigo, 'voltouPr', valor === 'sim')}
+  {#if !linhas.length}
+    <EmptyState title="Nenhuma demanda nesta semana" text="Importe o CSV ou use a fila já carregada. O fechamento salva a calibração mesmo assim." />
+  {:else}
+    <ul>
+      {#each linhas as linha (linha.codigo)}
+        <li>
+          <p><strong>{linha.codigo}</strong> {linha.titulo}</p>
+          <div class="acoes">
+            <button type="button" aria-pressed={linha.concluida} onclick={() => alternarConcluida(linha.codigo, linha.concluida)}>Concluída</button>
+            <button type="button" aria-pressed={linha.passou} onclick={() => alternarPassou(linha.codigo, linha.passou, (linha.motivo || 'bloqueio_externo') as MotivoDesvio)}>Passou p/ próxima</button>
+            <Select
+              label={`Motivo de ${linha.codigo}`}
+              value={linha.motivo || 'bloqueio_externo'}
+              options={motivos}
+              aomudar={(valor) => definirMotivo(linha.codigo, valor as MotivoDesvio)}
             />
+            <button type="button" aria-pressed={linha.voltou} onclick={() => alternarPr(linha.codigo, linha.voltou)}>Voltou em PR</button>
           </div>
-        {/if}
-        <Select
-          label={`Motivo do desvio de ${linha.codigo}`}
-          value={linha.motivo ?? ''}
-          options={[{ id: '', label: 'Sem desvio' }, ...motivos]}
-          aomudar={(valor) => anotar(linha.codigo, 'motivo', (valor || undefined) as MotivoDesvio | undefined)}
-        />
-      </li>
-    {/each}
-  </ul>
-{/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  <footer>
+    <Button type="button" variant="primary" loading={emitindo} onclick={fecharEEmitir}>Fechar semana e baixar PDF</Button>
+  </footer>
+</section>
 
 <style>
-  .faixa
+  .fecho
   {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-12);
+    padding-bottom: var(--space-64);
   }
-  .cabeca,
-  .rito
+  header
   {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: var(--space-12);
+    display: grid;
+    gap: var(--space-4);
   }
-  .cabeca > div { flex: 1; min-width: 16rem; }
   h2
   {
     margin: 0;
@@ -377,20 +253,28 @@
     font-size: var(--font-size-md);
     font-weight: 600;
   }
-  .nota,
-  .erro,
   p
   {
     margin: 0;
-    color: var(--color-muted);
+    color: var(--color-ink);
     font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+  }
+  .nota, header p
+  {
+    color: var(--color-muted);
     font-size: var(--font-size-sm);
   }
   .erro { color: var(--color-danger); }
+  strong
+  {
+    font-family: var(--font-mono);
+    font-weight: 500;
+  }
   ul
   {
     display: grid;
-    gap: var(--space-16);
+    gap: var(--space-12);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -398,75 +282,41 @@
   li
   {
     display: grid;
-    grid-template-columns: minmax(8rem, 0.8fr) minmax(0, 1fr) minmax(0, 1.2fr);
-    gap: var(--space-12);
-    align-items: end;
+    gap: var(--space-8);
     padding-bottom: var(--space-12);
     border-bottom: 1px solid var(--color-line);
   }
-  .codigo
+  .acoes
   {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-8);
-    color: var(--color-ink);
-    font-family: var(--font-mono);
-    font-size: var(--font-size-sm);
-  }
-  .acoes-fechar
-  {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    align-items: end;
     gap: var(--space-8);
   }
-  .bloco-fechar,
-  .pendentes-fechar
+  .acoes > button
   {
-    display: grid;
-    gap: var(--space-12);
-    padding: var(--space-12) 0;
-    border-top: 1px solid var(--color-line);
-  }
-  .pendentes-fechar
-  {
-    gap: var(--space-8);
-    padding: 0;
-    border-top: 0;
-  }
-  .lista-pendentes
-  {
-    display: grid;
-    gap: 0;
-    margin: 0;
-    padding: 0;
-    border-top: 1px solid var(--color-line);
-    list-style: none;
-  }
-  .lista-pendentes li
-  {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-8);
-    padding: var(--space-8) 0;
-    border-bottom: 1px solid var(--color-line);
+    height: var(--space-32);
+    padding: 0 var(--space-12);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: transparent;
     color: var(--color-ink);
     font-family: var(--font-ui);
     font-size: var(--font-size-sm);
+    cursor: pointer;
   }
-  .lista-pendentes code
+  .acoes > button[aria-pressed='true']
   {
-    margin-right: var(--space-8);
-    color: var(--color-ink);
-    font-family: var(--font-mono);
-    font-size: var(--font-size-xs);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
   }
-  @media (width <= 800px)
+  footer
   {
-    .faixa,
-    li { grid-template-columns: 1fr; }
+    position: sticky;
+    bottom: var(--status-altura);
+    display: flex;
+    justify-content: flex-end;
+    padding: var(--space-12) 0;
+    background: var(--color-canvas);
   }
 </style>
