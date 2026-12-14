@@ -50,9 +50,10 @@
     <label class="bloco-controle">
       <span class="rotulo-controle">Data base</span>
       <input class="campo-select" type="date" value={dataReferencia} disabled={desabilitado} onchange={(e) => aoMudarData((e.currentTarget as HTMLInputElement).value)} />
+      <span class="efeito">Início da conta da janela.</span>
     </label>
 
-    <label class="bloco-controle">
+    <label class="bloco-controle largo">
       <span class="rotulo-controle">Recesso</span>
       <select
         class="campo-select"
@@ -65,6 +66,7 @@
         {/each}
         <option value="informado">Outro período</option>
       </select>
+      <span class="efeito">Dias fora do expediente saem do teto.</span>
     </label>
 
     {#if parametros.usarRecessoInformado}
@@ -90,6 +92,7 @@
         disabled={desabilitado}
         oninput={aoTrocarReserva}
       />
+      <span class="efeito">Folga guardada para suporte.</span>
     </label>
 
     <label class="bloco-controle">
@@ -97,6 +100,7 @@
       <select class="campo-select" value={parametros.limiteSimultaneasPorPessoa} disabled={desabilitado} onchange={aoTrocarWip}>
         {#each [1, 2, 3, 4] as limite (limite)}<option value={limite}>{limite}</option>{/each}
       </select>
+      <span class="efeito">Frentes abertas ao mesmo tempo.</span>
     </label>
 
     <label class="bloco-controle">
@@ -105,9 +109,9 @@
         <option value="85">P85</option>
         <option value="50">P50</option>
       </select>
+      <span class="efeito">P85 segura mais folga. P50 é o meio.</span>
     </label>
   </div>
-  <p class="dica-parametro">Recesso e reserva recalculam os dias úteis e o teto. WIP limita as frentes. A meta troca P85 e P50.</p>
 </section>
 
 <style>
@@ -120,16 +124,8 @@
   {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-8);
-    align-items: end;
-  }
-
-  .dica-parametro
-  {
-    margin: var(--space-4) 0 0;
-    font-family: var(--font-ui);
-    font-size: var(--font-size-2xs);
-    color: var(--color-muted);
+    gap: var(--space-12);
+    align-items: start;
   }
 
   .bloco-controle
@@ -137,8 +133,22 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-    min-width: 0;
-    flex: 1 1 115px;
+    min-width: 9.5rem;
+    flex: 1 1 9.5rem;
+  }
+
+  .bloco-controle.largo
+  {
+    min-width: 18rem;
+    flex: 2 1 18rem;
+  }
+
+  .efeito
+  {
+    font-family: var(--font-ui);
+    font-size: var(--font-size-2xs);
+    font-weight: 400;
+    color: var(--color-muted);
   }
 
   .rotulo-controle
@@ -152,6 +162,7 @@
 
   .campo-select
   {
+    width: 100%;
     height: var(--space-32);
     padding: 0 var(--space-8);
     background: var(--color-field);

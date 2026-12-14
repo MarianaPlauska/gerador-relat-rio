@@ -1295,12 +1295,13 @@ export function gerarParecerAgente(
   };
 }
 
-export type ObjetivoReorganizacao = 'fechar_dezembro' | 'fechar_trimestre' | 'fechar_janela' | 'equilibrar_carga' | 'datas_uteis' | 'isolar_bloqueios';
+export type ObjetivoReorganizacao = 'fechar_dezembro' | 'fechar_trimestre' | 'fechar_janela' | 'fechar_meses' | 'equilibrar_carga' | 'datas_uteis' | 'isolar_bloqueios';
 
 export const OBJETIVOS_REORGANIZACAO: Array<{ id: ObjetivoReorganizacao; rotulo: string }> = [
   { id: 'fechar_dezembro', rotulo: 'Fechar dezembro' },
   { id: 'fechar_trimestre', rotulo: 'Fechar o trimestre' },
   { id: 'fechar_janela', rotulo: 'Fechar um período' },
+  { id: 'fechar_meses', rotulo: 'Fechar mais de um mês' },
   { id: 'equilibrar_carga', rotulo: 'Equilibrar a carga' },
   { id: 'datas_uteis', rotulo: 'Datas úteis' },
   { id: 'isolar_bloqueios', rotulo: 'Isolar bloqueios' },
@@ -1649,7 +1650,7 @@ export function planejarReorganizacao(
       if (destino) mudar(i.codigo, { responsavel: destino.nome, notaDecisao: `Atribuída a ${destino.nome.split(' ')[0]}, que tem mais folga.` });
     }
   }
-  else if (objetivo === 'fechar_trimestre' || objetivo === 'fechar_janela')
+  else if (objetivo === 'fechar_trimestre' || objetivo === 'fechar_janela' || objetivo === 'fechar_meses')
   {
     const periodo = objetivo === 'fechar_trimestre'
       ? trimestreCivil(dataRef)
@@ -1727,7 +1728,7 @@ export function planejarReorganizacao(
 
   // As restrições de capacidade e teto pertencem às ações que reorganizam o plano.
   // Agendamento e isolamento mantêm o escopo específico de cada ação.
-  if (objetivo === 'fechar_dezembro' || objetivo === 'equilibrar_carga' || objetivo === 'fechar_trimestre' || objetivo === 'fechar_janela')
+  if (objetivo === 'fechar_dezembro' || objetivo === 'equilibrar_carga' || objetivo === 'fechar_trimestre' || objetivo === 'fechar_janela' || objetivo === 'fechar_meses')
   {
   // Restrição dura: capacidade individual semanal até 100%.
   const movimentadosPorCapacidade = new Set<string>();

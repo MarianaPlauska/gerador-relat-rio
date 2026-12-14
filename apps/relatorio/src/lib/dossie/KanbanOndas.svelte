@@ -3,13 +3,15 @@
   import { classificarPrioridade } from './agenteDecisao.ts';
   import { ROTULOS_PRIORIDADE, type DossieVivo, type ItemDossie } from './typesDossie.ts';
   import { Icon, IconButton } from '../ui/index.ts';
+  import { iconeConclusao } from './guiaDossie.ts';
 
-  let { dossie, responsaveis, aoMover, aoTrocarResponsavel, aoConcluir }: {
+  let { dossie, responsaveis, aoMover, aoTrocarResponsavel, aoConcluir, consulta = '' }: {
     dossie: DossieVivo;
     responsaveis: string[];
     aoMover: (item: ItemDossie, onda: OndaExecutiva) => void;
     aoTrocarResponsavel: (item: ItemDossie, nome: string) => void;
     aoConcluir: (item: ItemDossie) => void;
+    consulta?: string;
   } = $props();
 
   let abertos = $state<Record<string, boolean>>({});
@@ -24,6 +26,8 @@
   const horaDemanda = (item: ItemDossie): number => item.horasNominais ?? 0;
   const horaProjecao = (item: ItemDossie): number => Math.round(horaDemanda(item) * dossie.parametros.fatorMargem * 10) / 10;
   const prioridade = (item: ItemDossie): string => ROTULOS_PRIORIDADE[classificarPrioridade(item)];
+  const termo = $derived(consulta.trim().toLocaleLowerCase('pt-BR'));
+  const visivel = (item: ItemDossie): boolean => !termo || `${item.codigo} ${item.titulo} ${item.modulo} ${item.notaDecisao ?? ''}`.toLocaleLowerCase('pt-BR').includes(termo);
 </script>
 
 <section class="kanban-ondas" aria-label="Alocação por janela de entrega">
@@ -35,7 +39,7 @@
         <p>{coluna.janela.diasUteis} d.u. · {coluna.ocupacaoPct}% · teto {coluna.tetoSeguro}</p>
       </header>
       <ul class="lista-cards">
-        {#each coluna.itens as item (item.codigo)}
+        {#each coluna.itens.filter(visivel) as item (item.codigo)}
           <li class="card-onda" class:concluida={item.concluida}>
             <div class="linha-card">
               <strong class="codigo">{item.codigo}</strong>
@@ -51,7 +55,7 @@
             </div>
             <div class="controles-card">
               <IconButton label={item.concluida ? `Reabrir ${item.codigo}` : `Concluir ${item.codigo}`} size="compact" variant="ghost" onclick={() => aoConcluir(item)}>
-                {#snippet icon()}<Icon name="check" />{/snippet}
+                {#snippet icon()}<Icon name={iconeConclusao(Boolean(item.concluida))} />{/snippet}
               </IconButton>
               <IconButton label={`Mover ${item.codigo} uma onda antes`} size="compact" variant="ghost" disabled={idx <= 0} onclick={() => aoMover(item, ORDEM_ONDAS_EXECUTIVAS[Math.max(0, idx - 1)]!)}>
                 {#snippet icon()}<Icon name="arrowLeft" />{/snippet}
@@ -78,7 +82,7 @@
   {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-8);
+    gap: var(--space-12);
     width: 100%;
     min-width: 0;
   }
@@ -203,7 +207,7 @@
   .card-onda.concluida .descricao,
   .card-onda.concluida .linha-motivo
   {
-    opacity: 0.62;
+    opacity: 0.48;
   }
 
   .card-onda.concluida .codigo,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compararPareceresDossie, gerarParecerAgente, planejarReorganizacao } from './agenteDecisao.ts';
+import { compararPareceresDossie, gerarParecerAgente, OBJETIVOS_REORGANIZACAO, planejarReorganizacao } from './agenteDecisao.ts';
 import { criarItensBaselineDevKitu, recalcularItemDossie } from './parserAvantExpandido.ts';
 import { resumirOndas } from './pdfVetorial/ondas.ts';
 import {
@@ -167,6 +167,18 @@ describe('agenteDecisao (consultor probabilístico determinístico)', () =>
       const depois = gerarParecerAgente({ ...dossie, itens }).equipe.find((pessoa) => pessoa.nome.startsWith('Mariana'))!.horasProjetadasAtivas;
       expect(depois).toBeLessThan(antes);
       expect(antes - depois).toBeGreaterThan(item!.horasNominais ?? 0);
+    });
+
+    it('fecha mais de um mês no intervalo pedido sem mover compromisso firme', () =>
+    {
+      const dossie = base();
+      const plano = planejarReorganizacao(dossie, 'fechar_meses', { inicioMes: '2026-12', fimMes: '2027-01' });
+      expect(OBJETIVOS_REORGANIZACAO.some((objetivo) => objetivo.id === 'fechar_meses' && objetivo.rotulo === 'Fechar mais de um mês')).toBe(true);
+      for (const mut of plano.mutacoes)
+      {
+        if (mut.mudancas.onda === 'janeiro') expect(dossie.itens[mut.codigo]!.compromissoDezembro).toBeFalsy();
+      }
+      expect(JSON.stringify(plano.mutacoes)).not.toMatch(/[—–]/);
     });
 
     it('fecha o trimestre sem mover compromisso firme', () =>

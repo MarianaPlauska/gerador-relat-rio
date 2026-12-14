@@ -38,6 +38,7 @@
   import { graficoGantt, graficoLinhaTempo } from '#lib/dossie/pdfVetorial/graficos.ts';
   import type { ResultadoAnotacoes } from '#lib/inteligencia/parserAnotacoesGestao.ts';
   import ParametrosDossie from '#lib/dossie/ParametrosDossie.svelte';
+  import { filtrarDemandas, textoGuia } from '#lib/dossie/guiaDossie.ts';
   import KanbanOndas from '#lib/dossie/KanbanOndas.svelte';
   import { Button, Icon, IconButton, SegmentedControl, Select, SideDrawer } from '#lib/ui/index.ts';
   import RelatorioExecutivo from '#lib/dossie/RelatorioExecutivo.svelte';
@@ -82,6 +83,7 @@
   let objetivo = $state<ObjetivoReorganizacao | undefined>(undefined);
   let inicioMes = $state('');
   let fimMes = $state('');
+  let busca = $state('');
   let passoReorgId = $state<string | undefined>(undefined);
   let objetivoInicializado = false;
   let visao = $state<'capacidade' | 'raias' | 'gantt' | 'kanban' | 'relatorio'>('kanban');
@@ -160,7 +162,7 @@
   });
 
   const planoObjetivo = $derived(dossie && objetivo
-    ? planejarReorganizacao(dossie, objetivo, objetivo === 'fechar_janela' ? { inicioMes: inicioMes || dossie.dataReferencia.slice(0, 7), fimMes: fimMes || dossie.dataReferencia.slice(0, 7) } : undefined)
+    ? planejarReorganizacao(dossie, objetivo, objetivo === 'fechar_janela' || objetivo === 'fechar_meses' ? { inicioMes: inicioMes || dossie.dataReferencia.slice(0, 7), fimMes: fimMes || dossie.dataReferencia.slice(0, 7) } : undefined)
     : undefined);
   const plano = $derived(planoObjetivo);
   const diretrizesPessoa = $derived(dossie ? gerarDiretrizesPorPessoa(dossie) : []);
@@ -618,6 +620,15 @@
       </div>
 
       <div class="acoes-utilitarias sem-impressao">
+        <label class="busca-guia">
+          <span>Busca / guia</span>
+          <input
+            type="search"
+            placeholder="DEV-045 ou vacina"
+            value={busca}
+            oninput={(e) => (busca = (e.currentTarget as HTMLInputElement).value)}
+          />
+        </label>
         <input
           bind:this={inputArquivo}
           class="input-oculto"
@@ -665,6 +676,8 @@
       </div>
     </header>
 
+    <p class="guia-busca">{textoGuia(busca, filtrarDemandas(Object.values(dossie.itens), busca).length)}</p>
+
     {#if storeDossie.estado.erro}
       <p class="mensagem-erro sem-impressao" role="alert">{storeDossie.estado.erro}</p>
     {/if}
@@ -693,11 +706,23 @@
           value={objetivo ?? 'fechar_dezembro'}
           options={OBJETIVOS_REORGANIZACAO.map((obj) => ({ id: obj.id, label: obj.rotulo }))}
           compact
-          aomudar={(valor) => (objetivo = valor as ObjetivoReorganizacao)}
+          aomudar={(valor) =>
+          {
+            objetivo = valor as ObjetivoReorganizacao;
+            if (valor === 'fechar_meses')
+            {
+              const ini = inicioMes || dossie.dataReferencia.slice(0, 7);
+              inicioMes = ini;
+              const [ano, mes] = ini.split('-').map(Number);
+              const destino = new Date(Date.UTC(ano!, (mes ?? 1) - 1 + 2, 1));
+              const sugerido = `${destino.getUTCFullYear()}-${String(destino.getUTCMonth() + 1).padStart(2, '0')}`;
+              if (!fimMes || fimMes <= ini) fimMes = sugerido;
+            }
+          }}
         />
-        {#if objetivo === 'fechar_janela'}
-          <label class="mes-janela">Início <input type="month" value={inicioMes || dossie.dataReferencia.slice(0, 7)} onchange={(e) => (inicioMes = (e.currentTarget as HTMLInputElement).value)} /></label>
-          <label class="mes-janela">Fim <input type="month" value={fimMes || dossie.dataReferencia.slice(0, 7)} onchange={(e) => (fimMes = (e.currentTarget as HTMLInputElement).value)} /></label>
+        {#if objetivo === 'fechar_janela' || objetivo === 'fechar_meses'}
+          <label class="mes-janela">Do mês <input type="month" value={inicioMes || dossie.dataReferencia.slice(0, 7)} onchange={(e) => (inicioMes = (e.currentTarget as HTMLInputElement).value)} /></label>
+          <label class="mes-janela">Até o mês <input type="month" value={fimMes || dossie.dataReferencia.slice(0, 7)} onchange={(e) => (fimMes = (e.currentTarget as HTMLInputElement).value)} /></label>
         {/if}
         <Button variant="primary" size="compact" disabled={!plano?.mutacoes.length} onclick={aplicarReorganizacao}>
           Equilibrar plano
@@ -708,7 +733,6 @@
         <Button size="compact" variant="secondary" onclick={() => (gavetaDiretrizes = true)}>Colar diretrizes</Button>
       </div>
       <SegmentedControl label="Visão" options={VISOES} bind:value={visao} />
-      <p class="dica-toolbar">Equilibrar plano aplica a ação no cronograma, dentro do teto da onda e do limite por pessoa.</p>
     </div>
 
     {#if avisoTopo}
@@ -720,8 +744,8 @@
 
     {#if plano?.mutacoes.length}
       <p class="resumo-plano" role="status">
-        {plano.mutacoes.length} ajustes · dezembro {plano.chanceDezembroAntesPct}% → {plano.chanceDezembroDepoisPct}% ·
-        {plano.carga.filter((p) => p.usoDepoisPct > 100).length} acima do limite depois
+        {plano.mutacoes.length} ajustes · {plano.chanceDezembroAntesPct}% para {plano.chanceDezembroDepoisPct}% ·
+        {plano.carga.filter((p) => p.usoDepoisPct > 100).length} acima do limite
       </p>
     {/if}
 
@@ -731,6 +755,7 @@
       {:else if visao === 'kanban'}
         <KanbanOndas
           {dossie}
+          consulta={busca}
           responsaveis={opcoesResponsaveis}
           aoMover={moverItemParaOnda}
           aoTrocarResponsavel={trocarResponsavelBloco}
@@ -1277,7 +1302,38 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    gap: var(--space-8);
+  }
+
+  .busca-guia
+  {
+    display: flex;
+    flex-direction: column;
     gap: var(--space-4);
+    min-width: 14rem;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-2xs);
+    color: var(--color-muted);
+  }
+
+  .busca-guia input
+  {
+    height: var(--space-32);
+    padding: 0 var(--space-8);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+  }
+
+  .guia-busca
+  {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    color: var(--color-muted);
   }
 
   .input-oculto
@@ -1350,7 +1406,7 @@
   {
     display: flex;
     align-items: end;
-    gap: var(--space-8);
+    gap: var(--space-12);
     min-width: 0;
   }
 
@@ -1379,20 +1435,17 @@
   .acoes-planejamento
   {
     display: flex;
-    flex: 1 1 32rem;
+    flex: 1 1 36rem;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-8);
+    gap: var(--space-12);
     min-width: 0;
   }
 
-  .dica-toolbar
+  .acoes-planejamento :global(label.campo)
   {
-    flex: 1 1 100%;
-    margin: 0;
-    font-family: var(--font-ui);
-    font-size: var(--font-size-2xs);
-    color: var(--color-muted);
+    flex: 0 1 16rem;
+    min-width: 15rem;
   }
 
   .area-mesa
