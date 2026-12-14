@@ -296,23 +296,36 @@ export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
       const onda = ondaExecutivaDoItem(b.item, janelas);
       const x0 = x(b.inicio);
       const x1 = Math.min(largura - 4, x(somarDiasIsoDossie(b.fim, 1)));
-      const yb = y0 + 6 + b.raia * alturaSubRaia + 4;
+      const sobrepostas = barras.filter((o) => o.raia === b.raia && o.inicio <= b.fim && o.fim >= b.inicio);
+      const ordem = Math.min(1, Math.max(0, sobrepostas.indexOf(b)));
+      const hBarra = sobrepostas.length > 1 ? 7 : alturaSubRaia - 8;
+      const yBarra = y0 + 4 + b.raia * alturaSubRaia + ordem * (hBarra + 1);
+      const larguraCodigo = estimarLargura(b.item.codigo, 6.2, 'bold', 'mono');
+      const proximoNaRaia = barras.some((o) => o !== b && o.raia === b.raia && x(o.inicio) > x0 && x(o.inicio) < x0 + larguraCodigo + 6);
+      const colideDireita = barras.some((o) => o !== b && o.raia === b.raia && x(o.inicio) < x1 + larguraCodigo + 4 && x(somarDiasIsoDossie(o.fim, 1)) > x1);
       prims.push({
-        t: 'rect', x: x0, y: yb, w: Math.max(2, x1 - x0 - 0.8), h: alturaSubRaia - 8, fill: CORES_ONDA[onda].cor, op: CORES_ONDA[onda].op, rx: 2,
+        t: 'rect', x: x0, y: yBarra, w: Math.max(2, x1 - x0 - 0.8), h: hBarra, fill: CORES_ONDA[onda].cor, op: b.item.concluida ? 0.35 : CORES_ONDA[onda].op, rx: 2,
         ...(b.colisao || b.atrasada ? { stroke: P.estouro, sw: 1.4, ...(b.atrasada && !b.colisao ? { dash: [2, 1.5] } : {}) } : {}),
       });
-      const fimRotulo = x0 + estimarLargura(b.item.codigo, 6.2, 'bold', 'mono') + 6;
-      const encoberto = barras.some((o) => o !== b && o.raia === b.raia && x(o.inicio) > x0 && x(o.inicio) < fimRotulo);
-      if (x1 >= fimRotulo && !encoberto)
+      const yTexto = yBarra + hBarra / 2 + 2;
+      if (x1 - x0 >= larguraCodigo + 6 && !proximoNaRaia)
       {
-        prims.push(texto(x0 + 3, yb + (alturaSubRaia - 8) / 2 + 2.2, b.item.codigo, 6.2, { peso: 'bold', fonte: 'mono', cor: P.fundo }));
+        prims.push(texto(x0 + 3, yTexto, b.item.codigo, 6.2, { peso: 'bold', fonte: 'mono', cor: P.fundo }));
+      }
+      else if (!colideDireita && x1 + 2 + larguraCodigo < largura - 4)
+      {
+        prims.push(texto(x1 + 2, yTexto, b.item.codigo, 6.2, { peso: 'bold', fonte: 'mono' }));
+      }
+      else
+      {
+        prims.push(texto(x0, Math.max(8, yBarra - 1), b.item.codigo, 5.6, { peso: 'bold', fonte: 'mono' }));
       }
     }
   });
   prims.push({ t: 'line', x1: 0, y1: yBase, x2: largura, y2: yBase, stroke: P.estrutura, sw: 0.75 });
 
   const notas = [
-    'Cor da barra: onda da entrega. Contorno vermelho: mais de 2 frentes ao mesmo tempo. Contorno tracejado: prazo vencido, replanejado a partir de hoje. Faixa cinza: recesso e feriados BR e RJ.',
+    'Contorno vermelho: mais de 2 frentes. Tracejado: prazo vencido.',
     ...(semDataGeral.length ? [`Sem data no AVANT (fora da linha do tempo): ${semDataGeral.join(', ')}.`] : []),
   ];
   notas.forEach((n, i) => prims.push(texto(0, yBase + 14 + i * 11, n, 7.2, { op: OPACIDADE_SECUNDARIA })));

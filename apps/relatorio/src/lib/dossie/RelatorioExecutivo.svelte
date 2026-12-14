@@ -21,7 +21,15 @@
   {
     const linhas = texto.split('\n').map((linha) => linha.trim()).filter(Boolean);
     if (campo === 'confirmacoesGestao') aoAlterar({ ...resumo, confirmacoesGestao: linhas, atualizadoManualmente: true });
-    else aoAlterar({ ...resumo, regrasOperacao: { ...resumo.regrasOperacao, [campo]: linhas }, atualizadoManualmente: true });
+    else aoAlterar({
+      ...resumo,
+      regrasOperacao: {
+        protecao: resumo.regrasOperacao?.protecao ?? [],
+        suporteAlinhamento: resumo.regrasOperacao?.suporteAlinhamento ?? [],
+        [campo]: linhas,
+      },
+      atualizadoManualmente: true,
+    });
   };
 </script>
 
@@ -54,15 +62,15 @@
   </section>
 
   <section class="bloco-relatorio"><h3>2. O que fecha na janela atual</h3><div class="rolagem"><table><thead><tr><th>Código</th><th>Entrega</th><th>Responsável</th><th>Esforço</th><th>Situação</th></tr></thead><tbody>
-    {#each dados.fechaAgora as item (item.codigo)}<tr><td><code>{item.codigo}</code></td><td>{item.entrega}</td><td>{item.responsavel}</td><td>{fmt(item.esforco)}h</td><td>{item.situacao}</td></tr>{/each}
+    {#each dados.fechaAgora as item, indice (`${item.codigo}-${indice}`)}<tr><td><code>{item.codigo}</code></td><td>{item.entrega}</td><td>{item.responsavel}</td><td>{fmt(item.esforco)}h</td><td>{item.situacao}</td></tr>{/each}
   </tbody></table></div></section>
 
-  <section class="bloco-relatorio"><h3>3. Virada, janeiro, 1º trimestre e pausa</h3>{#each dados.proximasOndas as onda (onda.onda)}
-    {#if onda.itens.length}<h4>{onda.onda} · {onda.janela}</h4><div class="rolagem"><table><thead><tr><th>Demanda</th><th>Responsável</th><th>Esforço</th><th>Motivo</th></tr></thead><tbody>{#each onda.itens as item (`${onda.onda}-${item.codigo}`)}<tr><td><code>{item.codigo}</code> · {item.entrega}</td><td>{item.responsavel}</td><td>{fmt(item.esforco)}h</td><td>{item.motivo}</td></tr>{/each}</tbody></table></div>{/if}
+  <section class="bloco-relatorio"><h3>3. Próximas janelas</h3>{#each dados.proximasOndas as onda, indiceOnda (`${onda.onda}-${indiceOnda}`)}
+    {#if onda.itens.length}<h4>{onda.onda} · {onda.janela}</h4><div class="rolagem"><table><thead><tr><th>Demanda</th><th>Responsável</th><th>Esforço</th><th>Motivo</th></tr></thead><tbody>{#each onda.itens as item, indice (`${onda.onda}-${item.codigo}-${indice}`)}<tr><td><code>{item.codigo}</code> · {item.entrega}</td><td>{item.responsavel}</td><td>{fmt(item.esforco)}h</td><td>{item.motivo}</td></tr>{/each}</tbody></table></div>{/if}
   {/each}</section>
 
-  <section class="bloco-relatorio editaveis"><h3>4. Confirmações necessárias da gestão</h3><textarea aria-label="Confirmações da gestão, uma por linha" rows="4" value={resumo.confirmacoesGestao.join('\n')} oninput={(e) => editarLista(e.currentTarget.value, 'confirmacoesGestao')}></textarea></section>
-  <section class="bloco-relatorio editaveis"><h3>5. Regras de operação até o recesso</h3><div class="regras"><label>Proteção do cronograma<textarea aria-label="Proteção do cronograma, uma regra por linha" rows="4" value={resumo.regrasOperacao.protecao.join('\n')} oninput={(e) => editarLista(e.currentTarget.value, 'protecao')}></textarea></label><label>Suporte e alinhamento<textarea aria-label="Suporte e alinhamento, uma regra por linha" rows="4" value={resumo.regrasOperacao.suporteAlinhamento.join('\n')} oninput={(e) => editarLista(e.currentTarget.value, 'suporteAlinhamento')}></textarea></label></div></section>
+  <section class="bloco-relatorio editaveis"><h3>4. Confirmações da gestão</h3><textarea aria-label="Confirmações da gestão, uma por linha" rows="4" value={(resumo.confirmacoesGestao ?? []).join('\n')} oninput={(e) => editarLista(e.currentTarget.value, 'confirmacoesGestao')}></textarea></section>
+  <section class="bloco-relatorio editaveis"><h3>5. Regras até o recesso</h3><div class="regras"><label>Proteção<textarea aria-label="Proteção do cronograma, uma regra por linha" rows="4" value={(resumo.regrasOperacao?.protecao ?? []).join('\n')} oninput={(e) => editarLista(e.currentTarget.value, 'protecao')}></textarea></label><label>Suporte<textarea aria-label="Suporte e alinhamento, uma regra por linha" rows="4" value={(resumo.regrasOperacao?.suporteAlinhamento ?? []).join('\n')} oninput={(e) => editarLista(e.currentTarget.value, 'suporteAlinhamento')}></textarea></label></div></section>
 </section>
 
 <style>

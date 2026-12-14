@@ -4,12 +4,15 @@
   import type { DossieVivo, ItemDossie } from './typesDossie.ts';
   import { Icon, IconButton } from '../ui/index.ts';
 
-  let { dossie, responsaveis, aoMover, aoTrocarResponsavel }: {
+  let { dossie, responsaveis, aoMover, aoTrocarResponsavel, aoConcluir }: {
     dossie: DossieVivo;
     responsaveis: string[];
     aoMover: (item: ItemDossie, onda: OndaExecutiva) => void;
     aoTrocarResponsavel: (item: ItemDossie, nome: string) => void;
+    aoConcluir: (item: ItemDossie) => void;
   } = $props();
+
+  let abertos = $state<Record<string, boolean>>({});
 
   const resumo = $derived(resumirOndas(dossie));
   const motivo = (item: ItemDossie): string => item.motivoAlocacao
@@ -27,21 +30,27 @@
     <section class="coluna-onda" aria-label={ROTULOS_ONDA_EXECUTIVA[coluna.onda]}>
       <header class="cabecalho-onda">
         <h2>{ROTULOS_ONDA_EXECUTIVA[coluna.onda]}</h2>
-        <p>{coluna.janela.diasUteis} d.u. · Teto P{dossie.parametros.metaConfiancaPct ?? 85}: {coluna.tetoSeguro} · Ocupação: {coluna.ocupacaoPct}%</p>
+        <p>{coluna.janela.diasUteis} d.u. · {coluna.ocupacaoPct}% · teto {coluna.tetoSeguro}</p>
       </header>
       <ul class="lista-cards">
         {#each coluna.itens as item (item.codigo)}
-          <li class="card-onda" title={`${item.codigo} · ${item.titulo}`}>
+          <li class="card-onda" class:concluida={item.concluida}>
             <div class="linha-card">
               <strong class="codigo">{item.codigo}</strong>
-              <span class="titulo-card">{item.titulo}</span>
-              <span class="horas">{fmt((item.horasNominais ?? 0) * dossie.parametros.fatorMargem)}h</span>
+              <button type="button" class="titulo-card" class:aberto={abertos[item.codigo]} aria-expanded={abertos[item.codigo] ? 'true' : 'false'} onclick={() => (abertos[item.codigo] = !abertos[item.codigo])}>{item.titulo}</button>
+              <span class="horas">{item.concluida ? '0h' : `${fmt((item.horasNominais ?? 0) * dossie.parametros.fatorMargem)}h`}</span>
             </div>
+            {#if abertos[item.codigo]}
+              <p class="descricao">{item.titulo}{item.notaDecisao ? ` ${item.notaDecisao}` : ''}</p>
+            {/if}
             <div class="linha-motivo">
               <span>{motivo(item)}</span>
               <span class="prioridade">{prioridade(item)}</span>
             </div>
             <div class="controles-card">
+              <IconButton label={item.concluida ? `Reabrir ${item.codigo}` : `Concluir ${item.codigo}`} size="compact" variant="ghost" onclick={() => aoConcluir(item)}>
+                {#snippet icon()}<Icon name="check" />{/snippet}
+              </IconButton>
               <IconButton label={`Mover ${item.codigo} uma onda antes`} size="compact" variant="ghost" disabled={idx <= 0} onclick={() => aoMover(item, ORDEM_ONDAS_EXECUTIVAS[Math.max(0, idx - 1)]!)}>
                 {#snippet icon()}<Icon name="arrowLeft" />{/snippet}
               </IconButton>
@@ -144,11 +153,39 @@
   {
     overflow: hidden;
     min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
     font-family: var(--font-ui);
     font-size: var(--font-size-xs);
     color: var(--color-muted);
+    text-align: left;
     text-overflow: ellipsis;
     white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .titulo-card.aberto,
+  .descricao
+  {
+    overflow: visible;
+    white-space: normal;
+    text-overflow: unset;
+  }
+
+  .descricao
+  {
+    margin: var(--space-4) 0 0;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    color: var(--color-ink);
+  }
+
+  .card-onda.concluida .codigo,
+  .card-onda.concluida .titulo-card,
+  .card-onda.concluida .descricao
+  {
+    text-decoration: line-through;
   }
 
   .horas { margin-left: auto; }

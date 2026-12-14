@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { gerarParecerAgente } from './agenteDecisao.ts';
-import { gerarNomeArquivoPdfDossie, montarPdfDossie, textoSeguroPdfDossie } from './exportarPdfDossie.ts';
+import { gerarNomeArquivoPdfDossie, montarPdfDossie, partirSemViuva, textoSeguroPdfDossie } from './exportarPdfDossie.ts';
 import { criarItensBaselineDevKitu } from './parserAvantExpandido.ts';
 import { ARQUIVOS_FONTE_PDF, bytesParaBase64, problemasDaCena, type FontesPdf } from './pdfVetorial/index.ts';
 import { EQUIPE_PADRAO_DEV, PARAMETROS_SIMULACAO_PADRAO, type DossieVivo } from './typesDossie.ts';
@@ -102,7 +102,7 @@ describe('auditoria do stream PDF', () =>
 
   it('sem imagem raster, sem travessão, sem MPlauska e com fonte TTF embutida', async () =>
   {
-    const { doc, textos, cenas } = await gerar();
+    const { doc, textos, cenas, textosPorPagina } = await gerar();
     const bruto = doc.output();
     expect(bruto).not.toMatch(/\/Subtype\s*\/Image/);
     expect(bruto).not.toMatch(/\/XObject\s*<<\s*\/[A-Za-z]/);
@@ -112,6 +112,8 @@ describe('auditoria do stream PDF', () =>
     expect(cmap).not.toMatch(/<201[34]>/);
     expect(textos.join(' ')).not.toMatch(/[—–]|MPlauska/);
     expect(textos.join(' ')).toContain('Elaborado por Mariana Coutinho');
+    expect(textosPorPagina.at(-1)!.length).toBeGreaterThan(3);
+    expect(partirSemViuva(['a', 'b', 'c', 'd', 'e'], 4)).toEqual([['a', 'b', 'c', 'd', 'e']]);
     for (const c of cenas) expect(problemasDaCena(c), c.id).toEqual([]);
   });
 });

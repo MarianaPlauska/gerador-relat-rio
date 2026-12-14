@@ -906,6 +906,8 @@ class StoreDossieVivo
       ...atual,
       ...mudancas,
       ...(mudancas.horasNominais !== undefined ? { origemHoras: 'informada' } : {}),
+      ...(mudancas.concluida === true ? { statusOriginal: 'Concluído', concluida: true } : {}),
+      ...(mudancas.concluida === false ? { concluida: false, statusOriginal: /conclu/i.test(atual.statusOriginal) ? 'Em andamento' : atual.statusOriginal } : {}),
     };
     if (mudancas.inicio === '') delete mesclado.inicio;
     if (mudancas.vencimento === '') delete mesclado.vencimento;

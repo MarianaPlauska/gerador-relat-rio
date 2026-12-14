@@ -151,12 +151,11 @@ export function montarDadosResumoExecutivo(
     janela: mapaJanelas[id] ?? 'Sem janela definida',
     itens: (todasOndas.get(id)?.itens ?? []).filter((item) => item.onda !== 'espera' && item.onda !== 'pausado_p2').map((item) => linha(item, dossie)),
   }));
-  const itensSemOndaExecutiva = Object.values(dossie.itens).filter((item) => item.onda === 'espera' || item.onda === 'pausado_p2');
-  for (const item of itensSemOndaExecutiva)
-  {
-    const rotulo = item.onda === 'espera' ? 'Em espera' : 'Pausa';
-    proximasOndas.push({ onda: rotulo, janela: 'Sem data definida', itens: [linha(item, dossie)] });
-  }
+  const fora = Object.values(dossie.itens).filter((item) => item.onda === 'espera' || item.onda === 'pausado_p2');
+  const espera = fora.filter((item) => item.onda === 'espera').map((item) => linha(item, dossie));
+  const pausa = fora.filter((item) => item.onda === 'pausado_p2').map((item) => linha(item, dossie));
+  if (espera.length) proximasOndas.push({ onda: 'Em espera', janela: 'Sem data', itens: espera });
+  if (pausa.length) proximasOndas.push({ onda: 'Pausa', janela: 'Sem data', itens: pausa });
   const dataJanela = `${formatarDataBrDossie(janelas.DEZ.inicio)} a ${formatarDataBrDossie(janelas.DEZ.fim)}`;
   const fechaAhora = ondas[0]!.itens.map((item) => linha(item, dossie));
   return {

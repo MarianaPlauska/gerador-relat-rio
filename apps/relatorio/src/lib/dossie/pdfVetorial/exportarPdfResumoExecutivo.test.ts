@@ -29,7 +29,7 @@ describe('PDF do resumo executivo', () =>
     const dossie = criarDossie();
     const resumo = gerarResumoExecutivoPadrao(dossie);
     resumo.resumoDireto = `${'Entrega da janela atual dentro do teto seguro. '.repeat(12)}MARCA_CORTADA`;
-    const { doc, textos, paginasGraficos } = montarPdfResumoExecutivo(jsPDF, fontes, dossie, resumo, false);
+    const { doc, textos, paginasGraficos, textosPorPagina } = montarPdfResumoExecutivo(jsPDF, fontes, dossie, resumo, false);
     expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(4);
     expect(doc.getNumberOfPages()).toBeLessThanOrEqual(5);
     doc.setPage(1);
@@ -62,5 +62,25 @@ describe('PDF do resumo executivo', () =>
     expect(textos.join('\n')).toContain('O que manter, adiantar ou adiar');
     expect(textos.join('\n')).not.toContain('MARCA_CORTADA');
     expect(textos.join('\n')).not.toMatch(/Como as contas foram feitas|Diretrizes de direcionamento/);
+    expect(textosPorPagina.at(-1)!.length).toBeGreaterThan(3);
+  });
+
+  it('omite a seção desmarcada e não deixa a última página com até 3 linhas', async () =>
+  {
+    const { jsPDF } = await import('jspdf');
+    const dossie = criarDossie();
+    const { paginasGraficos, textosPorPagina } = montarPdfResumoExecutivo(
+      jsPDF,
+      fontes,
+      dossie,
+      gerarResumoExecutivoPadrao(dossie),
+      false,
+      { capacidade: false, raias: true, gantt: false, kanban: false, diretrizes: false, tabela: false },
+    );
+    expect(paginasGraficos.capacidade).toEqual([]);
+    expect(paginasGraficos.gantt).toEqual([]);
+    expect(paginasGraficos.kanban).toEqual([]);
+    expect(paginasGraficos.linhaTempo.length).toBeGreaterThan(0);
+    expect(textosPorPagina.at(-1)!.length).toBeGreaterThan(3);
   });
 });

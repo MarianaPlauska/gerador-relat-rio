@@ -842,7 +842,7 @@ export function gerarParecerAgente(
   const parametros = dossie.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
   const equipeBase = dossie.equipe?.length ? dossie.equipe : EQUIPE_PADRAO_DEV;
   const dataRef = dossie.dataReferencia || '2026-12-10';
-  const itens = Object.values(dossie.itens);
+  const itens = Object.values(dossie.itens).filter((item) => !item.concluida);
   const inicioContagemDezembro = somarDiasIsoDossie(dataRef, 1);
 
   const itensDezembro = itens.filter((i) => i.onda === 'dezembro' || i.onda === 'estabilizacao');
@@ -1928,7 +1928,7 @@ export function gerarDiretrizesPorPessoa(
 {
   const parametros = dossie.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
   const equipeBase = dossie.equipe?.length ? dossie.equipe : EQUIPE_PADRAO_DEV;
-  const itens = Object.values(dossie.itens);
+  const itens = Object.values(dossie.itens).filter((item) => !item.concluida);
   const carga = calcularCargaEquipe(itens, equipeBase, parametros);
 
   return carga.map((pessoa) =>

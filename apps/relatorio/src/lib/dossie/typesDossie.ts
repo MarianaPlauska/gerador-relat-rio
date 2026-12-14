@@ -41,6 +41,7 @@ export interface ItemDossie
   semEstimativa?: boolean;
   vazamentoP2?: boolean;
   compromissoDezembro?: boolean;
+  concluida?: boolean;
   nivelEntregaManual?: NivelEntrega;
   complexidadeManual?: NivelComplexidade;
   dependeDe?: string[];
@@ -65,7 +66,8 @@ export type CampoEditavelItemDossie =
   | 'complexidadeManual'
   | 'dependeDe'
   | 'ondaPlanejada'
-  | 'motivoAlocacao';
+  | 'motivoAlocacao'
+  | 'concluida';
 
 export type MudancasItemDossie = Partial<Pick<ItemDossie, CampoEditavelItemDossie>>;
 

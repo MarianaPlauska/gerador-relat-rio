@@ -1,7 +1,7 @@
 import type { jsPDF } from 'jspdf';
 import { semAcento } from '@supervisao/core';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
-import { mesmoResponsavelDossie, type ParecerAgente } from './agenteDecisao.ts';
+import { gerarDiretrizesPorPessoa, mesmoResponsavelDossie, type ParecerAgente } from './agenteDecisao.ts';
 import { formatarDataBrDossie } from './parserAvantExpandido.ts';
 import { OPACIDADE_SECUNDARIA, PALETA_IMPRESSAO as P, type Cena } from './pdfVetorial/cena.ts';
 import { desenharCena, type FamiliasPdf } from './pdfVetorial/desenharCena.ts';
@@ -38,6 +38,46 @@ export function gerarNomeArquivoPdfDossie(dossie: Pick<DossieVivo, 'projeto' | '
   return `dossie-executivo-${slugProjeto}-${versao}-${data}.pdf`;
 }
 
+export interface SecoesPdfDossie
+{
+  capacidade: boolean;
+  raias: boolean;
+  gantt: boolean;
+  kanban: boolean;
+  diretrizes: boolean;
+  tabela: boolean;
+}
+
+export const SECOES_PDF_PADRAO: SecoesPdfDossie = {
+  capacidade: true,
+  raias: true,
+  gantt: true,
+  kanban: true,
+  diretrizes: false,
+  tabela: false,
+};
+
+export function partirSemViuva<T>(itens: T[], porPagina: number): T[][]
+{
+  if (!itens.length) return [];
+  const tamanho = Math.max(4, porPagina);
+  const paginas: T[][] = [];
+  for (let i = 0; i < itens.length; i += tamanho) paginas.push(itens.slice(i, i + tamanho));
+  const ultima = paginas.at(-1);
+  const anterior = paginas.at(-2);
+  if (ultima && anterior && ultima.length <= 3)
+  {
+    const falta = 4 - ultima.length;
+    if (anterior.length - falta >= 4) ultima.unshift(...anterior.splice(anterior.length - falta, falta));
+    else
+    {
+      anterior.push(...ultima);
+      paginas.pop();
+    }
+  }
+  return paginas.filter((pagina) => pagina.length > 0);
+}
+
 export interface OpcoesPdfDossie
 {
   dossie: DossieVivo;
@@ -45,6 +85,7 @@ export interface OpcoesPdfDossie
   resumoExibido: string;
   itensOrdenados: ItemDossie[];
   profundidade: 'diretoria' | 'completa';
+  secoes?: Partial<SecoesPdfDossie>;
   analiseAnotacoes?: { alertas: AlertaAnotacaoDossie[] };
 }
 
@@ -56,6 +97,7 @@ export interface DocumentoPdfDossie
   paginasGraficos: Record<GraficoPdf, number[]>;
   cenas: Cena[];
   textos: string[];
+  textosPorPagina: string[][];
 }
 
 type ConstrutorJsPdf = new (opcoes: { orientation: 'portrait' | 'landscape'; unit: 'pt'; format: 'a4'; compress: boolean }) => jsPDF;
@@ -72,14 +114,24 @@ export function montarPdfDossie(
 ): DocumentoPdfDossie
 {
   const { dossie, resumoExibido } = opcoes;
+  const secoes: SecoesPdfDossie = { ...SECOES_PDF_PADRAO, ...opcoes.secoes };
   const anotacoes = dossie.narrativaExecutiva.anotacoesAplicadas;
   const doc = new JsPdf({ orientation: 'portrait', unit: 'pt', format: 'a4', compress });
   const familias: FamiliasPdf = registrarFontesPdf(doc, fontes);
   const textos: string[] = [];
+  const textosPorPagina: string[][] = [];
+  let contarConteudo = true;
   const textoOriginal = doc.text.bind(doc);
   doc.text = ((t: string | string[], ...resto: unknown[]) =>
   {
-    textos.push(...(Array.isArray(t) ? t : [t]));
+    const linhas = Array.isArray(t) ? t : [t];
+    textos.push(...linhas);
+    if (contarConteudo)
+    {
+      const indice = doc.getNumberOfPages() - 1;
+      while (textosPorPagina.length <= indice) textosPorPagina.push([]);
+      textosPorPagina[indice]!.push(...linhas);
+    }
     return (textoOriginal as (...a: unknown[]) => jsPDF)(t, ...resto);
   }) as jsPDF['text'];
 
@@ -227,28 +279,39 @@ export function montarPdfDossie(
     y += 13;
   }
 
-  const capacidade = graficoCapacidade(dossie, larguraUtil());
-  secao('Capacidade por pessoa');
-  let escalaCapacidade = (limiteY() - y) / capacidade.altura;
-  if (escalaCapacidade < 0.55)
+  if (secoes.capacidade)
   {
-    novaPagina('portrait');
-    escalaCapacidade = Math.min(1, (limiteY() - y) / capacidade.altura);
+    const capacidade = graficoCapacidade(dossie, larguraUtil());
+    secao('Capacidade por pessoa');
+    let escalaCapacidade = (limiteY() - y) / capacidade.altura;
+    if (escalaCapacidade < 0.55)
+    {
+      novaPagina('portrait');
+      escalaCapacidade = Math.min(1, (limiteY() - y) / capacidade.altura);
+    }
+    cena(capacidade, 'capacidade', Math.min(1, escalaCapacidade));
   }
-  cena(capacidade, 'capacidade', Math.min(1, escalaCapacidade));
 
-  // Páginas 2 a 4 (paisagem): linha do tempo, Gantt por onda e kanban.
-  novaPagina('landscape');
-  tituloPaisagem('Linha do tempo por pessoa', 'Cada pessoa tem duas raias: o limite combinado é de duas frentes em paralelo.');
-  const linhaTempo = graficoLinhaTempo(dossie, larguraUtil());
-  cena(linhaTempo, 'linhaTempo', Math.min(1, (limiteY() - y) / linhaTempo.altura));
+  if (secoes.raias)
+  {
+    novaPagina('landscape');
+    tituloPaisagem('Linha do tempo por pessoa', '2 raias por pessoa.');
+    const linhaTempo = graficoLinhaTempo(dossie, larguraUtil());
+    cena(linhaTempo, 'linhaTempo', Math.min(1, (limiteY() - y) / linhaTempo.altura));
+  }
 
-  novaPagina('landscape');
-  tituloPaisagem('Gantt e kanban por onda', 'Início e vencimento na barra. O kanban mostra o teto seguro da janela.');
-  const gantt = graficoGantt(dossie, larguraUtil(), 8)[0];
-  const faixa = Math.max(160, (limiteY() - y) / 2 - 8);
-  if (gantt) cena(gantt, 'gantt', Math.min(1, faixa / gantt.altura));
-  cena(graficoKanban(dossie, larguraUtil(), Math.max(140, limiteY() - y - 8)), 'kanban');
+  if (secoes.gantt || secoes.kanban)
+  {
+    novaPagina('landscape');
+    tituloPaisagem('Gantt e kanban por onda', 'Início, vencimento e teto da janela.');
+    if (secoes.gantt)
+    {
+      const gantt = graficoGantt(dossie, larguraUtil(), 8)[0];
+      const faixa = secoes.kanban ? Math.max(160, (limiteY() - y) / 2 - 8) : limiteY() - y - 8;
+      if (gantt) cena(gantt, 'gantt', Math.min(1, faixa / gantt.altura));
+    }
+    if (secoes.kanban) cena(graficoKanban(dossie, larguraUtil(), Math.max(140, limiteY() - y - 8)), 'kanban');
+  }
 
   novaPagina('portrait');
   secao('O que manter, adiantar ou adiar');
@@ -299,13 +362,55 @@ export function montarPdfDossie(
   };
   y = Math.max(escreverParte(parteA, MARGEM), escreverParte(parteB, MARGEM + metade + 8)) + 4;
 
-  secao('Confirmações pendentes da gestão');
-  for (const item of plano.confirmacoesGestao.slice(0, 3))
+  const confirmacoes = plano.confirmacoesGestao.slice(0, 3);
+  const alturaConfirmacoes = 28 + confirmacoes.length * 12;
+  if (y + alturaConfirmacoes > limiteY() && confirmacoes.length <= 3 && limiteY() - y >= 20)
+  {
+    escrever('Confirmações pendentes da gestão', { tam: 9, peso: 'bold', apos: 1 });
+  }
+  else secao('Confirmações pendentes da gestão');
+  for (const item of confirmacoes)
   {
     const frase = (doc.splitTextToSize(textoSeguroPdfDossie(item), larguraUtil()) as string[])[0] ?? '';
     escrever(frase, { tam: 8.2, apos: 1 });
   }
 
+  if (secoes.diretrizes)
+  {
+    const diretrizes = gerarDiretrizesPorPessoa(dossie);
+    const altura = 28 + diretrizes.length * 12;
+    if (y + altura <= limiteY() || diretrizes.length > 3) 
+    {
+      if (y + altura > limiteY()) novaPagina('portrait');
+      secao('Diretrizes');
+      for (const pessoa of diretrizes)
+      {
+        const frase = (doc.splitTextToSize(textoSeguroPdfDossie(`${pessoa.nome.split(' ')[0]}: ${pessoa.diretriz}`), larguraUtil()) as string[])[0] ?? '';
+        escrever(frase, { tam: 8, apos: 1 });
+      }
+    }
+  }
+
+  if (secoes.tabela)
+  {
+    const linhasTabela = opcoes.itensOrdenados.filter((item) => !item.concluida);
+    if (linhasTabela.length <= 3)
+    {
+      secao('Tabela completa');
+      for (const item of linhasTabela) escrever(`${item.codigo}  ${textoSeguroPdfDossie(item.titulo).slice(0, 70)}`, { tam: 8, apos: 1 });
+    }
+    else
+    {
+      for (const bloco of partirSemViuva(linhasTabela, 16))
+      {
+        novaPagina('portrait');
+        secao('Tabela completa');
+        for (const item of bloco) escrever(`${item.codigo}  ${textoSeguroPdfDossie(item.titulo).slice(0, 70)}`, { tam: 8, apos: 1 });
+      }
+    }
+  }
+
+  contarConteudo = false;
   const total = doc.getNumberOfPages();
   for (let p = 1; p <= total; p++)
   {
@@ -322,7 +427,7 @@ export function montarPdfDossie(
     opacidade(1);
   }
 
-  return { doc, paginasGraficos, cenas, textos };
+  return { doc, paginasGraficos, cenas, textos, textosPorPagina };
 }
 
 export async function exportarPdfDossieCliente(opcoes: OpcoesPdfDossie): Promise<string>

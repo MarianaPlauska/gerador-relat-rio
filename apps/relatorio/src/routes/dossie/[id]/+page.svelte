@@ -70,6 +70,15 @@
   let avisoTopo = $state<string | undefined>(undefined);
   let filtroQuadro = $state<FiltroQuadro>('todas');
   let menuAcoesAberto = $state(false);
+  let menuPdfAberto = $state(false);
+  let secoesPdf = $state({
+    capacidade: true,
+    raias: true,
+    gantt: true,
+    kanban: true,
+    diretrizes: false,
+    tabela: false,
+  });
   let objetivo = $state<ObjetivoReorganizacao | undefined>(undefined);
   let passoReorgId = $state<string | undefined>(undefined);
   let objetivoInicializado = false;
@@ -335,6 +344,15 @@
     }
   }
 
+  function concluirNoQuadro(item: ItemDossie): void
+  {
+    simularMudancaIndividual(
+      item.codigo,
+      { concluida: !item.concluida },
+      item.concluida ? `${item.codigo} reaberta` : `${item.codigo} concluída`,
+    );
+  }
+
   function moverBlocoParaJaneiro(item: ItemDossie): void
   {
     simularMudancaIndividual(
@@ -492,6 +510,7 @@
         resumoExibido: resumoDiretoria?.resumoDireto || resumoExibido,
         itensOrdenados,
         profundidade: 'diretoria',
+        secoes: secoesPdf,
       });
       avisoTopo = `PDF vetorial baixado: ${arquivo}`;
     }
@@ -503,6 +522,19 @@
     {
       exportandoPdf = false;
     }
+  }
+
+  function presetPdf(modo: 'resumo' | 'completo'): void
+  {
+    const completo = modo === 'completo';
+    secoesPdf = {
+      capacidade: true,
+      raias: completo,
+      gantt: completo,
+      kanban: completo,
+      diretrizes: completo,
+      tabela: completo,
+    };
   }
 
   function alterarResumoExecutivo(resumo: NonNullable<typeof resumoDiretoria>): void
@@ -607,9 +639,24 @@
             </div>
           {/if}
         </div>
-        <IconButton label="Exportar PDF" size="compact" variant="ghost" disabled={exportandoPdf} onclick={() => void exportarPdf()}>
-          {#snippet icon()}<Icon name="pdf" />{/snippet}
-        </IconButton>
+        <div class="menu-acoes">
+          <IconButton label="Exportar PDF" size="compact" variant="ghost" disabled={exportandoPdf} expanded={menuPdfAberto} onclick={() => (menuPdfAberto = !menuPdfAberto)}>
+            {#snippet icon()}<Icon name="pdf" />{/snippet}
+          </IconButton>
+          {#if menuPdfAberto}
+            <div class="painel-acoes" role="menu">
+              <button type="button" class="item-menu" onclick={() => presetPdf('resumo')}>Resumo executivo</button>
+              <button type="button" class="item-menu" onclick={() => presetPdf('completo')}>Dossiê completo</button>
+              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.capacidade} /> Capacidade</label>
+              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.raias} /> Raias por pessoa</label>
+              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.gantt} /> Gantt</label>
+              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.kanban} /> Kanban por onda</label>
+              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.diretrizes} /> Diretrizes</label>
+              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.tabela} /> Tabela completa</label>
+              <button type="button" class="item-menu" disabled={exportandoPdf} onclick={() => { menuPdfAberto = false; void exportarPdf(); }}>Baixar PDF</button>
+            </div>
+          {/if}
+        </div>
       </div>
     </header>
 
@@ -677,6 +724,7 @@
           responsaveis={opcoesResponsaveis}
           aoMover={moverItemParaOnda}
           aoTrocarResponsavel={trocarResponsavelBloco}
+          aoConcluir={concluirNoQuadro}
         />
       {:else if visao === 'capacidade'}
         <ReguaCargaBlocos
@@ -699,8 +747,8 @@
     <div class="rodape-detalhes sem-impressao">
       <details class="gaveta-detalhe">
         <summary class="resumo-gaveta">
-          <span>Diretrizes e metodologia</span>
-          <span class="meta-gaveta">Condução, Lei de Little e probabilidade</span>
+          <span>Diretrizes</span>
+          <span class="meta-gaveta">{diretrizesPessoa.length}</span>
         </summary>
         <div class="corpo-gaveta">
           <h3 class="titulo-secao-detalhe">Direcionamento por pessoa</h3>
@@ -724,10 +772,9 @@
               </ul>
             </div>
           {/if}
-          <h3 class="titulo-secao-detalhe">Metodologia</h3>
+          <h3 class="titulo-secao-detalhe">Contas</h3>
           {#each metodologia as m (m.titulo)}
             <article class="bloco-pessoa">
-              <strong>{m.titulo}</strong>
               <p class="formula mono">{m.formula}</p>
               <p class="texto-diretriz resumo-formula">{m.conta}</p>
             </article>
@@ -737,7 +784,7 @@
 
       <details class="gaveta-detalhe">
         <summary class="resumo-gaveta">
-          <span>Tabela completa e filtros de demandas</span>
+          <span>Tabela</span>
           <span class="meta-gaveta">
             {codigosEmConflitoSet.size} com alerta · {parecer.itensSemResponsavel.length} sem responsável
           </span>
@@ -1383,6 +1430,37 @@
     font-family: var(--font-ui);
     font-size: var(--font-size-xs);
     font-weight: 600;
+  }
+
+  .menu-acoes { position: relative; }
+
+  .painel-acoes
+  {
+    position: absolute;
+    top: calc(100% + var(--space-4));
+    right: 0;
+    z-index: var(--z-overlay);
+    display: grid;
+    gap: var(--space-4);
+    min-width: 220px;
+    padding: var(--space-8);
+    border: 1px solid var(--color-line);
+    background: var(--color-canvas);
+  }
+
+  .item-menu,
+  .secao-pdf
+  {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    padding: var(--space-4);
+    border: 0;
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    text-align: left;
   }
 
   .item-menu:focus-visible

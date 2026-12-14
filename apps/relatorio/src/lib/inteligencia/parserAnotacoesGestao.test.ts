@@ -109,6 +109,38 @@ describe('parserAnotacoesGestao', () =>
     expect(mov['DEV-045']!.mudancas.notaDecisao).toContain('Anotação da gestão');
   });
 
+  it('conclui por código ou nome parecido e adia para o mês pedido', () =>
+  {
+    const base = dossie();
+    const vinte = base.itens['DEV-020'];
+    const cento = base.itens['DEV-176'];
+    expect(vinte).toBeTruthy();
+    expect(cento).toBeTruthy();
+    const personalizado = {
+      ...base,
+      itens: {
+        ...base.itens,
+        'DEV-020': { ...vinte!, titulo: 'Ajuste de cartao CNPJ' },
+        'DEV-176': { ...cento!, titulo: 'Fila de faturamento' },
+      },
+    };
+    const concluido = analisarAnotacoesGestao('concluir DEV-020\nja fiz o cartao cnpj', personalizado);
+    const porCodigo = concluido.movimentos.find((m) => m.codigo === 'DEV-020' && m.origem === 'anotacao');
+    expect(porCodigo?.acao).toBe('concluir');
+    expect(porCodigo?.mudancas.concluida).toBe(true);
+
+    const adiado = analisarAnotacoesGestao('jogar faturamento para janeiro\nadiar DEV-176 para marco', personalizado);
+    const porNome = adiado.movimentos.find((m) => m.codigo === 'DEV-176' && m.origem === 'anotacao');
+    expect(porNome?.depois).toBe('Q1_2027');
+    expect(porNome?.mudancas.ondaPlanejada).toBe('Q1');
+    expect(Object.keys(porNome?.mudancas ?? {}).length).toBeGreaterThan(0);
+
+    const mesmaJanela = analisarAnotacoesGestao('mover DEV-020 para dezembro', personalizado);
+    const parado = mesmaJanela.movimentos.find((m) => m.codigo === 'DEV-020' && m.origem === 'anotacao');
+    expect(parado?.mudancas.onda).toBe('dezembro');
+    expect(Object.keys(parado?.mudancas ?? {}).length).toBeGreaterThan(0);
+  });
+
   it('não gera travessões em nenhum texto de saída', () =>
   {
     const r = analisar();

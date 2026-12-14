@@ -4,6 +4,7 @@ import {
   montarPdfDossie,
   gerarNomeArquivoPdfDossie,
   type GraficoPdf,
+  type SecoesPdfDossie,
 } from '../exportarPdfDossie.ts';
 import type { DossieVivo, ResumoExecutivoDossie } from '../typesDossie.ts';
 import { carregarFontesPdf, type FontesPdf } from './fontesPdf.ts';
@@ -14,6 +15,7 @@ export interface DocumentoResumoExecutivo
 {
   doc: jsPDF;
   textos: string[];
+  textosPorPagina: string[][];
   paginasGraficos: Record<GraficoPdf, number[]>;
 }
 
@@ -23,6 +25,7 @@ export function montarPdfResumoExecutivo(
   dossie: DossieVivo,
   resumo: ResumoExecutivoDossie,
   compress = false,
+  secoes?: Partial<SecoesPdfDossie>,
 ): DocumentoResumoExecutivo
 {
   const parecer = gerarParecerAgente(dossie);
@@ -32,8 +35,9 @@ export function montarPdfResumoExecutivo(
     resumoExibido: resumo.resumoDireto,
     itensOrdenados: dossie.ordemCodigos.map((codigo) => dossie.itens[codigo]).filter((item): item is NonNullable<typeof item> => Boolean(item)),
     profundidade: 'diretoria',
+    ...(secoes ? { secoes } : {}),
   }, compress);
-  return { doc: montado.doc, textos: montado.textos, paginasGraficos: montado.paginasGraficos };
+  return { doc: montado.doc, textos: montado.textos, textosPorPagina: montado.textosPorPagina, paginasGraficos: montado.paginasGraficos };
 }
 
 export async function exportarPdfResumoExecutivoCliente(

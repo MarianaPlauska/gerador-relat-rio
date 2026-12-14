@@ -80,7 +80,11 @@
         <li>
           <span class="mono">{m.codigo}</span>
           <span class="titulo">{m.titulo || 'Sem cadastro no dossiê'}</span>
-          <span class="mono janela" class:muda={m.moveu}>{ROTULOS_JANELA[m.antes]} -> <strong>{ROTULOS_JANELA[m.depois]}</strong></span>
+          {#if m.acao === 'concluir'}
+            <span class="mono janela muda">Concluída</span>
+          {:else}
+            <span class="mono janela" class:muda={m.moveu}>{ROTULOS_JANELA[m.antes]} -> <strong>{ROTULOS_JANELA[m.depois]}</strong></span>
+          {/if}
           <span class="meta">
             {m.responsavel ? m.responsavel.split(' ')[0] : 'Sem dono'}{m.origemDono === 'dossie' ? ' (do AVANT)' : ''}
             {#if m.horasProjetadas}· {fmt(m.horasProjetadas)}h{/if}
@@ -136,7 +140,7 @@
         </li>
       {/each}
     </ul>
-    <p class="meta">Dezembro considerado: {resultado.diasUteisDezembro} dias úteis, teto de 85% por pessoa.</p>
+    <p class="meta">{resultado.diasUteisDezembro} d.u. · teto 85%</p>
 
     <div>
       <Button variant="primary" size="compact" disabled={!aplicaveis.length} onclick={() => aoAplicar(resultado!, texto)}>
@@ -144,7 +148,7 @@
       </Button>
     </div>
   {:else}
-    <p class="meta">Cole as notas como vieram: quebras de linha, "Adiantar para agora", "virada", "meio de janeiro" e "1 TRI" são reconhecidos.</p>
+    <p class="meta">Uma linha por comando.</p>
   {/if}
 </div>
 

@@ -119,7 +119,7 @@ export function resumirOndas(dossie: DossiePdf): ResumoOnda[]
     const janela = janelas[onda];
     const daOnda = itens.filter((i) => ondaExecutivaDoItem(i, janelas) === onda)
       .sort((a, b) => ({ critica: 0, alta: 1, normal: 2, baixa: 3 })[classificarPrioridade(a)] - ({ critica: 0, alta: 1, normal: 2, baixa: 3 })[classificarPrioridade(b)]);
-    const horas = Math.round(daOnda.reduce((s, i) => s + horasProjetadas(i, dossie), 0) * 10) / 10;
+    const horas = Math.round(daOnda.filter((i) => !i.concluida).reduce((s, i) => s + horasProjetadas(i, dossie), 0) * 10) / 10;
     const capacidadeHoras = Math.round((horasSemanaEquipe / 5) * janela.diasUteis * fracao * 10) / 10;
     return {
       onda,
@@ -156,7 +156,7 @@ export function cargaPorPessoaNaJanela(dossie: DossiePdf): { diasUteis: number; 
     const capacidadePlanejavel = Math.round(capacidadeTotal * fracao * 10) / 10;
     const daPessoa = itens.filter((i) => mesmoResponsavelDossie(i.responsavel, p.nome));
     const blocos = [
-      ...daPessoa.filter((i) => ondaExecutivaDoItem(i, janelas) === 'DEZ' && i.onda !== 'pausado_p2')
+      ...daPessoa.filter((i) => !i.concluida && ondaExecutivaDoItem(i, janelas) === 'DEZ' && i.onda !== 'pausado_p2')
         .map((i) => ({ codigo: i.codigo, horas: horasProjetadas(i, dossie), tipo: 'dez' as const })),
       ...daPessoa.filter((i) => i.vazamentoP2 && estaEmExecucao(i) && !/pausad/i.test(i.notaDecisao ?? ''))
         .map((i) => ({ codigo: i.codigo, horas: horasProjetadas(i, dossie), tipo: 'p2' as const })),

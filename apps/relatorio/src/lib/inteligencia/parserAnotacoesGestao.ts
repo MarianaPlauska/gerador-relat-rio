@@ -1,4 +1,4 @@
-import { normalizarPtBr } from '../correlacao/motorCorrelacao.ts';
+import { normalizarPtBr, tokenizarPtBr } from '../correlacao/motorCorrelacao.ts';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
 import { classificarPrioridade, mesmoResponsavelDossie, PESO_PRIORIDADE } from '../dossie/agenteDecisao.ts';
 import {
@@ -33,6 +33,7 @@ export interface CardAnotacao
   codigo: string;
   dono?: string;
   ancora?: AncoraTemporal;
+  concluir?: boolean;
   origemAncora: 'linha' | 'secao' | 'continuacao' | 'nenhuma';
   flags: FlagAnotacao[];
   trechos: string[];
@@ -55,6 +56,7 @@ export interface MovimentoAnotacao
   depois: JanelaPlano;
   moveu: boolean;
   origem: 'anotacao' | 'capacidade';
+  acao: 'concluir' | 'mover' | 'manter';
   horasProjetadas: number;
   mudancas: MudancasItemDossie;
   motivo: string;
@@ -141,11 +143,17 @@ export function normalizarAnotacao(texto: string): string
 
 export function detectarAncora(textoNormalizado: string): AncoraTemporal | undefined
 {
-  if (/\b(1|1o|primeiro)\s*tri(mestre)?\b|\bq1\b/.test(textoNormalizado)) return 'Q1_2027';
+  if (/\b(1|1o|primeiro)\s*tri(mestre)?\b|\bq1\b|\b(fevereiro|fev|marco)\b/.test(textoNormalizado)) return 'Q1_2027';
   if (/\b(meio|meados)\s+(de\s+)?jan(eiro)?\b/.test(textoNormalizado)) return 'MEIO_JAN_27';
   if (/\bvirada\b/.test(textoNormalizado)) return 'VIRADA_DEZ_JAN';
+  if (/\bjaneiro\b|\bjan\b/.test(textoNormalizado)) return 'MEIO_JAN_27';
   if (/\badiantar\b|\bagora\b|\bimediat|\beste mes\b|\bdezembro\b/.test(textoNormalizado)) return 'DEZ_IMEDIATO';
   return undefined;
+}
+
+export function linhaConclui(textoNormalizado: string): boolean
+{
+  return /\b(concluir|conclui|concluida|finalizar|finalizei|ja fiz|feito|encerrei)\b/.test(textoNormalizado);
 }
 
 export function extrairFlags(linha: string): FlagAnotacao[]
@@ -222,7 +230,8 @@ export function parsearAnotacoesGestao(
         const card: CardAnotacao = cards.get(codigo) ?? { codigo, origemAncora: 'nenhuma', flags: [], trechos: [] };
         const donoFinal = dono ?? donoSecao;
         if (donoFinal) card.dono = capitalizar(donoFinal);
-        if (ancora)
+        if (linhaConclui(n)) card.concluir = true;
+        if (ancora && !card.concluir)
         {
           card.ancora = ancora;
           card.origemAncora = 'linha';
@@ -352,14 +361,24 @@ export function cruzarAnotacoesComDossie(
     const trecho = card.trechos.join(' / ');
 
     const mudancas: MudancasItemDossie = {};
-    if (card.ancora && depois !== antes)
+    if (card.concluir)
+    {
+      mudancas.concluida = true;
+      mudancas.notaDecisao = limpar('Concluída.');
+    }
+    else if (card.ancora)
     {
       const pessoa = pessoaDe(responsavel);
       mudancas.onda = card.ancora === 'DEZ_IMEDIATO' ? 'dezembro' : 'janeiro';
+      mudancas.ondaPlanejada = card.ancora === 'DEZ_IMEDIATO' ? 'DEZ'
+        : card.ancora === 'VIRADA_DEZ_JAN' ? 'VIRADA'
+          : card.ancora === 'MEIO_JAN_27' ? 'MEIO_JAN'
+            : 'Q1';
       Object.assign(mudancas, datasNaJanela(janelas[card.ancora], horasProjetadas, pessoa?.horasSemanais ?? 40, dossie));
+      mudancas.notaDecisao = limpar(`Anotação da gestão: "${trecho}".`);
     }
     if (item && pessoaNota && !mesmoResponsavelDossie(item.responsavel, pessoaNota.nome)) mudancas.responsavel = pessoaNota.nome;
-    if (Object.keys(mudancas).length) mudancas.notaDecisao = limpar(`Anotação da gestão: "${trecho}".`);
+    if (Object.keys(mudancas).length && !mudancas.notaDecisao) mudancas.notaDecisao = limpar(`Anotação da gestão: "${trecho}".`);
 
     movimentos.push({
       codigo: card.codigo,
@@ -368,8 +387,9 @@ export function cruzarAnotacoesComDossie(
       origemDono,
       antes,
       depois,
-      moveu: depois !== antes,
+      moveu: !card.concluir && depois !== antes,
       origem: 'anotacao',
+      acao: card.concluir ? 'concluir' : card.ancora ? 'mover' : 'manter',
       horasProjetadas,
       mudancas,
       motivo: limpar(trecho),
@@ -420,6 +440,8 @@ export function cruzarAnotacoesComDossie(
     let total = 0;
     for (const item of Object.values(dossie.itens))
     {
+      if (item.concluida) continue;
+      if (fase === 'depois' && movimentos.some((m) => m.codigo === item.codigo && m.acao === 'concluir')) continue;
       const janela = fase === 'depois' ? (janelaDepois.get(item.codigo) ?? janelaDoItem(item)) : janelaDoItem(item);
       const dono = fase === 'depois' ? (donoDepois.get(item.codigo) ?? item.responsavel) : item.responsavel;
       if (janela === 'DEZ_IMEDIATO' && mesmoResponsavelDossie(dono, pessoaNome)) total += horasProjetadasDe(item, item.codigo, dossie, estimativas);
@@ -465,6 +487,7 @@ export function cruzarAnotacoesComDossie(
           depois: 'VIRADA_DEZ_JAN',
           moveu: true,
           origem: 'capacidade',
+          acao: 'mover',
           horasProjetadas: horas,
           mudancas: {
             onda: 'janeiro',
@@ -510,12 +533,76 @@ export function cruzarAnotacoesComDossie(
   return { movimentos, alertas, ocupacao, diasUteisDezembro };
 }
 
+const TERMOS_COMANDO = new Set([
+  'concluir', 'conclui', 'concluida', 'finalizar', 'finalizei', 'feito', 'encerrei', 'adiar', 'jogar', 'mover',
+  'passar', 'tirar', 'deixar', 'janeiro', 'fevereiro', 'marco', 'dezembro', 'virada', 'meio', 'meados', 'agora', 'para',
+]);
+
+function pontuarDescricao(consulta: string[], titulo: string): number
+{
+  const alvo = tokenizarPtBr(titulo).filter((t) => !TERMOS_COMANDO.has(t));
+  if (!consulta.length || !alvo.length) return 0;
+  const conjunto = new Set(alvo);
+  const inter = consulta.filter((t) => conjunto.has(t)).length;
+  return inter / Math.sqrt(consulta.length * alvo.length);
+}
+
+export function resolverLinhasPorDescricao(
+  linhas: string[],
+  itens: Record<string, ItemDossie>,
+): { cards: CardAnotacao[]; restantes: string[] }
+{
+  const cards: CardAnotacao[] = [];
+  const restantes: string[] = [];
+  const lista = Object.values(itens);
+  for (const linha of linhas)
+  {
+    const n = normalizarPtBr(linha);
+    const concluir = linhaConclui(n);
+    const ancora = detectarAncora(n);
+    const verbo = concluir || /\b(adiar|jogar|mover|passar|deixar)\b/.test(n);
+    if (!verbo && !ancora)
+    {
+      restantes.push(linha);
+      continue;
+    }
+    const consulta = tokenizarPtBr(n).filter((t) => !TERMOS_COMANDO.has(t));
+    let melhor: ItemDossie | undefined;
+    let nota = 0;
+    for (const item of lista)
+    {
+      const pontos = pontuarDescricao(consulta, `${item.titulo} ${item.modulo}`);
+      if (pontos > nota)
+      {
+        nota = pontos;
+        melhor = item;
+      }
+    }
+    if (!melhor || nota < 0.3 || cards.some((c) => c.codigo === melhor!.codigo))
+    {
+      restantes.push(linha);
+      continue;
+    }
+    cards.push({
+      codigo: melhor.codigo,
+      origemAncora: 'linha',
+      flags: extrairFlags(linha),
+      trechos: [limpar(linha)],
+      ...(concluir ? { concluir: true } : {}),
+      ...(ancora && !concluir ? { ancora } : {}),
+    });
+  }
+  return { cards, restantes };
+}
+
 export function analisarAnotacoesGestao(
   texto: string,
   dossie: DossieAnotacoes,
   opcoes: { estimativasHoras?: Record<string, number> } = {},
 ): ResultadoAnotacoes
 {
-  const { textoNormalizado, cards, linhasIgnoradas } = parsearAnotacoesGestao(texto, dossie.equipe.map((p) => p.nome));
-  return { textoNormalizado, cards, linhasIgnoradas, ...cruzarAnotacoesComDossie(cards, dossie, opcoes) };
+  const { textoNormalizado, cards: lidos, linhasIgnoradas } = parsearAnotacoesGestao(texto, dossie.equipe.map((p) => p.nome));
+  const resolvidas = resolverLinhasPorDescricao(linhasIgnoradas, dossie.itens);
+  const cards = [...lidos, ...resolvidas.cards.filter((c) => !lidos.some((l) => l.codigo === c.codigo))];
+  return { textoNormalizado, cards, linhasIgnoradas: resolvidas.restantes, ...cruzarAnotacoesComDossie(cards, dossie, opcoes) };
 }
