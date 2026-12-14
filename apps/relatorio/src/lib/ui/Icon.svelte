@@ -67,8 +67,7 @@
   {:else if name === 'edit'}
     <path d="m3 11.8-.5 2 2-.5 8-8-1.5-1.5zM9.8 4.5l1.5 1.5M3 14h10" />
   {:else if name === 'audit'}
-    <circle cx="6.5" cy="6.5" r="4" />
-    <path d="m9.5 9.5 3.5 3.5M4.5 6.5l1.3 1.3 2.5-2.7" />
+    <path d="M3 13V8M8 13V3.5M13 13V6" />
   {:else if name === 'more'}
     <circle cx="3" cy="8" r=".8" /><circle cx="8" cy="8" r=".8" /><circle cx="13" cy="8" r=".8" />
   {:else if name === 'arrowLeft'}

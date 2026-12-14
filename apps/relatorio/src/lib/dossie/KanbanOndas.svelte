@@ -250,12 +250,17 @@
     color: var(--color-faint);
   }
 
-  @media (width <= 900px)
+  @media (width <= 1024px)
   {
     .kanban-ondas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .controles-card :global(button)
+    {
+      min-width: 36px;
+      min-height: 36px;
+    }
   }
 
-  @media (width <= 560px)
+  @media (width <= 640px)
   {
     .kanban-ondas { grid-template-columns: 1fr; }
     .cabecalho-onda p { white-space: normal; }

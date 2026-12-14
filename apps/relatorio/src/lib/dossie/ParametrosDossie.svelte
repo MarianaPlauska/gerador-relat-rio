@@ -15,6 +15,18 @@
   }
 
   let { parametros, dataReferencia, desabilitado = false, aoMudar, aoMudarData }: Props = $props();
+  let painelAberto = $state(false);
+
+  const RESUMO_RECESSO: Record<RegimeCalendario, string> = {
+    recesso_24_31: 'Recesso 24 a 31/12',
+    sem_24_25_31: 'Folga 24, 25 e 31/12',
+    so_natal: 'Natal 25/12',
+    recesso_21_31: 'Recesso 21 a 31/12',
+  };
+  const dataBr = (iso: string) => iso.length >= 10 ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : iso;
+  const resumo = $derived(
+    `Base ${dataBr(dataReferencia)} · ${parametros.usarRecessoInformado && parametros.recessoInicio && parametros.recessoFim ? `Recesso ${dataBr(parametros.recessoInicio)} a ${dataBr(parametros.recessoFim)}` : RESUMO_RECESSO[parametros.regime]} · Suporte ${parametros.reservaSuportePct}% · WIP ${parametros.limiteSimultaneasPorPessoa} · P${parametros.metaConfiancaPct ?? 85}`,
+  );
 
   const REGIMES: RegimeCalendario[] = ['recesso_24_31', 'sem_24_25_31', 'so_natal', 'recesso_21_31'];
   function aoTrocarRegime(evento: Event): void
@@ -46,6 +58,11 @@
 </script>
 
 <section class="parametros-dossie sem-impressao" aria-label="Parâmetros da simulação">
+  <div class="faixa-resumo">
+    <p>{resumo}</p>
+    <button type="button" aria-expanded={painelAberto} onclick={() => (painelAberto = !painelAberto)}>Ajustar parâmetros</button>
+  </div>
+  {#if painelAberto}
   <div class="grade-controles">
     <label class="bloco-controle">
       <span class="rotulo-controle">Data base</span>
@@ -112,6 +129,7 @@
       <span class="efeito">P85 segura mais folga. P50 é o meio.</span>
     </label>
   </div>
+  {/if}
 </section>
 
 <style>
@@ -119,6 +137,39 @@
   {
     min-width: 0;
   }
+
+  .faixa-resumo
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8) var(--space-12);
+    min-height: var(--space-32);
+  }
+
+  .faixa-resumo p
+  {
+    margin: 0;
+    min-width: 0;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    color: var(--color-ink);
+  }
+
+  .faixa-resumo button
+  {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .faixa-resumo button:hover { color: var(--color-ink); }
+  .faixa-resumo button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 
   .grade-controles
   {

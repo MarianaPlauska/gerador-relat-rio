@@ -27,10 +27,10 @@
   let trocandoDono = $state(false);
 
   const LARGURA_SVG = 620;
-  const ALTURA_SVG = 32;
-  const Y_BARRA = 12;
-  const Y_TEXTO_BLOCO = Y_BARRA + 11;
-  const ALTURA_BARRA = 16;
+  const ALTURA_SVG = 34;
+  const Y_BARRA = 8;
+  const Y_TEXTO_BLOCO = Y_BARRA + 14;
+  const ALTURA_BARRA = 20;
   const GAP_BLOCO = 2;
 
   const fmt = (n: number): string => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
@@ -214,10 +214,7 @@
 <div class="regua-blocos" aria-label="Régua de capacidade por pessoa com blocos proporcionais às horas">
   <header class="topo-regua">
     <div>
-      <h2 class="titulo-regua">Carga semanal por pessoa (blocos proporcionais às horas)</h2>
-      <p class="subtitulo-regua">
-        Clique em qualquer bloco da barra para mover para janeiro, pausar ou trocar o responsável em 1 clique.
-      </p>
+      <h2 class="titulo-regua">Carga semanal por pessoa</h2>
     </div>
   </header>
 

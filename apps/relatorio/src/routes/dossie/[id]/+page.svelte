@@ -40,8 +40,9 @@
   import type { ResultadoAnotacoes } from '#lib/inteligencia/parserAnotacoesGestao.ts';
   import ParametrosDossie from '#lib/dossie/ParametrosDossie.svelte';
   import { filtrarDemandas, textoGuia } from '#lib/dossie/guiaDossie.ts';
+  import ToastSalvo from '#lib/dossie/ToastSalvo.svelte';
   import KanbanOndas from '#lib/dossie/KanbanOndas.svelte';
-  import { Button, Icon, IconButton, SegmentedControl, Select, SideDrawer } from '#lib/ui/index.ts';
+  import { Button, Icon, IconButton, Select, SideDrawer } from '#lib/ui/index.ts';
   import RelatorioExecutivo from '#lib/dossie/RelatorioExecutivo.svelte';
 
   interface PassoSimulacao
@@ -85,6 +86,8 @@
   let inicioMes = $state('');
   let fimMes = $state('');
   let busca = $state('');
+  let avisoSalvo = $state('');
+  let timerToast: ReturnType<typeof setTimeout> | undefined;
   let passoReorgId = $state<string | undefined>(undefined);
   let objetivoInicializado = false;
   let visao = $state<'capacidade' | 'raias' | 'gantt' | 'kanban' | 'relatorio'>('kanban');
@@ -362,6 +365,9 @@
     if (Object.keys(backup).length > 0)
     {
       registrarPasso({ rotulo: resumoAcao, backup });
+      avisoSalvo = `Salvo · ${resumoAcao}`;
+      if (timerToast) clearTimeout(timerToast);
+      timerToast = setTimeout(() => { avisoSalvo = ''; }, 2500);
     }
   }
 
@@ -690,7 +696,9 @@
       </div>
     </header>
 
-    <p class="guia-busca">{textoGuia(busca, filtrarDemandas(Object.values(dossie.itens), busca).length)}</p>
+    {#if busca.trim()}
+      <p class="guia-busca">{textoGuia(busca, filtrarDemandas(Object.values(dossie.itens), busca).length)}</p>
+    {/if}
 
     {#if storeDossie.estado.erro}
       <p class="mensagem-erro sem-impressao" role="alert">{storeDossie.estado.erro}</p>
@@ -704,7 +712,7 @@
         aoMudarData={(data) => storeDossie.atualizarDataReferencia(data)}
       />
       <Button size="compact" variant="ghost" disabled={importandoArquivo} onclick={() => inputArquivo?.click()}>
-        {importandoArquivo ? 'Lendo arquivo…' : 'Importar arquivo'}
+        {importandoArquivo ? 'Lendo arquivo…' : 'Importar'}
       </Button>
     </div>
 
@@ -745,9 +753,13 @@
         {#if passoReorg}
           <Button size="compact" variant="ghost" onclick={desfazerReorganizacao}>Desfazer</Button>
         {/if}
-        <Button size="compact" variant="secondary" onclick={() => (gavetaDiretrizes = true)}>Colar diretrizes</Button>
+        <Button size="compact" variant="ghost" onclick={() => (gavetaDiretrizes = true)}>Colar diretrizes</Button>
       </div>
-      <SegmentedControl label="Visão" options={VISOES} bind:value={visao} />
+      <div class="abas-visao" role="group" aria-label="Visão">
+        {#each VISOES as opcao (opcao.id)}
+          <button type="button" aria-pressed={visao === opcao.id} onclick={() => (visao = opcao.id as typeof visao)}>{opcao.label}</button>
+        {/each}
+      </div>
     </div>
 
     {#if avisoTopo}
@@ -1201,6 +1213,8 @@
   </div>
 </SideDrawer>
 
+<ToastSalvo texto={avisoSalvo} />
+
 <style>
   .dossie-pagina
   {
@@ -1209,7 +1223,8 @@
     padding: var(--space-12) var(--space-24) var(--space-16);
     display: flex;
     flex-direction: column;
-    gap: var(--space-16);
+    gap: var(--space-12);
+    overflow-x: hidden;
   }
 
   .mes-janela
@@ -1420,7 +1435,7 @@
   .linha-parametros
   {
     display: flex;
-    align-items: end;
+    align-items: center;
     gap: var(--space-12);
     min-width: 0;
   }
@@ -1469,6 +1484,39 @@
   {
     flex: 0 1 16rem;
     min-width: 18rem;
+  }
+
+  .abas-visao
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-4) var(--space-12);
+  }
+
+  .abas-visao button
+  {
+    padding: var(--space-4) 0;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    cursor: pointer;
+  }
+
+  .abas-visao button[aria-pressed='true']
+  {
+    border-bottom-color: var(--color-ink);
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+
+  .abas-visao button:focus-visible
+  {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
   }
 
   .rodape-detalhes
