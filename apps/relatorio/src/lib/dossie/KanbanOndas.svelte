@@ -3,7 +3,7 @@
   import { classificarPrioridade } from './agenteDecisao.ts';
   import { ROTULOS_PRIORIDADE, type DossieVivo, type ItemDossie } from './typesDossie.ts';
   import { Icon, IconButton } from '../ui/index.ts';
-  import { iconeConclusao } from './guiaDossie.ts';
+  import { iconeConclusao, motivoLimpoCard, tituloLimpoDemanda } from './guiaDossie.ts';
 
   let { dossie, responsaveis, aoMover, aoTrocarResponsavel, aoConcluir, consulta = '' }: {
     dossie: DossieVivo;
@@ -17,7 +17,7 @@
   let abertos = $state<Record<string, boolean>>({});
 
   const resumo = $derived(resumirOndas(dossie));
-  const motivo = (item: ItemDossie): string => item.motivoAlocacao
+  const motivo = (item: ItemDossie): string => motivoLimpoCard(item.motivoAlocacao)
     ?? (item.bloqueioExterno ? 'Bloqueio externo'
       : item.compromissoDezembro ? 'Compromisso DEZ/26'
         : /teto|excedente/i.test(item.notaDecisao ?? '') ? 'Movido por teto P85'
@@ -43,11 +43,11 @@
           <li class="card-onda" class:concluida={item.concluida}>
             <div class="linha-card">
               <strong class="codigo">{item.codigo}</strong>
-              <button type="button" class="titulo-card" class:aberto={abertos[item.codigo]} aria-expanded={abertos[item.codigo] ? 'true' : 'false'} onclick={() => (abertos[item.codigo] = !abertos[item.codigo])}>{item.titulo}</button>
+              <button type="button" class="titulo-card" class:aberto={abertos[item.codigo]} aria-expanded={abertos[item.codigo] ? 'true' : 'false'} onclick={() => (abertos[item.codigo] = !abertos[item.codigo])}>{tituloLimpoDemanda(item.titulo)}</button>
               <span class="horas" title={item.concluida ? 'Concluída' : `${fmt(horaDemanda(item))}h na demanda · ${fmt(horaProjecao(item))}h na projeção de capacidade`}>{item.concluida ? '0h' : `${fmt(horaDemanda(item))}h`}</span>
             </div>
             {#if abertos[item.codigo]}
-              <p class="descricao">{item.titulo}{item.modulo ? ` · ${item.modulo}` : ''}{item.notaDecisao ? ` ${item.notaDecisao}` : ''}</p>
+              <p class="descricao">{tituloLimpoDemanda(item.titulo)}{item.modulo ? ` · ${item.modulo}` : ''}</p>
             {/if}
             <div class="linha-motivo">
               <span>{motivo(item)}</span>

@@ -3,6 +3,7 @@
   import '#lib/styles/printDossie.css';
   import {
     OBJETIVOS_REORGANIZACAO,
+    opcoesAcaoFechamento,
     ORDEM_ONDAS_DOSSIE,
     ROTULOS_ONDA_DOSSIE,
     ROTULOS_COMPLEXIDADE,
@@ -161,6 +162,19 @@
     else objetivo = 'datas_uteis';
   });
 
+  const opcoesAcao = $derived(opcoesAcaoFechamento(dossie?.dataReferencia ?? '2026-12-14'));
+  const faixaAcao = $derived.by(() =>
+  {
+    if (!dossie || !objetivo) return '';
+    if (objetivo === 'fechar_janela' || objetivo === 'fechar_meses')
+    {
+      const ini = inicioMes || dossie.dataReferencia.slice(0, 7);
+      const fim = fimMes || ini;
+      const nome = (mes: string) => opcoesAcaoFechamento(`${mes}-01`).find((opcao) => opcao.id === 'fechar_dezembro')?.faixa ?? mes;
+      return ini === fim ? nome(ini) : `${nome(ini)} a ${nome(fim)}`;
+    }
+    return opcoesAcao.find((opcao) => opcao.id === objetivo)?.faixa ?? '';
+  });
   const planoObjetivo = $derived(dossie && objetivo
     ? planejarReorganizacao(dossie, objetivo, objetivo === 'fechar_janela' || objetivo === 'fechar_meses' ? { inicioMes: inicioMes || dossie.dataReferencia.slice(0, 7), fimMes: fimMes || dossie.dataReferencia.slice(0, 7) } : undefined)
     : undefined);
@@ -704,7 +718,7 @@
         <Select
           label="Ação"
           value={objetivo ?? 'fechar_dezembro'}
-          options={OBJETIVOS_REORGANIZACAO.map((obj) => ({ id: obj.id, label: obj.rotulo }))}
+          options={opcoesAcao.map((obj) => ({ id: obj.id, label: obj.rotulo }))}
           compact
           aomudar={(valor) =>
           {
@@ -724,6 +738,7 @@
           <label class="mes-janela">Do mês <input type="month" value={inicioMes || dossie.dataReferencia.slice(0, 7)} onchange={(e) => (inicioMes = (e.currentTarget as HTMLInputElement).value)} /></label>
           <label class="mes-janela">Até o mês <input type="month" value={fimMes || dossie.dataReferencia.slice(0, 7)} onchange={(e) => (fimMes = (e.currentTarget as HTMLInputElement).value)} /></label>
         {/if}
+        {#if faixaAcao}<span class="faixa-acao">Janela: {faixaAcao}</span>{/if}
         <Button variant="primary" size="compact" disabled={!plano?.mutacoes.length} onclick={aplicarReorganizacao}>
           Equilibrar plano
         </Button>
@@ -1194,7 +1209,7 @@
     padding: var(--space-12) var(--space-24) var(--space-16);
     display: flex;
     flex-direction: column;
-    gap: var(--space-8);
+    gap: var(--space-16);
   }
 
   .mes-janela
@@ -1412,10 +1427,17 @@
 
   .linha-parametros :global(.parametros-dossie) { flex: 1 1 auto; }
 
+  .faixa-acao
+  {
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    color: var(--color-muted);
+  }
+
   .metricas-atual,
   .resumo-plano
   {
-    margin: 0;
+    margin: var(--space-4) 0;
     font-family: var(--font-mono);
     font-size: var(--font-size-2xs);
     color: var(--color-muted);
@@ -1428,8 +1450,9 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-8) var(--space-16);
-    padding: 0;
+    gap: var(--space-12) var(--space-16);
+    margin: var(--space-4) 0;
+    padding: var(--space-4) 0;
   }
 
   .acoes-planejamento
@@ -1445,7 +1468,40 @@
   .acoes-planejamento :global(label.campo)
   {
     flex: 0 1 16rem;
-    min-width: 15rem;
+    min-width: 18rem;
+  }
+
+  .rodape-detalhes
+  {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .resumo-gaveta
+  {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: var(--space-32);
+    padding: 0 var(--space-8);
+    border-top: 1px solid var(--color-line);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    color: var(--color-ink);
+    cursor: pointer;
+  }
+
+  .meta-gaveta
+  {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-2xs);
+    color: var(--color-muted);
+  }
+
+  .corpo-gaveta
+  {
+    padding: var(--space-8);
   }
 
   .area-mesa

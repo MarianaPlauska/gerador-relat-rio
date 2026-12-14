@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compararPareceresDossie, gerarParecerAgente, OBJETIVOS_REORGANIZACAO, planejarReorganizacao } from './agenteDecisao.ts';
+import { compararPareceresDossie, gerarParecerAgente, OBJETIVOS_REORGANIZACAO, opcoesAcaoFechamento, planejarReorganizacao } from './agenteDecisao.ts';
 import { criarItensBaselineDevKitu, recalcularItemDossie } from './parserAvantExpandido.ts';
 import { resumirOndas } from './pdfVetorial/ondas.ts';
 import {
@@ -167,6 +167,16 @@ describe('agenteDecisao (consultor probabilístico determinístico)', () =>
       const depois = gerarParecerAgente({ ...dossie, itens }).equipe.find((pessoa) => pessoa.nome.startsWith('Mariana'))!.horasProjetadasAtivas;
       expect(depois).toBeLessThan(antes);
       expect(antes - depois).toBeGreaterThan(item!.horasNominais ?? 0);
+    });
+
+    it('prefixa o mês da data base na ação de fechamento', () =>
+    {
+      const opcoes = opcoesAcaoFechamento('2026-12-14');
+      expect(opcoes.find((opcao) => opcao.id === 'fechar_dezembro')?.rotulo).toBe('Fechar dezembro/26');
+      expect(opcoes.find((opcao) => opcao.id === 'fechar_mes_seguinte')?.rotulo).toBe('Fechar janeiro/27');
+      expect(opcoes.find((opcao) => opcao.id === 'fechar_trimestre')?.rotulo).toBe('Fechar 4º tri (até 12/26)');
+      expect(opcoesAcaoFechamento('2027-01-08').find((opcao) => opcao.id === 'fechar_dezembro')?.rotulo).toBe('Fechar janeiro/27');
+      expect(opcoes.map((opcao) => opcao.rotulo).join(' ')).not.toMatch(/[—–]/);
     });
 
     it('fecha mais de um mês no intervalo pedido sem mover compromisso firme', () =>

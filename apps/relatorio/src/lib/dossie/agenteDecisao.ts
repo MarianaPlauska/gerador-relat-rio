@@ -1295,10 +1295,11 @@ export function gerarParecerAgente(
   };
 }
 
-export type ObjetivoReorganizacao = 'fechar_dezembro' | 'fechar_trimestre' | 'fechar_janela' | 'fechar_meses' | 'equilibrar_carga' | 'datas_uteis' | 'isolar_bloqueios';
+export type ObjetivoReorganizacao = 'fechar_dezembro' | 'fechar_mes_seguinte' | 'fechar_trimestre' | 'fechar_janela' | 'fechar_meses' | 'equilibrar_carga' | 'datas_uteis' | 'isolar_bloqueios';
 
 export const OBJETIVOS_REORGANIZACAO: Array<{ id: ObjetivoReorganizacao; rotulo: string }> = [
   { id: 'fechar_dezembro', rotulo: 'Fechar dezembro' },
+  { id: 'fechar_mes_seguinte', rotulo: 'Fechar o mês seguinte' },
   { id: 'fechar_trimestre', rotulo: 'Fechar o trimestre' },
   { id: 'fechar_janela', rotulo: 'Fechar um período' },
   { id: 'fechar_meses', rotulo: 'Fechar mais de um mês' },
@@ -1306,6 +1307,42 @@ export const OBJETIVOS_REORGANIZACAO: Array<{ id: ObjetivoReorganizacao; rotulo:
   { id: 'datas_uteis', rotulo: 'Datas úteis' },
   { id: 'isolar_bloqueios', rotulo: 'Isolar bloqueios' },
 ];
+
+const NOMES_MES_ACAO = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+export function mesSeguinteIso(iso: string): string
+{
+  const ano = Number(iso.slice(0, 4)) || 2026;
+  const mes = Number(iso.slice(5, 7)) || 1;
+  const destino = new Date(Date.UTC(ano, mes, 1));
+  return `${destino.getUTCFullYear()}-${String(destino.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function rotuloMesCurto(anoMes: string): string
+{
+  const ano = Number(anoMes.slice(0, 4)) || 2026;
+  const mes = Number(anoMes.slice(5, 7)) || 1;
+  return `${NOMES_MES_ACAO[mes - 1]}/${String(ano).slice(2)}`;
+}
+
+export function opcoesAcaoFechamento(dataReferencia: string): Array<{ id: ObjetivoReorganizacao; rotulo: string; faixa: string }>
+{
+  const atual = dataReferencia.slice(0, 7);
+  const proximo = mesSeguinteIso(`${atual}-01`);
+  const tri = trimestreCivil(`${atual}-01`);
+  const quarto = Math.floor(((Number(atual.slice(5, 7)) || 1) - 1) / 3) + 1;
+  const fim = `${tri.fim.slice(5, 7)}/${tri.fim.slice(2, 4)}`;
+  return [
+    { id: 'fechar_dezembro', rotulo: `Fechar ${rotuloMesCurto(atual)}`, faixa: rotuloMesCurto(atual) },
+    { id: 'fechar_mes_seguinte', rotulo: `Fechar ${rotuloMesCurto(proximo)}`, faixa: rotuloMesCurto(proximo) },
+    { id: 'fechar_trimestre', rotulo: `Fechar ${quarto}º tri (até ${fim})`, faixa: `${rotuloMesCurto(tri.inicio.slice(0, 7))} a ${rotuloMesCurto(tri.fim.slice(0, 7))}` },
+    { id: 'fechar_janela', rotulo: 'Fechar um período', faixa: '' },
+    { id: 'fechar_meses', rotulo: 'Fechar mais de um mês', faixa: '' },
+    { id: 'equilibrar_carga', rotulo: 'Equilibrar a carga', faixa: '' },
+    { id: 'datas_uteis', rotulo: 'Datas úteis', faixa: '' },
+    { id: 'isolar_bloqueios', rotulo: 'Isolar bloqueios', faixa: '' },
+  ];
+}
 
 export interface LinhaPlanoReorganizacao
 {
@@ -1559,7 +1596,8 @@ export function planejarReorganizacao(
   const dezembroAntes = simularDezembro(itensAntes);
   const cargaAntes = calcularCargaEquipe(itensAntes, equipeBase, parametros);
 
-  if (objetivo === 'fechar_dezembro')
+  const fecharMesDaBase = objetivo === 'fechar_dezembro' && dataRef.slice(5, 7) !== '12';
+  if (objetivo === 'fechar_dezembro' && !fecharMesDaBase)
   {
     const candidatas = selecionarCandidatasParaJaneiro(
       itensAntes.filter((i) => i.onda === 'dezembro' && !i.compromissoDezembro && !i.bloqueioExterno),
@@ -1650,11 +1688,17 @@ export function planejarReorganizacao(
       if (destino) mudar(i.codigo, { responsavel: destino.nome, notaDecisao: `Atribuída a ${destino.nome.split(' ')[0]}, que tem mais folga.` });
     }
   }
-  else if (objetivo === 'fechar_trimestre' || objetivo === 'fechar_janela' || objetivo === 'fechar_meses')
+  else if (fecharMesDaBase || objetivo === 'fechar_trimestre' || objetivo === 'fechar_janela' || objetivo === 'fechar_meses' || objetivo === 'fechar_mes_seguinte')
   {
+    const seguinte = mesSeguinteIso(dataRef);
+    const mesBase = dataRef.slice(0, 7);
     const periodo = objetivo === 'fechar_trimestre'
       ? trimestreCivil(dataRef)
-      : periodoDosMeses(janelaInformada?.inicioMes ?? dataRef.slice(0, 7), janelaInformada?.fimMes ?? dataRef.slice(0, 7));
+      : fecharMesDaBase
+        ? periodoDosMeses(mesBase, mesBase)
+        : objetivo === 'fechar_mes_seguinte'
+          ? periodoDosMeses(seguinte, seguinte)
+          : periodoDosMeses(janelaInformada?.inicioMes ?? mesBase, janelaInformada?.fimMes ?? mesBase);
     const naJanela = itensAntes.filter((item) =>
     {
       if (item.concluida || item.onda === 'pausado_p2' || item.onda === 'espera' || item.compromissoDezembro) return false;
@@ -1728,7 +1772,7 @@ export function planejarReorganizacao(
 
   // As restrições de capacidade e teto pertencem às ações que reorganizam o plano.
   // Agendamento e isolamento mantêm o escopo específico de cada ação.
-  if (objetivo === 'fechar_dezembro' || objetivo === 'equilibrar_carga' || objetivo === 'fechar_trimestre' || objetivo === 'fechar_janela' || objetivo === 'fechar_meses')
+  if (objetivo === 'fechar_dezembro' || objetivo === 'equilibrar_carga' || objetivo === 'fechar_trimestre' || objetivo === 'fechar_janela' || objetivo === 'fechar_meses' || objetivo === 'fechar_mes_seguinte')
   {
   // Restrição dura: capacidade individual semanal até 100%.
   const movimentadosPorCapacidade = new Set<string>();

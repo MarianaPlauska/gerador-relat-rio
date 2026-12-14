@@ -12,6 +12,27 @@ export function filtrarDemandas(itens: ItemDossie[], consulta: string): ItemDoss
   return itens.filter((item) => `${item.codigo} ${item.titulo} ${item.modulo} ${item.notaDecisao ?? ''}`.toLocaleLowerCase('pt-BR').includes(termo));
 }
 
+export function tituloLimpoDemanda(titulo: string): string
+{
+  let texto = titulo.replace(/\*\*/g, ' ').replace(/\s+/g, ' ').trim();
+  texto = texto.replace(/^(?:DEV|SST)-\d{3,4}\s*/i, '').replace(/^[/:\s]+/, '');
+  const corteInstrucao = texto.search(/\s+-\s+(?:meio|fim|virada|janeiro|1)/i);
+  if (corteInstrucao > 4) texto = texto.slice(0, corteInstrucao);
+  const corteGrito = texto.search(/\s+[A-ZÁÉÍÓÚÃÕÇ]{4,}(?:\s+[A-ZÁÉÍÓÚÃÕÇ]{2,})+/);
+  if (corteGrito > 4) texto = texto.slice(0, corteGrito);
+  texto = texto.replace(/\s*[/:.-]+\s*$/, '').trim();
+  const soParenteses = texto.match(/^\((.+)\)$/);
+  if (soParenteses) texto = soParenteses[1]!.trim();
+  return texto || titulo.replace(/\*\*/g, '').trim();
+}
+
+export function motivoLimpoCard(motivo: string | undefined): string | undefined
+{
+  if (!motivo) return undefined;
+  if (/\*\*|colocar para|meio de |fim de |anotação da gestão/i.test(motivo) || motivo.length > 48) return undefined;
+  return motivo;
+}
+
 export function textoGuia(consulta: string, quantidade: number): string
 {
   if (!consulta.trim()) return 'Busque pelo código ou por uma palavra do título. Depois escolha a ação, equilibre o plano e exporte o PDF.';

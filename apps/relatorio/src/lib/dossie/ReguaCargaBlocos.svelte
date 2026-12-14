@@ -27,10 +27,10 @@
   let trocandoDono = $state(false);
 
   const LARGURA_SVG = 620;
-  const ALTURA_SVG = 46;
-  const Y_BARRA = 16;
-  const Y_TEXTO_BLOCO = Y_BARRA + 16;
-  const ALTURA_BARRA = 24;
+  const ALTURA_SVG = 32;
+  const Y_BARRA = 12;
+  const Y_TEXTO_BLOCO = Y_BARRA + 11;
+  const ALTURA_BARRA = 16;
   const GAP_BLOCO = 2;
 
   const fmt = (n: number): string => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
@@ -557,7 +557,7 @@
   {
     display: flex;
     flex-direction: column;
-    gap: var(--space-12);
+    gap: var(--space-8);
   }
 
   .linha-pessoa,
@@ -566,7 +566,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-    padding-bottom: var(--space-12);
+    padding-bottom: var(--space-4);
     border-bottom: 1px solid var(--color-line);
   }
 

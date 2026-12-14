@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filtrarDemandas, iconeConclusao, textoGuia } from './guiaDossie.ts';
+import { filtrarDemandas, iconeConclusao, motivoLimpoCard, textoGuia, tituloLimpoDemanda } from './guiaDossie.ts';
 import type { ItemDossie } from './typesDossie.ts';
 
 const item = (parcial: Partial<ItemDossie>): ItemDossie => ({
@@ -32,5 +32,14 @@ describe('guia do dossiê', () =>
     expect(textoGuia('xyz', 0)).toMatch(/Nenhuma demanda/);
     expect(textoGuia('vacina', 1)).toMatch(/1 demanda/);
     expect(textoGuia('vacina', 1)).not.toMatch(/[—–]/);
+  });
+
+  it('tira a anotação crua do título e do motivo do card', () =>
+  {
+    expect(tituloLimpoDemanda('DEV-045 (Vacinas) COLOCAR PARA FIM DE JANEIRO')).toBe('Vacinas');
+    expect(tituloLimpoDemanda('DEV-043** / (Acidente Biológico) - MEIO DE JANEIRO')).toBe('Acidente Biológico');
+    expect(motivoLimpoCard('Compromisso DEZ/26')).toBe('Compromisso DEZ/26');
+    expect(motivoLimpoCard('COLOCAR PARA FIM DE JANEIRO')).toBeUndefined();
+    expect(motivoLimpoCard('Anotação da gestão: mover')).toBeUndefined();
   });
 });
