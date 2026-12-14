@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   calcularDiasUteisJanelaMes,
   contarDiasUteisDossie,
+  descreverDiaNaoUtilBrRj,
   criarItensBaselineDevKitu,
   extrairChaveCard,
   parseCsvAvantExpandido,
@@ -143,6 +144,12 @@ describe('calendário útil BR/RJ', () =>
     expect(contarDiasUteisDossie('2027-01-20', '2027-01-20', { incluirFeriadoRj: true })).toBe(0);
     expect(contarDiasUteisDossie('2027-01-20', '2027-01-20', { incluirFeriadoRj: false })).toBe(1);
     expect(contarDiasUteisDossie('2027-02-08', '2027-02-10', { incluirFeriadoRj: true })).toBe(1);
+  });
+
+  it('desconta um recesso informado fora dos quatro presets', () =>
+  {
+    expect(descreverDiaNaoUtilBrRj('2026-12-22', { recesso: { inicio: '2026-12-22', fim: '2026-12-23' } })).toBe('Recesso informado');
+    expect(contarDiasUteisDossie('2026-12-21', '2026-12-23', { regime: 'so_natal', recesso: { inicio: '2026-12-22', fim: '2026-12-23' }, considerarRecesso: true })).toBe(1);
   });
 });
 

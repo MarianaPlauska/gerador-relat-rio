@@ -1,6 +1,6 @@
 import { scaleLinear, scaleTime } from 'd3-scale';
 import { classificarPrioridade, mesmoResponsavelDossie } from '../agenteDecisao.ts';
-import { descreverDiaNaoUtilBrRj, formatarDataBrDossie, somarDiasIsoDossie, somarDiasUteisDossie } from '../parserAvantExpandido.ts';
+import { calendarioDe, descreverDiaNaoUtilBrRj, formatarDataBrDossie, somarDiasIsoDossie, somarDiasUteisDossie } from '../parserAvantExpandido.ts';
 import type { ItemDossie } from '../typesDossie.ts';
 import {
   estimarLargura,
@@ -46,7 +46,7 @@ export function faixasNaoUteis(
   dossie: Pick<DossiePdf, 'parametros'>,
 ): Array<{ inicio: string; fim: string; rotulo: string }>
 {
-  const opcoes = { incluirFeriadoRj: dossie.parametros.incluirFeriadoRj, regime: dossie.parametros.regime };
+  const opcoes = calendarioDe(dossie.parametros);
   const faixas: Array<{ inicio: string; fim: string; rotulo: string }> = [];
   let dia = inicio;
   while (dia <= fim)
@@ -252,6 +252,23 @@ export function distribuirEmRaias(
   return { barras, semData };
 }
 
+function pilhaNaRaia(barras: BarraRaia[]): Map<BarraRaia, number>
+{
+  const mapa = new Map<BarraRaia, number>();
+  for (const raia of [0, 1] as const)
+  {
+    const grupo = barras.filter((b) => b.raia === raia).sort((a, b) => a.inicio.localeCompare(b.inicio) || a.fim.localeCompare(b.fim));
+    const ativos: BarraRaia[] = [];
+    for (const barra of grupo)
+    {
+      for (let i = ativos.length - 1; i >= 0; i--) if (ativos[i]!.fim < barra.inicio) ativos.splice(i, 1);
+      mapa.set(barra, ativos.length);
+      ativos.push(barra);
+    }
+  }
+  return mapa;
+}
+
 // Gráfico 2: linha do tempo por pessoa, com 2 sub-raias de trabalho simultâneo.
 export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
 {
@@ -261,7 +278,6 @@ export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
   const colNome = 92;
   const topo = 40;
   const alturaSubRaia = 22;
-  const alturaPessoa = alturaSubRaia * 2 + 12;
   const escala = scaleTime().domain([dataLocal(inicio), dataLocal(somarDiasIsoDossie(fim, 1))]).range([colNome, largura - 4]);
   const x = (iso: string) => escala(dataLocal(iso));
   const prims: Primitiva[] = [];
@@ -275,34 +291,45 @@ export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
     prims.push(texto(x0 + 3, 7.6, truncarTexto(ROTULOS_ONDA_EXECUTIVA[onda], x1 - x0 - 4, 6.8, 'bold'), 6.8, { peso: 'bold' }));
   }
 
-  const yBase = topo + dossie.equipe.length * alturaPessoa;
-  eixoTempo(prims, x, inicio, fim, topo, yBase, dossie.dataReferencia, dossie);
-
   const semDataGeral: string[] = [];
-  dossie.equipe.forEach((pessoa, idx) =>
+  const pessoasDesenhadas: Array<{ pessoa: DossiePdf['equipe'][number]; y0: number; alt0: number; barras: BarraRaia[]; pilha: Map<BarraRaia, number> }> = [];
+  let yCursor = topo;
+  for (const pessoa of dossie.equipe)
   {
-    const y0 = topo + idx * alturaPessoa;
-    prims.push({ t: 'line', x1: 0, y1: y0, x2: largura, y2: y0, stroke: P.estrutura, sw: 0.75 });
-    prims.push(texto(0, y0 + 16, primeiroNome(pessoa.nome), 9.2, { peso: 'bold' }));
-    prims.push(texto(0, y0 + 27, 'até 2 frentes', 6.8, { op: OPACIDADE_SECUNDARIA }));
-    prims.push({ t: 'line', x1: colNome, y1: y0 + 6 + alturaSubRaia, x2: largura - 4, y2: y0 + 6 + alturaSubRaia, stroke: P.estrutura, sw: 0.4, dash: [2, 2] });
-
     const itens = Object.values(dossie.itens).filter((i) => i.onda !== 'pausado_p2' && mesmoResponsavelDossie(i.responsavel, pessoa.nome));
     const horasPorDia = (pessoa.horasSemanais * (1 - dossie.parametros.reservaSuportePct / 100)) / 5 / Math.max(1, dossie.parametros.limiteSimultaneasPorPessoa);
     const { barras, semData } = distribuirEmRaias(itens, dossie, horasPorDia);
     semDataGeral.push(...semData);
+    const pilha = pilhaNaRaia(barras);
+    const maior = (raia: 0 | 1) => barras.filter((b) => b.raia === raia).reduce((m, b) => Math.max(m, (pilha.get(b) ?? 0) + 1), 1);
+    const alt0 = Math.max(alturaSubRaia, 4 + maior(0) * 8);
+    const alt1 = Math.max(alturaSubRaia, 4 + maior(1) * 8);
+    pessoasDesenhadas.push({ pessoa, y0: yCursor, alt0, barras, pilha });
+    yCursor += alt0 + alt1 + 12;
+  }
+  const yBase = yCursor;
+  eixoTempo(prims, x, inicio, fim, topo, yBase, dossie.dataReferencia, dossie);
+
+  for (const faixa of pessoasDesenhadas)
+  {
+    const { pessoa, y0, alt0, barras, pilha } = faixa;
+    prims.push({ t: 'line', x1: 0, y1: y0, x2: largura, y2: y0, stroke: P.estrutura, sw: 0.75 });
+    prims.push(texto(0, y0 + 16, primeiroNome(pessoa.nome), 9.2, { peso: 'bold' }));
+    prims.push(texto(0, y0 + 27, 'até 2 frentes', 6.8, { op: OPACIDADE_SECUNDARIA }));
+    prims.push({ t: 'line', x1: colNome, y1: y0 + alt0, x2: largura - 4, y2: y0 + alt0, stroke: P.estrutura, sw: 0.4, dash: [2, 2] });
+
     for (const b of barras)
     {
       const onda = ondaExecutivaDoItem(b.item, janelas);
       const x0 = x(b.inicio);
       const x1 = Math.min(largura - 4, x(somarDiasIsoDossie(b.fim, 1)));
-      const sobrepostas = barras.filter((o) => o.raia === b.raia && o.inicio <= b.fim && o.fim >= b.inicio);
-      const ordem = Math.min(1, Math.max(0, sobrepostas.indexOf(b)));
-      const hBarra = sobrepostas.length > 1 ? 7 : alturaSubRaia - 8;
-      const yBarra = y0 + 4 + b.raia * alturaSubRaia + ordem * (hBarra + 1);
+      const ordem = pilha.get(b) ?? 0;
+      const hBarra = 7;
+      const yBarra = y0 + 4 + (b.raia === 0 ? 0 : alt0) + ordem * (hBarra + 1);
       const larguraCodigo = estimarLargura(b.item.codigo, 6.2, 'bold', 'mono');
-      const proximoNaRaia = barras.some((o) => o !== b && o.raia === b.raia && x(o.inicio) > x0 && x(o.inicio) < x0 + larguraCodigo + 6);
-      const colideDireita = barras.some((o) => o !== b && o.raia === b.raia && x(o.inicio) < x1 + larguraCodigo + 4 && x(somarDiasIsoDossie(o.fim, 1)) > x1);
+      const mesmaLinha = (o: BarraRaia) => o !== b && o.raia === b.raia && (pilha.get(o) ?? 0) === ordem;
+      const proximoNaRaia = barras.some((o) => mesmaLinha(o) && x(o.inicio) > x0 && x(o.inicio) < x0 + larguraCodigo + 6);
+      const colideDireita = barras.some((o) => mesmaLinha(o) && x(o.inicio) < x1 + larguraCodigo + 4 && x(somarDiasIsoDossie(o.fim, 1)) > x1);
       prims.push({
         t: 'rect', x: x0, y: yBarra, w: Math.max(2, x1 - x0 - 0.8), h: hBarra, fill: CORES_ONDA[onda].cor, op: b.item.concluida ? 0.35 : CORES_ONDA[onda].op, rx: 2,
         ...(b.colisao || b.atrasada ? { stroke: P.estouro, sw: 1.4, ...(b.atrasada && !b.colisao ? { dash: [2, 1.5] } : {}) } : {}),
@@ -316,12 +343,8 @@ export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
       {
         prims.push(texto(x1 + 2, yTexto, b.item.codigo, 6.2, { peso: 'bold', fonte: 'mono' }));
       }
-      else
-      {
-        prims.push(texto(x0, Math.max(8, yBarra - 1), b.item.codigo, 5.6, { peso: 'bold', fonte: 'mono' }));
-      }
     }
-  });
+  }
   prims.push({ t: 'line', x1: 0, y1: yBase, x2: largura, y2: yBase, stroke: P.estrutura, sw: 0.75 });
 
   const notas = [

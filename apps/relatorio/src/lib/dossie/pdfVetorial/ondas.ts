@@ -1,7 +1,7 @@
 import { janelasDasAncoras } from '../../inteligencia/parserAnotacoesGestao.ts';
 import { classificarPrioridade, limiteSeguroNaJanela, mesmoResponsavelDossie } from '../agenteDecisao.ts';
 import { dependenciasDoItem as dependenciasBase } from '../dependencias.ts';
-import { contarDiasUteisDossie, descreverDiaNaoUtilBrRj, somarDiasIsoDossie } from '../parserAvantExpandido.ts';
+import { calendarioDe, contarDiasUteisDossie, descreverDiaNaoUtilBrRj, somarDiasIsoDossie } from '../parserAvantExpandido.ts';
 import type { DossieVivo, ItemDossie } from '../typesDossie.ts';
 import { PALETA_IMPRESSAO, type CorImpressao } from './cena.ts';
 
@@ -43,8 +43,7 @@ export function janelasDasOndas(dossie: Pick<DossiePdf, 'dataReferencia' | 'para
   let inicioQ1 = somarDiasIsoDossie(a.MEIO_JAN_27.fim, 1);
   while (new Date(`${inicioQ1}T12:00:00Z`).getUTCDay() !== 1) inicioQ1 = somarDiasIsoDossie(inicioQ1, 1);
   const dias = (inicio: string, fim: string) => contarDiasUteisDossie(inicio, fim, {
-    incluirFeriadoRj: dossie.parametros.incluirFeriadoRj,
-    regime: dossie.parametros.regime,
+    ...calendarioDe(dossie.parametros),
     considerarRecesso: true,
   });
   const montar = (onda: OndaExecutiva, inicio: string, fim: string): JanelaOnda => ({ onda, inicio, fim, diasUteis: dias(inicio, fim) });
@@ -83,7 +82,7 @@ export function problemaDeData(item: ItemDossie, dossie: Pick<DossiePdf, 'parame
 {
   if (item.anomaliaData) return item.anomaliaData;
   if (item.inicio && item.vencimento && item.vencimento < item.inicio) return 'Prazo antes do início';
-  const opcoes = { incluirFeriadoRj: dossie.parametros.incluirFeriadoRj, regime: dossie.parametros.regime };
+  const opcoes = calendarioDe(dossie.parametros);
   for (const [rotulo, data] of [['Início', item.inicio], ['Prazo', item.vencimento]] as const)
   {
     const motivo = data ? descreverDiaNaoUtilBrRj(data, opcoes) : undefined;

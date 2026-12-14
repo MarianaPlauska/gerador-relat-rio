@@ -13,6 +13,9 @@ export interface ParametrosSimulacao
   limiteSimultaneasPorPessoa: number;
   fatorMargem: FatorMargemDossie;
   metaConfiancaPct?: 50 | 85;
+  usarRecessoInformado?: boolean;
+  recessoInicio?: string;
+  recessoFim?: string;
 }
 
 export interface ItemDossie

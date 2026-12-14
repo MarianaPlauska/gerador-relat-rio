@@ -3,6 +3,7 @@ import { simularMonteCarlo } from '../fluxo/monteCarlo.ts';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
 import {
   calcularDiasUteisJanelaMes,
+  calendarioDe,
   descreverDiaNaoUtilBrRj,
   formatarDataBrDossie,
   recalcularItemDossie,
@@ -1293,13 +1294,15 @@ export function gerarParecerAgente(
   };
 }
 
-export type ObjetivoReorganizacao = 'fechar_dezembro' | 'equilibrar_carga' | 'datas_uteis' | 'isolar_bloqueios';
+export type ObjetivoReorganizacao = 'fechar_dezembro' | 'fechar_trimestre' | 'fechar_janela' | 'equilibrar_carga' | 'datas_uteis' | 'isolar_bloqueios';
 
 export const OBJETIVOS_REORGANIZACAO: Array<{ id: ObjetivoReorganizacao; rotulo: string }> = [
-  { id: 'fechar_dezembro', rotulo: 'Fechar dezembro e organizar janeiro' },
-  { id: 'equilibrar_carga', rotulo: 'Equilibrar carga da equipe' },
-  { id: 'datas_uteis', rotulo: 'Montar cronograma com datas úteis' },
-  { id: 'isolar_bloqueios', rotulo: 'Isolar bloqueios externos' },
+  { id: 'fechar_dezembro', rotulo: 'Fechar dezembro' },
+  { id: 'fechar_trimestre', rotulo: 'Fechar o trimestre' },
+  { id: 'fechar_janela', rotulo: 'Fechar um período' },
+  { id: 'equilibrar_carga', rotulo: 'Equilibrar a carga' },
+  { id: 'datas_uteis', rotulo: 'Datas úteis' },
+  { id: 'isolar_bloqueios', rotulo: 'Isolar bloqueios' },
 ];
 
 export interface LinhaPlanoReorganizacao
@@ -1355,7 +1358,40 @@ const ROTULO_CURTO_ONDA: Record<ItemDossie['onda'], string> = {
 
 function ehDiaUtilPlano(iso: string, parametros: ParametrosSimulacao): boolean
 {
-  return !descreverDiaNaoUtilBrRj(iso, { incluirFeriadoRj: parametros.incluirFeriadoRj, regime: parametros.regime });
+  return !descreverDiaNaoUtilBrRj(iso, calendarioDe(parametros));
+}
+
+export function trimestreCivil(iso: string): { inicio: string; fim: string; rotulo: string }
+{
+  const ano = Number(iso.slice(0, 4));
+  const mes = Number(iso.slice(5, 7)) || 1;
+  const quarto = Math.floor((mes - 1) / 3);
+  const mesInicio = quarto * 3 + 1;
+  const mesFim = mesInicio + 2;
+  const ultimo = new Date(Date.UTC(ano, mesFim, 0)).getUTCDate();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return {
+    inicio: `${ano}-${p(mesInicio)}-01`,
+    fim: `${ano}-${p(mesFim)}-${p(ultimo)}`,
+    rotulo: `${quarto + 1}º trimestre de ${ano}`,
+  };
+}
+
+export function periodoDosMeses(inicioMes: string, fimMes: string): { inicio: string; fim: string; rotulo: string }
+{
+  const valido = (mes: string) => /^\d{4}-\d{2}$/.test(mes);
+  const a = valido(inicioMes) ? inicioMes : fimMes;
+  const b = valido(fimMes) ? fimMes : a;
+  const ini = a <= b ? a : b;
+  const fim = a <= b ? b : a;
+  const [ano, mes] = fim.split('-').map(Number);
+  const ultimo = new Date(Date.UTC(ano!, mes!, 0)).getUTCDate();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return {
+    inicio: `${ini}-01`,
+    fim: `${ano}-${p(mes!)}-${p(ultimo)}`,
+    rotulo: `${ini.slice(5)}/${ini.slice(0, 4)} a ${fim.slice(5)}/${fim.slice(0, 4)}`,
+  };
 }
 
 function proximoDiaUtilPlano(iso: string, parametros: ParametrosSimulacao): string
@@ -1470,6 +1506,7 @@ function descreverPeriodo(inicio: string | undefined, vencimento: string | undef
 export function planejarReorganizacao(
   dossie: Pick<DossieVivo, 'itens' | 'parametros' | 'equipe' | 'dataReferencia'>,
   objetivo: ObjetivoReorganizacao,
+  janelaInformada?: { inicioMes: string; fimMes: string },
 ): PlanoReorganizacao
 {
   const parametros = dossie.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
@@ -1611,6 +1648,42 @@ export function planejarReorganizacao(
       if (destino) mudar(i.codigo, { responsavel: destino.nome, notaDecisao: `Atribuída a ${destino.nome.split(' ')[0]}, que tem mais folga.` });
     }
   }
+  else if (objetivo === 'fechar_trimestre' || objetivo === 'fechar_janela')
+  {
+    const periodo = objetivo === 'fechar_trimestre'
+      ? trimestreCivil(dataRef)
+      : periodoDosMeses(janelaInformada?.inicioMes ?? dataRef.slice(0, 7), janelaInformada?.fimMes ?? dataRef.slice(0, 7));
+    const naJanela = itensAntes.filter((item) =>
+    {
+      if (item.concluida || item.onda === 'pausado_p2' || item.onda === 'espera' || item.compromissoDezembro) return false;
+      const data = item.vencimento ?? item.inicio;
+      if (data) return data >= periodo.inicio && data <= periodo.fim;
+      return (item.onda === 'dezembro' || item.onda === 'estabilizacao') && dataRef >= periodo.inicio && dataRef <= periodo.fim;
+    });
+    const inicioEfetivo = periodo.inicio > dataRef ? periodo.inicio : dataRef;
+    const dias = inicioEfetivo > periodo.fim ? 0 : contarDiasUteisDossie(inicioEfetivo, periodo.fim, { ...calendarioDe(parametros), considerarRecesso: true });
+    const capacidade = equipeBase.reduce((soma, pessoa) => soma + (pessoa.horasSemanais * dias) / 5 * (1 - parametros.reservaSuportePct / 100), 0);
+    const ordenados = [...naJanela].sort((a, b) => ordemPrioridadeAgenda(a) - ordemPrioridadeAgenda(b) || a.codigo.localeCompare(b.codigo));
+    let usadas = 0;
+    const saida = proximoDiaUtilPlano(somarDiasIsoDossie(periodo.fim, 1), parametros);
+    for (const item of ordenados)
+    {
+      const horas = (item.horasNominais ?? 0) * parametros.fatorMargem;
+      if (usadas + horas <= capacidade + 0.05)
+      {
+        usadas += horas;
+        continue;
+      }
+      const ondaSaida: OndaPlanoDossie = saida <= janelasPlano[1]!.fim ? 'VIRADA' : saida <= janelasPlano[2]!.fim ? 'MEIO_JAN' : 'Q1';
+      mudar(item.codigo, {
+        onda: 'janeiro',
+        inicio: saida,
+        ondaPlanejada: ondaSaida,
+        motivoAlocacao: 'Movido por teto P85',
+        notaDecisao: `Saiu de ${periodo.rotulo} para caber na carga da equipe.`,
+      });
+    }
+  }
   else if (objetivo === 'datas_uteis')
   {
     const alvos = itensAntes
@@ -1653,7 +1726,7 @@ export function planejarReorganizacao(
 
   // As restrições de capacidade e teto pertencem às ações que reorganizam o plano.
   // Agendamento e isolamento mantêm o escopo específico de cada ação.
-  if (objetivo === 'fechar_dezembro' || objetivo === 'equilibrar_carga')
+  if (objetivo === 'fechar_dezembro' || objetivo === 'equilibrar_carga' || objetivo === 'fechar_trimestre' || objetivo === 'fechar_janela')
   {
   // Restrição dura: capacidade individual semanal até 100%.
   const movimentadosPorCapacidade = new Set<string>();
@@ -1693,11 +1766,7 @@ export function planejarReorganizacao(
   for (let idx = 0; idx < janelasPlano.length - 1; idx++)
   {
     const janela = janelasPlano[idx]!;
-    const dias = contarDiasUteisDossie(janela.inicio, janela.fim, {
-      incluirFeriadoRj: parametros.incluirFeriadoRj,
-      regime: parametros.regime,
-      considerarRecesso: true,
-    });
+    const dias = contarDiasUteisDossie(janela.inicio, janela.fim, { ...calendarioDe(parametros), considerarRecesso: true });
     const teto = limiteSeguroNaJanela(dias, parametros, equipeBase, janela.onda === 'DEZ', 20261211 + idx);
     const ocupantes = estadoAtual().filter((i) => i.onda !== 'pausado_p2' && ondaDoItem(i) === janela.onda)
       .sort((a, b) => PESO_PRIORIDADE[classificarPrioridade(b)] - PESO_PRIORIDADE[classificarPrioridade(a)] || (b.horasNominais ?? 0) - (a.horasNominais ?? 0));

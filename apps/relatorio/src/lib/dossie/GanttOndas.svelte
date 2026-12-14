@@ -121,7 +121,11 @@
   const faixasFeriado = $derived.by(() =>
   {
     const lista: Array<{ id: string; inicio: string; fim: string; rotulo: string }> = [];
-    if (parametros.regime === 'recesso_21_31')
+    if (parametros.usarRecessoInformado && parametros.recessoInicio && parametros.recessoFim)
+    {
+      lista.push({ id: 'recesso', inicio: parametros.recessoInicio, fim: parametros.recessoFim, rotulo: 'Recesso' });
+    }
+    else if (parametros.regime === 'recesso_21_31')
     {
       lista.push({ id: 'recesso', inicio: '2026-12-21', fim: '2026-12-31', rotulo: 'Recesso' });
     }

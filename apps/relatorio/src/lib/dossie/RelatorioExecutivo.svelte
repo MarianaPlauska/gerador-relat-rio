@@ -35,15 +35,15 @@
 
 <section class="relatorio-executivo" aria-label="Prévia editável do resumo executivo">
   <header class="relatorio-cabecalho">
-    <div><span class="sobretitulo">{dados.projeto} · Base AVANT</span><h2>Resumo executivo para diretoria</h2><span class="janela">Janela {dados.janela}</span></div>
-    <strong class:risco={dados.chancePct < 70}>Plano seguro · {dados.chancePct}%</strong>
+    <div><h2>Resumo para a diretoria</h2><span class="janela">{dados.janela}</span></div>
+    <div class="acoes-relatorio">
+      <strong class:risco={dados.chancePct < 70}>{dados.chancePct}%</strong>
+      <Button size="compact" variant="ghost" onclick={aoRegerar}>Regerar</Button>
+      <Button size="compact" variant="secondary" loading={refinando} onclick={aoRefinar}>Refinar texto</Button>
+    </div>
   </header>
-  <div class="acoes-relatorio">
-    <Button size="compact" variant="ghost" onclick={aoRegerar}>Regerar do plano</Button>
-    <Button size="compact" variant="secondary" loading={refinando} onclick={aoRefinar}>Refinar texto (IA)</Button>
-  </div>
 
-  <section class="bloco-relatorio"><h3>Resumo direto</h3><textarea aria-label="Resumo direto" rows="2" value={resumo.resumoDireto} oninput={(e) => editar(e.currentTarget.value, 'resumoDireto')}></textarea></section>
+  <details class="bloco-relatorio" open><summary>Resumo direto</summary><textarea aria-label="Resumo direto" rows="2" value={resumo.resumoDireto} oninput={(e) => editar(e.currentTarget.value, 'resumoDireto')}></textarea></details>
 
   <dl class="kpis">
     <div><dt>Entregas na janela</dt><dd>{dados.entregasJanela}</dd></div>
@@ -52,36 +52,37 @@
     <div><dt>Decisões da gestão</dt><dd>{dados.decisoesGestao}</dd></div>
   </dl>
 
-  <section class="bloco-relatorio"><h3>1. Capacidade por pessoa</h3>
+  <details class="bloco-relatorio" open><summary>1. Capacidade por pessoa</summary>
     <div class="grafico-capacidade">
       {#each dados.pessoas as pessoa (pessoa.nome)}
         <div class="linha-pessoa"><span>{pessoa.nome}</span><div class="trilho"><progress class:estouro={pessoa.sobrecarregada} value={Math.min(pessoa.horas, pessoa.capacidadeTotal)} max={pessoa.capacidadeTotal || 1} aria-label={`Carga de ${pessoa.nome}`}></progress><b></b></div><code>{fmt(pessoa.horas)}h / {fmt(pessoa.capacidadeTotal)}h ({pessoa.ocupacaoPct}%)</code></div>
       {/each}
     </div>
     <p class="legenda"><i></i> Planejado <i class="reserva"></i> Reserva de suporte <i class="corte"></i> Corte saudável</p>
-  </section>
+  </details>
 
-  <section class="bloco-relatorio"><h3>2. O que fecha na janela atual</h3><div class="rolagem"><table><thead><tr><th>Código</th><th>Entrega</th><th>Responsável</th><th>Esforço</th><th>Situação</th></tr></thead><tbody>
+  <details class="bloco-relatorio" open><summary>2. O que fecha na janela atual</summary><div class="rolagem"><table><thead><tr><th>Código</th><th>Entrega</th><th>Responsável</th><th>Esforço</th><th>Situação</th></tr></thead><tbody>
     {#each dados.fechaAgora as item, indice (`${item.codigo}-${indice}`)}<tr><td><code>{item.codigo}</code></td><td>{item.entrega}</td><td>{item.responsavel}</td><td>{fmt(item.esforco)}h</td><td>{item.situacao}</td></tr>{/each}
-  </tbody></table></div></section>
+  </tbody></table></div></details>
 
-  <section class="bloco-relatorio"><h3>3. Próximas janelas</h3>{#each dados.proximasOndas as onda, indiceOnda (`${onda.onda}-${indiceOnda}`)}
-    {#if onda.itens.length}<h4>{onda.onda} · {onda.janela}</h4><div class="rolagem"><table><thead><tr><th>Demanda</th><th>Responsável</th><th>Esforço</th><th>Motivo</th></tr></thead><tbody>{#each onda.itens as item, indice (`${onda.onda}-${item.codigo}-${indice}`)}<tr><td><code>{item.codigo}</code> · {item.entrega}</td><td>{item.responsavel}</td><td>{fmt(item.esforco)}h</td><td>{item.motivo}</td></tr>{/each}</tbody></table></div>{/if}
-  {/each}</section>
+  <details class="bloco-relatorio" open><summary>3. Próximas janelas</summary>{#each dados.proximasOndas as onda, indiceOnda (`${onda.onda}-${indiceOnda}`)}
+    {#if onda.itens.length}<h4>{onda.onda} · {onda.janela}</h4><div class="rolagem"><table><thead><tr><th>Demanda</th><th>Responsável</th><th>Esforço</th><th>Motivo</th></tr></thead><tbody>{#each onda.itens as item, indice (`${onda.onda}-${item.codigo}-${indice}`)}<tr><td><code>{item.codigo}</code> · {item.entrega}</td><td>{item.responsavel}</td><td>{fmt(item.esforco)}h</td><td>{item.motivo}</td></tr>{/each}</tbody></table></div>    {/if}
+  {/each}</details>
 
-  <section class="bloco-relatorio editaveis"><h3>4. Confirmações da gestão</h3><textarea aria-label="Confirmações da gestão, uma por linha" rows="4" value={(resumo.confirmacoesGestao ?? []).join('\n')} oninput={(e) => editarLista(e.currentTarget.value, 'confirmacoesGestao')}></textarea></section>
-  <section class="bloco-relatorio editaveis"><h3>5. Regras até o recesso</h3><div class="regras"><label>Proteção<textarea aria-label="Proteção do cronograma, uma regra por linha" rows="4" value={(resumo.regrasOperacao?.protecao ?? []).join('\n')} oninput={(e) => editarLista(e.currentTarget.value, 'protecao')}></textarea></label><label>Suporte<textarea aria-label="Suporte e alinhamento, uma regra por linha" rows="4" value={(resumo.regrasOperacao?.suporteAlinhamento ?? []).join('\n')} oninput={(e) => editarLista(e.currentTarget.value, 'suporteAlinhamento')}></textarea></label></div></section>
+  <details class="bloco-relatorio editaveis" open><summary>4. Confirmações da gestão</summary><textarea aria-label="Confirmações da gestão, uma por linha" rows="4" value={(resumo.confirmacoesGestao ?? []).join('\n')} oninput={(e) => editarLista(e.currentTarget.value, 'confirmacoesGestao')}></textarea></details>
+  <details class="bloco-relatorio editaveis" open><summary>5. Regras até o recesso</summary><div class="regras"><label>Proteção<textarea aria-label="Proteção do cronograma, uma regra por linha" rows="4" value={(resumo.regrasOperacao?.protecao ?? []).join('\n')} oninput={(e) => editarLista(e.currentTarget.value, 'protecao')}></textarea></label><label>Suporte<textarea aria-label="Suporte e alinhamento, uma regra por linha" rows="4" value={(resumo.regrasOperacao?.suporteAlinhamento ?? []).join('\n')} oninput={(e) => editarLista(e.currentTarget.value, 'suporteAlinhamento')}></textarea></label></div></details>
 </section>
 
 <style>
   @layer routes {
     .relatorio-executivo{display:grid;gap:var(--space-12);max-width:1100px;margin:0 auto;color:var(--color-ink);font:var(--font-size-ui)/1.35 var(--font-ui)}
-    .relatorio-cabecalho{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--color-line);padding-bottom:var(--space-8)}
-    h2,h3,h4,p{margin:0} h2{font:600 var(--font-size-lg)/1.2 var(--font-display)} h3{font-size:var(--font-size-label);margin-bottom:var(--space-8)} h4{font-size:var(--font-size-sm);margin:var(--space-8) 0 var(--space-4)}
-    .sobretitulo,.janela{display:block;color:var(--color-muted);font-size:var(--font-size-xs)}
+    .relatorio-cabecalho{display:flex;align-items:center;justify-content:space-between;gap:var(--space-12);flex-wrap:wrap}
+    h2,h4,p{margin:0} h2{font:600 var(--font-size-md)/1.2 var(--font-display)} h4{font-size:var(--font-size-sm);margin:var(--space-8) 0 var(--space-4)}
+    .janela{display:block;color:var(--color-muted);font-size:var(--font-size-xs)}
     .relatorio-cabecalho strong{font:600 var(--font-size-ui) var(--font-mono);color:var(--color-ok)} .relatorio-cabecalho strong.risco{color:var(--color-warn)}
-    .acoes-relatorio{display:flex;justify-content:flex-end;gap:var(--space-8)}
-    .bloco-relatorio{border-top:1px solid var(--color-line);padding-top:var(--space-8)}
+    .acoes-relatorio{display:flex;align-items:center;gap:var(--space-8)}
+    .bloco-relatorio{padding-top:var(--space-4)}
+    .bloco-relatorio summary{cursor:pointer;font-size:var(--font-size-label);font-weight:600;margin-bottom:var(--space-8)}
     textarea{width:100%;resize:vertical;border:1px solid var(--color-line);border-radius:var(--radius-control);padding:var(--space-8);background:var(--color-field);color:var(--color-ink);font:var(--font-size-ui)/1.4 var(--font-ui)}
     .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;border-block:1px solid var(--color-line)} .kpis div{padding:var(--space-8) var(--space-12);border-right:1px solid var(--color-line)} .kpis div:last-child{border:0} dt{color:var(--color-muted);font-size:var(--font-size-xs)} dd{margin:var(--space-4) 0 0;font:600 var(--font-size-lg) var(--font-mono)}
     .grafico-capacidade{display:grid;gap:var(--space-4)} .linha-pessoa{display:grid;grid-template-columns:minmax(100px,150px) minmax(100px,1fr) minmax(165px,auto);align-items:center;gap:var(--space-8)} .trilho{height:10px;background:var(--color-hover);position:relative}.trilho progress{width:100%;height:10px;display:block;appearance:none;border:0;background:transparent}.trilho progress::-webkit-progress-bar{background:transparent}.trilho progress::-webkit-progress-value{background:var(--color-ok)}.trilho progress.estouro::-webkit-progress-value{background:var(--color-danger)}.trilho progress::-moz-progress-bar{background:var(--color-ok)}.trilho progress.estouro::-moz-progress-bar{background:var(--color-danger)} .trilho b{position:absolute;left:70%;top:-2px;height:14px;border-left:1px dashed var(--color-muted)} code{font:var(--font-size-2xs) var(--font-mono)}

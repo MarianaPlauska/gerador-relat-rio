@@ -1,7 +1,7 @@
 <script lang="ts">
   import { resumirOndas, ROTULOS_ONDA_EXECUTIVA, ORDEM_ONDAS_EXECUTIVAS, type OndaExecutiva } from './pdfVetorial/ondas.ts';
   import { classificarPrioridade } from './agenteDecisao.ts';
-  import type { DossieVivo, ItemDossie } from './typesDossie.ts';
+  import { ROTULOS_PRIORIDADE, type DossieVivo, type ItemDossie } from './typesDossie.ts';
   import { Icon, IconButton } from '../ui/index.ts';
 
   let { dossie, responsaveis, aoMover, aoTrocarResponsavel, aoConcluir }: {
@@ -21,7 +21,9 @@
         : /teto|excedente/i.test(item.notaDecisao ?? '') ? 'Movido por teto P85'
           : ['critica', 'alta'].includes(classificarPrioridade(item)) ? 'Prioridade' : 'Capacidade livre');
   const fmt = (valor: number): string => valor.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-  const prioridade = (item: ItemDossie): string => classificarPrioridade(item);
+  const horaDemanda = (item: ItemDossie): number => item.horasNominais ?? 0;
+  const horaProjecao = (item: ItemDossie): number => Math.round(horaDemanda(item) * dossie.parametros.fatorMargem * 10) / 10;
+  const prioridade = (item: ItemDossie): string => ROTULOS_PRIORIDADE[classificarPrioridade(item)];
 </script>
 
 <section class="kanban-ondas" aria-label="Alocação por janela de entrega">
@@ -38,7 +40,7 @@
             <div class="linha-card">
               <strong class="codigo">{item.codigo}</strong>
               <button type="button" class="titulo-card" class:aberto={abertos[item.codigo]} aria-expanded={abertos[item.codigo] ? 'true' : 'false'} onclick={() => (abertos[item.codigo] = !abertos[item.codigo])}>{item.titulo}</button>
-              <span class="horas">{item.concluida ? '0h' : `${fmt((item.horasNominais ?? 0) * dossie.parametros.fatorMargem)}h`}</span>
+              <span class="horas" title={item.concluida ? 'Concluída' : `${fmt(horaDemanda(item))}h na demanda · ${fmt(horaProjecao(item))}h na projeção de capacidade`}>{item.concluida ? '0h' : `${fmt(horaDemanda(item))}h`}</span>
             </div>
             {#if abertos[item.codigo]}
               <p class="descricao">{item.titulo}{item.notaDecisao ? ` ${item.notaDecisao}` : ''}</p>
@@ -145,6 +147,12 @@
     flex: none;
     font-family: var(--font-mono);
     font-size: var(--font-size-2xs);
+    font-weight: 500;
+    color: var(--color-muted);
+  }
+
+  .codigo
+  {
     font-weight: 600;
     color: var(--color-ink);
   }
@@ -198,8 +206,6 @@
     font-size: var(--font-size-2xs);
     color: var(--color-muted);
   }
-
-  .prioridade { text-transform: uppercase; }
 
   .controles-card select
   {

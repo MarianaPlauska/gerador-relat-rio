@@ -157,6 +157,17 @@ describe('agenteDecisao (consultor probabilístico determinístico)', () =>
       return { ...dossie, itens };
     };
 
+    it('fecha o trimestre sem mover compromisso firme', () =>
+    {
+      const dossie = base();
+      const plano = planejarReorganizacao(dossie, 'fechar_trimestre');
+      for (const mut of plano.mutacoes)
+      {
+        if (mut.mudancas.onda === 'janeiro') expect(dossie.itens[mut.codigo]!.compromissoDezembro).toBeFalsy();
+      }
+      expect(plano.mutacoes.every((mut) => !/[—–]/.test(JSON.stringify(mut.mudancas)))).toBe(true);
+    });
+
     it('fecha dezembro no limite seguro sem mover compromisso firme', () =>
     {
       const dossie = base();

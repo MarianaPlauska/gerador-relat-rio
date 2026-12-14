@@ -80,6 +80,8 @@
     tabela: false,
   });
   let objetivo = $state<ObjetivoReorganizacao | undefined>(undefined);
+  let inicioMes = $state('');
+  let fimMes = $state('');
   let passoReorgId = $state<string | undefined>(undefined);
   let objetivoInicializado = false;
   let visao = $state<'capacidade' | 'raias' | 'gantt' | 'kanban' | 'relatorio'>('kanban');
@@ -157,7 +159,9 @@
     else objetivo = 'datas_uteis';
   });
 
-  const planoObjetivo = $derived(dossie && objetivo ? planejarReorganizacao(dossie, objetivo) : undefined);
+  const planoObjetivo = $derived(dossie && objetivo
+    ? planejarReorganizacao(dossie, objetivo, objetivo === 'fechar_janela' ? { inicioMes: inicioMes || dossie.dataReferencia.slice(0, 7), fimMes: fimMes || dossie.dataReferencia.slice(0, 7) } : undefined)
+    : undefined);
   const plano = $derived(planoObjetivo);
   const diretrizesPessoa = $derived(dossie ? gerarDiretrizesPorPessoa(dossie) : []);
   const metodologia = $derived(dossie && parecer ? explicarMetodologia(parecer, dossie.parametros) : []);
@@ -677,19 +681,23 @@
     </div>
 
     <p class="metricas-atual">
-      {parecer.dezembro.chanceCumprimentoPct}% de chance de fechar dezembro · Meta P{dossie.parametros.metaConfiancaPct ?? 85} ·
-      {parecer.dezembro.entregasPlanejadas}/{parecer.dezembro.limiteSeguroEntregas} entregas · {pessoasAcimaLimite} acima da capacidade semanal
+      {parecer.dezembro.chanceCumprimentoPct}% em dezembro · P{dossie.parametros.metaConfiancaPct ?? 85} ·
+      {parecer.dezembro.entregasPlanejadas}/{parecer.dezembro.limiteSeguroEntregas} entregas · {pessoasAcimaLimite} acima do limite
     </p>
 
     <div class="toolbar-planejamento">
       <div class="acoes-planejamento sem-impressao">
         <Select
-          label="Ação de equilíbrio"
+          label="Ação"
           value={objetivo ?? 'fechar_dezembro'}
           options={OBJETIVOS_REORGANIZACAO.map((obj) => ({ id: obj.id, label: obj.rotulo }))}
           compact
           aomudar={(valor) => (objetivo = valor as ObjetivoReorganizacao)}
         />
+        {#if objetivo === 'fechar_janela'}
+          <label class="mes-janela">Início <input type="month" value={inicioMes || dossie.dataReferencia.slice(0, 7)} onchange={(e) => (inicioMes = (e.currentTarget as HTMLInputElement).value)} /></label>
+          <label class="mes-janela">Fim <input type="month" value={fimMes || dossie.dataReferencia.slice(0, 7)} onchange={(e) => (fimMes = (e.currentTarget as HTMLInputElement).value)} /></label>
+        {/if}
         <Button variant="primary" size="compact" disabled={!plano?.mutacoes.length} onclick={aplicarReorganizacao}>
           Equilibrar plano
         </Button>
@@ -710,8 +718,8 @@
 
     {#if plano?.mutacoes.length}
       <p class="resumo-plano" role="status">
-        {plano.mutacoes.length} ajustes · chance de dezembro {plano.chanceDezembroAntesPct}% → {plano.chanceDezembroDepoisPct}% ·
-        {plano.carga.filter((p) => p.usoDepoisPct > 100).length} pessoas acima da capacidade semanal após o plano
+        {plano.mutacoes.length} ajustes · dezembro {plano.chanceDezembroAntesPct}% → {plano.chanceDezembroDepoisPct}% ·
+        {plano.carga.filter((p) => p.usoDepoisPct > 100).length} acima do limite depois
       </p>
     {/if}
 
@@ -1159,7 +1167,27 @@
     padding: var(--space-16) var(--space-24) var(--space-32);
     display: flex;
     flex-direction: column;
-    gap: var(--space-12);
+    gap: var(--space-16);
+  }
+
+  .mes-janela
+  {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    font-size: var(--font-size-xs);
+    color: var(--color-muted);
+  }
+
+  .mes-janela input
+  {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    padding: var(--space-4);
   }
 
   .topo-documento
@@ -1343,8 +1371,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-8);
-    padding: var(--space-4) 0;
-    border-bottom: 1px solid var(--color-line);
+    padding: 0;
   }
 
   .acoes-planejamento

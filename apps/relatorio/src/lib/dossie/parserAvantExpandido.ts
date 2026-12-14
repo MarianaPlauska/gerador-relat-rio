@@ -122,9 +122,22 @@ function diasExcluidosRegimeDezembro(
   return { avulsos, motivoPorDia };
 }
 
+export function calendarioDe(parametros: Pick<ParametrosSimulacao, 'incluirFeriadoRj' | 'regime' | 'usarRecessoInformado' | 'recessoInicio' | 'recessoFim'>): {
+  incluirFeriadoRj: boolean;
+  regime?: ParametrosSimulacao['regime'];
+  recesso?: { inicio: string; fim: string };
+}
+{
+  const informado = Boolean(parametros.usarRecessoInformado && parametros.recessoInicio && parametros.recessoFim);
+  return {
+    incluirFeriadoRj: parametros.incluirFeriadoRj,
+    ...(informado ? { recesso: { inicio: parametros.recessoInicio!, fim: parametros.recessoFim! } } : { regime: parametros.regime }),
+  };
+}
+
 export function descreverDiaNaoUtilBrRj(
   iso: string,
-  opcoes: { incluirFeriadoRj?: boolean; regime?: ParametrosSimulacao['regime'] } = {},
+  opcoes: { incluirFeriadoRj?: boolean; regime?: ParametrosSimulacao['regime']; recesso?: { inicio: string; fim: string } } = {},
 ): string | undefined
 {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return undefined;
@@ -160,6 +173,8 @@ export function descreverDiaNaoUtilBrRj(
     if (avulso) return avulso;
   }
 
+  if (opcoes.recesso && iso >= opcoes.recesso.inicio && iso <= opcoes.recesso.fim) return 'Recesso informado';
+
   return undefined;
 }
 
@@ -170,6 +185,7 @@ export function contarDiasUteisDossie(
     incluirFeriadoRj?: boolean;
     regime?: ParametrosSimulacao['regime'];
     considerarRecesso?: boolean;
+    recesso?: { inicio: string; fim: string };
   } = {},
 ): number
 {
@@ -185,6 +201,7 @@ export function contarDiasUteisDossie(
     const motivo = descreverDiaNaoUtilBrRj(atual, {
       incluirFeriadoRj: opcoes.incluirFeriadoRj ?? true,
       ...(usarRegime ? { regime: usarRegime } : {}),
+      ...(opcoes.considerarRecesso && opcoes.recesso ? { recesso: opcoes.recesso } : {}),
     });
     if (!motivo) total += 1;
     atual = somarDiasIsoDossie(atual, 1);
@@ -227,10 +244,10 @@ export function calcularDiasUteisJanelaMes(
   const inicio = aPartirDeIso > primeiro ? aPartirDeIso : primeiro;
   if (inicio > fim) return 0;
 
+  const cal = calendarioDe(parametros);
   return contarDiasUteisDossie(inicio, fim, {
-    incluirFeriadoRj: parametros.incluirFeriadoRj,
-    regime: parametros.regime,
-    considerarRecesso: mes === 12,
+    ...cal,
+    considerarRecesso: mes === 12 || Boolean(cal.recesso),
   });
 }
 

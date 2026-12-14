@@ -19,8 +19,17 @@
   const REGIMES: RegimeCalendario[] = ['recesso_24_31', 'sem_24_25_31', 'so_natal', 'recesso_21_31'];
   function aoTrocarRegime(evento: Event): void
   {
-    const valor = (evento.currentTarget as HTMLSelectElement).value as RegimeCalendario;
-    aoMudar({ regime: valor });
+    const valor = (evento.currentTarget as HTMLSelectElement).value;
+    if (valor === 'informado')
+    {
+      aoMudar({
+        usarRecessoInformado: true,
+        recessoInicio: parametros.recessoInicio || `${dataReferencia.slice(0, 4)}-12-24`,
+        recessoFim: parametros.recessoFim || `${dataReferencia.slice(0, 4)}-12-31`,
+      });
+      return;
+    }
+    aoMudar({ regime: valor as RegimeCalendario, usarRecessoInformado: false });
   }
 
   function aoTrocarReserva(evento: Event): void
@@ -47,15 +56,27 @@
       <span class="rotulo-controle">Recesso</span>
       <select
         class="campo-select"
-        value={parametros.regime}
+        value={parametros.usarRecessoInformado ? 'informado' : parametros.regime}
         disabled={desabilitado}
         onchange={aoTrocarRegime}
       >
         {#each REGIMES as regime (regime)}
           <option value={regime}>{ROTULOS_REGIME_CALENDARIO[regime]}</option>
         {/each}
+        <option value="informado">Outro período</option>
       </select>
     </label>
+
+    {#if parametros.usarRecessoInformado}
+      <label class="bloco-controle">
+        <span class="rotulo-controle">Início</span>
+        <input class="campo-select" type="date" value={parametros.recessoInicio ?? ''} disabled={desabilitado} onchange={(e) => aoMudar({ recessoInicio: (e.currentTarget as HTMLInputElement).value, usarRecessoInformado: true })} />
+      </label>
+      <label class="bloco-controle">
+        <span class="rotulo-controle">Fim</span>
+        <input class="campo-select" type="date" value={parametros.recessoFim ?? ''} disabled={desabilitado} onchange={(e) => aoMudar({ recessoFim: (e.currentTarget as HTMLInputElement).value, usarRecessoInformado: true })} />
+      </label>
+    {/if}
 
     <label class="bloco-controle">
       <span class="rotulo-controle">Reserva suporte (%)</span>
