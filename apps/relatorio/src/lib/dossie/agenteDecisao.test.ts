@@ -157,6 +157,18 @@ describe('agenteDecisao (consultor probabilístico determinístico)', () =>
       return { ...dossie, itens };
     };
 
+    it('concluir abate a carga da pessoa na hora', () =>
+    {
+      const dossie = base();
+      const item = Object.values(dossie.itens).find((entrada) => entrada.responsavel.startsWith('Mariana') && entrada.onda === 'dezembro' && (entrada.horasNominais ?? 0) > 0);
+      expect(item).toBeTruthy();
+      const antes = gerarParecerAgente(dossie).equipe.find((pessoa) => pessoa.nome.startsWith('Mariana'))!.horasProjetadasAtivas;
+      const itens = { ...dossie.itens, [item!.codigo]: { ...item!, concluida: true } };
+      const depois = gerarParecerAgente({ ...dossie, itens }).equipe.find((pessoa) => pessoa.nome.startsWith('Mariana'))!.horasProjetadasAtivas;
+      expect(depois).toBeLessThan(antes);
+      expect(antes - depois).toBeGreaterThan(item!.horasNominais ?? 0);
+    });
+
     it('fecha o trimestre sem mover compromisso firme', () =>
     {
       const dossie = base();

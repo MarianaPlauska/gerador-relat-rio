@@ -374,6 +374,7 @@ function calcularCargaEquipe(
 
     for (const item of itensDaPessoa)
     {
+      if (item.concluida) continue;
       const horas = item.horasNominais ?? 0;
       const alocadaForaDaJanelaAtual = Boolean(item.ondaPlanejada && item.ondaPlanejada !== 'DEZ');
       if (item.onda === 'janeiro')

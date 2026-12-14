@@ -275,6 +275,7 @@
           motivoAlocacao: m.motivo.slice(0, 80),
         },
       }));
+    if (resultado.ajusteParametros) storeDossie.atualizarParametrosSimulacao(resultado.ajusteParametros);
     const backup = storeDossie.aplicarLoteItensDossie(mutacoes, 'Anotações da gestão aplicadas');
     passoAnotacoesId = registrarPasso({ rotulo: 'Anotações da gestão', backup });
     if (!passoAnotacoesId) return;
@@ -707,6 +708,7 @@
         <Button size="compact" variant="secondary" onclick={() => (gavetaDiretrizes = true)}>Colar diretrizes</Button>
       </div>
       <SegmentedControl label="Visão" options={VISOES} bind:value={visao} />
+      <p class="dica-toolbar">Equilibrar plano aplica a ação no cronograma, dentro do teto da onda e do limite por pessoa.</p>
     </div>
 
     {#if avisoTopo}
@@ -1164,10 +1166,10 @@
   {
     width: 100%;
     margin: 0;
-    padding: var(--space-16) var(--space-24) var(--space-32);
+    padding: var(--space-12) var(--space-24) var(--space-16);
     display: flex;
     flex-direction: column;
-    gap: var(--space-16);
+    gap: var(--space-8);
   }
 
   .mes-janela
@@ -1370,16 +1372,27 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-8);
+    gap: var(--space-8) var(--space-16);
     padding: 0;
   }
 
   .acoes-planejamento
   {
     display: flex;
+    flex: 1 1 32rem;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-8);
+    min-width: 0;
+  }
+
+  .dica-toolbar
+  {
+    flex: 1 1 100%;
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-2xs);
+    color: var(--color-muted);
   }
 
   .area-mesa

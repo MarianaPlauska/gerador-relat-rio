@@ -1,6 +1,7 @@
 import { extrairCodigos, normalizarPtBr, tokenizarPtBr } from '../correlacao/motorCorrelacao.ts';
 
 export type AcaoComando = 'proxima_semana' | 'passar_para' | 'tirar_de' | 'marcar_critica' | 'nao_entendida';
+export type IntencaoLeitura = 'concluir' | 'adiar_mes' | 'manter_janela' | 'fatiar_escopo' | 'recalcular_metrica';
 
 export interface CardComando
 {
@@ -26,6 +27,8 @@ export interface PropostaComando
   titulo?: string;
   confianca: number;
   via?: 'codigo' | 'descricao';
+  intencao: IntencaoLeitura;
+  impacto: string;
   pessoaId?: string;
   pessoa?: string;
   antes: string;
@@ -107,6 +110,33 @@ function pessoaNoTexto(norm: string, pessoas: PessoaComando[], modo: 'destino' |
   return undefined;
 }
 
+export function decidirIntencao(
+  norm: string,
+  ctx: { mesmaJanela?: boolean; rho?: number; frentes?: number; limite?: number; taxaRetorno?: number } = {},
+): IntencaoLeitura
+{
+  if (/\b(reserva|recesso|wip|p50|p85)\b|\bmeta\s+(50|85)\b|\bsuporte\b/.test(norm)) return 'recalcular_metrica';
+  if (/\b(concluir|conclui|concluida|finalizar|finalizei|ja fiz|feito|encerrei)\b/.test(norm)) return 'concluir';
+  if (/\b(fatiar|dividir|quebrar)\b/.test(norm) || ((ctx.taxaRetorno ?? 0) > 0.15 && /\bescopo\b/.test(norm))) return 'fatiar_escopo';
+  if (ctx.mesmaJanela || /\b(manter|mesma janela|nesta janela)\b/.test(norm)) return 'manter_janela';
+  if (/\b(janeiro|fevereiro|marco|virada|trimestre|tri)\b/.test(norm)) return 'adiar_mes';
+  if (/\b(adiantar|agora|dezembro|imediato)\b/.test(norm)) return 'manter_janela';
+  const rho = ctx.rho ?? 0;
+  if ((ctx.frentes ?? 0) > (ctx.limite ?? 2) || rho > 1) return 'adiar_mes';
+  if ((ctx.taxaRetorno ?? 0) > 0.2 && rho > 0.7) return 'fatiar_escopo';
+  return 'manter_janela';
+}
+
+export function impactoDaIntencao(intencao: IntencaoLeitura, ctx: { frentes?: number; rho?: number } = {}): string
+{
+  const ocupacao = Math.round((ctx.rho ?? 0) * 100);
+  if (intencao === 'concluir') return 'Sai da carga ativa na hora.';
+  if (intencao === 'adiar_mes') return `Sai desta janela. Ocupação atual ${ocupacao}%.`;
+  if (intencao === 'fatiar_escopo') return `Parte o escopo. A fila tem ${ctx.frentes ?? 0} frentes.`;
+  if (intencao === 'recalcular_metrica') return 'Recalcula dias úteis e o teto da janela.';
+  return `Fica na janela. Ocupação ${ocupacao}%.`;
+}
+
 function acaoDaLinha(norm: string, destino: PessoaComando | undefined, origem: PessoaComando | undefined): AcaoComando
 {
   const proxima = /\bproxima\b|\badiar\b|\bpostergar\b|\bempurrar\b|\bda semana\b|\bfora da semana\b/.test(norm);
@@ -158,10 +188,13 @@ export function interpretarComandosSemana(texto: string, cards: CardComando[], p
     const destino = pessoaNoTexto(norm, pessoas, 'destino');
     const origem = pessoaNoTexto(norm, pessoas, 'origem');
     const acao = acaoDaLinha(norm, destino, origem);
+    const intencao = decidirIntencao(norm, { mesmaJanela: /\b(manter|mesma janela|nesta janela)\b/.test(norm) });
     const achado = melhorCard(linha, cards);
     const base = {
       linha,
       acao,
+      intencao,
+      impacto: impactoDaIntencao(intencao),
       confianca: achado.card ? achado.confianca : 0,
       ...(achado.card ? { codigo: achado.card.codigo, titulo: achado.card.titulo || achado.card.assunto || achado.card.codigo, via: achado.via } : {}),
       ...(destino ? { pessoaId: destino.id, pessoa: destino.nome } : {}),

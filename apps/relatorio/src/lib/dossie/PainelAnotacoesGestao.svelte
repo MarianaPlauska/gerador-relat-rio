@@ -74,6 +74,7 @@
       {resultado.cards.length} {resultado.cards.length === 1 ? 'demanda lida' : 'demandas lidas'}
       {#if resultado.linhasIgnoradas.length}· {resultado.linhasIgnoradas.length} linha(s) sem demanda reconhecida{/if}
     </p>
+    {#if resultado.previa}<p class="meta">{resultado.previa}</p>{/if}
 
     <ul class="lista">
       {#each daAnotacao as m (m.codigo)}
@@ -88,6 +89,7 @@
           <span class="meta">
             {m.responsavel ? m.responsavel.split(' ')[0] : 'Sem dono'}{m.origemDono === 'dossie' ? ' (do AVANT)' : ''}
             {#if m.horasProjetadas}· {fmt(m.horasProjetadas)}h{/if}
+            · {m.impacto}
           </span>
           {#if flagsTexto(m)}
             <span class="flags">{flagsTexto(m)}</span>
@@ -143,7 +145,7 @@
     <p class="meta">{resultado.diasUteisDezembro} d.u. · teto 85%</p>
 
     <div>
-      <Button variant="primary" size="compact" disabled={!aplicaveis.length} onclick={() => aoAplicar(resultado!, texto)}>
+      <Button variant="primary" size="compact" disabled={!aplicaveis.length && !resultado.ajusteParametros} onclick={() => aoAplicar(resultado!, texto)}>
         Aplicar no cronograma
       </Button>
     </div>

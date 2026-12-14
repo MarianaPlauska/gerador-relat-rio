@@ -9,7 +9,8 @@ import {
   somarDiasIsoDossie,
   somarDiasUteisDossie,
 } from '../dossie/parserAvantExpandido.ts';
-import type { DossieVivo, ItemDossie, MudancasItemDossie } from '../dossie/typesDossie.ts';
+import type { DossieVivo, ItemDossie, MudancasItemDossie, ParametrosSimulacao } from '../dossie/typesDossie.ts';
+import { decidirIntencao, impactoDaIntencao, type IntencaoLeitura } from '../semana/interpretadorSemana.ts';
 
 export type AncoraTemporal = 'DEZ_IMEDIATO' | 'VIRADA_DEZ_JAN' | 'MEIO_JAN_27' | 'Q1_2027';
 export type JanelaPlano = AncoraTemporal | 'JANEIRO' | 'ESPERA' | 'PAUSADO' | 'FORA_DO_DOSSIE';
@@ -57,6 +58,8 @@ export interface MovimentoAnotacao
   moveu: boolean;
   origem: 'anotacao' | 'capacidade';
   acao: 'concluir' | 'mover' | 'manter';
+  intencao: IntencaoLeitura;
+  impacto: string;
   horasProjetadas: number;
   mudancas: MudancasItemDossie;
   motivo: string;
@@ -88,6 +91,8 @@ export interface ResultadoAnotacoes
   alertas: AlertaAnotacao[];
   ocupacao: OcupacaoAnotacao[];
   diasUteisDezembro: number;
+  ajusteParametros?: Partial<ParametrosSimulacao>;
+  previa: string;
 }
 
 type DossieAnotacoes = Pick<DossieVivo, 'itens' | 'parametros' | 'equipe' | 'dataReferencia'>;
@@ -380,6 +385,8 @@ export function cruzarAnotacoesComDossie(
     if (item && pessoaNota && !mesmoResponsavelDossie(item.responsavel, pessoaNota.nome)) mudancas.responsavel = pessoaNota.nome;
     if (Object.keys(mudancas).length && !mudancas.notaDecisao) mudancas.notaDecisao = limpar(`Anotação da gestão: "${trecho}".`);
 
+    const leitura = leituraDaNota(trecho, responsavel, dossie, !card.concluir && Boolean(card.ancora) && depois === antes);
+    const intencao = card.concluir ? 'concluir' : card.ancora ? (depois === antes ? 'manter_janela' : 'adiar_mes') : leitura.intencao;
     movimentos.push({
       codigo: card.codigo,
       titulo: item?.titulo ?? '',
@@ -390,6 +397,8 @@ export function cruzarAnotacoesComDossie(
       moveu: !card.concluir && depois !== antes,
       origem: 'anotacao',
       acao: card.concluir ? 'concluir' : card.ancora ? 'mover' : 'manter',
+      intencao,
+      impacto: impactoDaIntencao(intencao, { rho: leitura.rho, frentes: leitura.frentes }),
       horasProjetadas,
       mudancas,
       motivo: limpar(trecho),
@@ -488,6 +497,8 @@ export function cruzarAnotacoesComDossie(
           moveu: true,
           origem: 'capacidade',
           acao: 'mover',
+          intencao: 'adiar_mes',
+          impacto: `Sai de dezembro para caber no teto de ${TETO_OCUPACAO_PCT}%.`,
           horasProjetadas: horas,
           mudancas: {
             onda: 'janeiro',
@@ -604,5 +615,47 @@ export function analisarAnotacoesGestao(
   const { textoNormalizado, cards: lidos, linhasIgnoradas } = parsearAnotacoesGestao(texto, dossie.equipe.map((p) => p.nome));
   const resolvidas = resolverLinhasPorDescricao(linhasIgnoradas, dossie.itens);
   const cards = [...lidos, ...resolvidas.cards.filter((c) => !lidos.some((l) => l.codigo === c.codigo))];
-  return { textoNormalizado, cards, linhasIgnoradas: resolvidas.restantes, ...cruzarAnotacoesComDossie(cards, dossie, opcoes) };
+  const cruzado = cruzarAnotacoesComDossie(cards, dossie, opcoes);
+  const ajusteParametros = lerAjusteParametros(textoNormalizado);
+  const previa = [
+    ajusteParametros ? 'Recalcula dias úteis e o teto da janela.' : '',
+    ...cruzado.movimentos.filter((m) => m.origem === 'anotacao').slice(0, 4).map((m) => `${m.codigo}: ${m.impacto}`),
+  ].filter(Boolean).join(' ');
+  return {
+    textoNormalizado,
+    cards,
+    linhasIgnoradas: resolvidas.restantes,
+    ...cruzado,
+    ...(ajusteParametros ? { ajusteParametros } : {}),
+    previa,
+  };
+}
+
+function leituraDaNota(trecho: string, responsavel: string, dossie: DossieAnotacoes, mesmaJanela: boolean): { intencao: IntencaoLeitura; impacto: string; rho: number; frentes: number }
+{
+  const abertos = Object.values(dossie.itens).filter((item) => !item.concluida && mesmoResponsavelDossie(item.responsavel, responsavel) && (item.onda === 'dezembro' || item.onda === 'estabilizacao'));
+  const pessoa = dossie.equipe.find((p) => mesmoResponsavelDossie(responsavel, p.nome));
+  const capacidade = (pessoa?.horasSemanais ?? 40) * (1 - dossie.parametros.reservaSuportePct / 100);
+  const horas = abertos.reduce((soma, item) => soma + (item.horasNominais ?? 0) * dossie.parametros.fatorMargem, 0);
+  const ctx = {
+    mesmaJanela,
+    rho: capacidade > 0 ? horas / capacidade : 1,
+    frentes: abertos.length,
+    limite: dossie.parametros.limiteSimultaneasPorPessoa,
+  };
+  const intencao = decidirIntencao(normalizarPtBr(trecho), ctx);
+  return { intencao, impacto: impactoDaIntencao(intencao, ctx), rho: ctx.rho, frentes: ctx.frentes };
+}
+
+export function lerAjusteParametros(texto: string): Partial<ParametrosSimulacao> | undefined
+{
+  const n = normalizarPtBr(texto);
+  const parcial: Partial<ParametrosSimulacao> = {};
+  const reserva = n.match(/reserva(?:\s+de)?(?:\s+suporte)?\D{0,12}(\d{1,2})/);
+  if (reserva) parcial.reservaSuportePct = Math.min(40, Math.max(15, Number(reserva[1])));
+  const wip = n.match(/\bwip\D{0,8}([1-4])\b/);
+  if (wip) parcial.limiteSimultaneasPorPessoa = Number(wip[1]);
+  if (/\bp50\b|\bmeta\s+50\b/.test(n)) parcial.metaConfiancaPct = 50;
+  if (/\bp85\b|\bmeta\s+85\b/.test(n)) parcial.metaConfiancaPct = 85;
+  return Object.keys(parcial).length ? parcial : undefined;
 }

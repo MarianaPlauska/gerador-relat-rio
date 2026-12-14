@@ -44,4 +44,16 @@ describe('interpretadorSemana', () =>
     expect(propostas[0]).toMatchObject({ acao: 'marcar_critica', codigo: 'DEV-343', via: 'codigo', depois: 'Crítica' });
     expect(propostas[1]).toMatchObject({ acao: 'proxima_semana', codigo: 'DEV-397' });
   });
+
+  it('casa o código e o vetor da descrição e classifica a intenção', () =>
+  {
+    const porCodigo = interpretarComandosSemana('concluir DEV-397', cards, pessoas)[0];
+    expect(porCodigo).toMatchObject({ via: 'codigo', codigo: 'DEV-397', intencao: 'concluir' });
+    const porVetor = interpretarComandosSemana('adiar cartao cnpj para fevereiro', cards, pessoas)[0];
+    expect(porVetor).toMatchObject({ via: 'descricao', codigo: 'DEV-12', intencao: 'adiar_mes' });
+    expect(porVetor?.confianca).toBeGreaterThan(0.2);
+    const metrica = interpretarComandosSemana('reserva suporte 20', cards, pessoas)[0];
+    expect(metrica?.intencao).toBe('recalcular_metrica');
+    expect(metrica?.impacto).toMatch(/dias úteis/);
+  });
 });

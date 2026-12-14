@@ -74,6 +74,7 @@ function eixoTempo(
   yBase: number,
   dataReferencia: string,
   dossie: Pick<DossiePdf, 'parametros'>,
+  respiro = 0,
 ): void
 {
   for (const f of faixasNaoUteis(inicio, fim, dossie))
@@ -87,26 +88,28 @@ function eixoTempo(
   while (dia <= fim)
   {
     const d = dataLocal(dia);
+    const yData = yTopo - 16 - respiro;
     if (d.getDate() === 1)
     {
-      prims.push({ t: 'line', x1: x(dia), y1: yTopo - 14, x2: x(dia), y2: yBase, stroke: P.estrutura, sw: 0.8 });
-      prims.push(texto(x(dia) + 3, yTopo - 16, `${MESES[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`, 7.2, { peso: 'bold' }));
+      prims.push({ t: 'line', x1: x(dia), y1: yTopo, x2: x(dia), y2: yBase, stroke: P.estrutura, sw: 0.8 });
+      prims.push(texto(x(dia) + 4, yData, `${MESES[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`, 7.2, { peso: 'bold' }));
     }
     if (d.getDay() === 1)
     {
       if (contadorSegunda % 2 === 0)
       {
-        prims.push({ t: 'line', x1: x(dia), y1: yTopo - 4, x2: x(dia), y2: yTopo, stroke: P.tinta, sw: 0.5, op: OPACIDADE_SECUNDARIA });
-        prims.push(texto(x(dia), yTopo - 6, ddmm(dia), 6.4, { ancora: 'middle', op: OPACIDADE_SECUNDARIA }));
+        prims.push({ t: 'line', x1: x(dia), y1: yData + 3, x2: x(dia), y2: yData + 8, stroke: P.tinta, sw: 0.5, op: OPACIDADE_SECUNDARIA });
+        prims.push(texto(x(dia), yData, ddmm(dia), 6.4, { ancora: 'middle', op: OPACIDADE_SECUNDARIA }));
       }
       contadorSegunda += 1;
     }
     dia = somarDiasIsoDossie(dia, 1);
   }
   const xHoje = x(dataReferencia);
+  const yHoje = yTopo - 16 - respiro;
   prims.push({ t: 'line', x1: xHoje, y1: yTopo, x2: xHoje, y2: yBase, stroke: P.estouro, sw: 1, dash: [3, 2] });
-  prims.push({ t: 'line', x1: xHoje, y1: yTopo - 14, x2: xHoje, y2: yTopo, stroke: P.estouro, sw: 1, dash: [3, 2] });
-  prims.push(texto(xHoje + 3, yTopo - 16, `Hoje ${ddmm(dataReferencia)}`, 6.6, { peso: 'bold', cor: P.estouro }));
+  prims.push({ t: 'line', x1: xHoje, y1: yHoje + 3, x2: xHoje, y2: yHoje + 8, stroke: P.estouro, sw: 1, dash: [3, 2] });
+  prims.push(texto(xHoje + 16, yHoje, `Hoje ${ddmm(dataReferencia)}`, 6.6, { peso: 'bold', cor: P.estouro }));
 }
 
 // Gráfico 1: capacidade por pessoa na janela de dezembro (planejável x reserva de suporte).
@@ -276,8 +279,9 @@ export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
   const inicio = dossie.dataReferencia;
   const fim = janelas.Q1.fim;
   const colNome = 92;
-  const topo = 40;
+  const topo = 48;
   const alturaSubRaia = 22;
+  const passoPilha = 16;
   const escala = scaleTime().domain([dataLocal(inicio), dataLocal(somarDiasIsoDossie(fim, 1))]).range([colNome, largura - 4]);
   const x = (iso: string) => escala(dataLocal(iso));
   const prims: Primitiva[] = [];
@@ -287,8 +291,10 @@ export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
     const j = janelas[onda];
     const x0 = x(j.inicio < inicio ? inicio : j.inicio);
     const x1 = x(somarDiasIsoDossie(j.fim, 1));
-    prims.push({ t: 'rect', x: x0, y: 0, w: Math.max(1, x1 - x0), h: 10, fill: CORES_ONDA[onda].cor, op: 0.22 * CORES_ONDA[onda].op + 0.1 });
-    prims.push(texto(x0 + 3, 7.6, truncarTexto(ROTULOS_ONDA_EXECUTIVA[onda], x1 - x0 - 4, 6.8, 'bold'), 6.8, { peso: 'bold' }));
+    const rotuloOnda = truncarTexto(ROTULOS_ONDA_EXECUTIVA[onda], Math.max(8, x1 - x0 - 8), 6.8, 'bold');
+    const larguraRotulo = estimarLargura(rotuloOnda, 6.8, 'bold');
+    prims.push({ t: 'rect', x: x0, y: 22, w: Math.max(1, x1 - x0), h: 12, fill: CORES_ONDA[onda].cor, op: 0.22 * CORES_ONDA[onda].op + 0.1 });
+    if (x1 - x0 >= larguraRotulo + 8) prims.push(texto(x0 + Math.max(4, (x1 - x0 - larguraRotulo) / 2), 30.5, rotuloOnda, 6.8, { peso: 'bold' }));
   }
 
   const semDataGeral: string[] = [];
@@ -302,13 +308,13 @@ export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
     semDataGeral.push(...semData);
     const pilha = pilhaNaRaia(barras);
     const maior = (raia: 0 | 1) => barras.filter((b) => b.raia === raia).reduce((m, b) => Math.max(m, (pilha.get(b) ?? 0) + 1), 1);
-    const alt0 = Math.max(alturaSubRaia, 4 + maior(0) * 8);
-    const alt1 = Math.max(alturaSubRaia, 4 + maior(1) * 8);
+    const alt0 = Math.max(alturaSubRaia, 6 + maior(0) * passoPilha);
+    const alt1 = Math.max(alturaSubRaia, 6 + maior(1) * passoPilha);
     pessoasDesenhadas.push({ pessoa, y0: yCursor, alt0, barras, pilha });
     yCursor += alt0 + alt1 + 12;
   }
   const yBase = yCursor;
-  eixoTempo(prims, x, inicio, fim, topo, yBase, dossie.dataReferencia, dossie);
+  eixoTempo(prims, x, inicio, fim, topo, yBase, dossie.dataReferencia, dossie, 22);
 
   for (const faixa of pessoasDesenhadas)
   {
@@ -324,24 +330,17 @@ export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
       const x0 = x(b.inicio);
       const x1 = Math.min(largura - 4, x(somarDiasIsoDossie(b.fim, 1)));
       const ordem = pilha.get(b) ?? 0;
-      const hBarra = 7;
-      const yBarra = y0 + 4 + (b.raia === 0 ? 0 : alt0) + ordem * (hBarra + 1);
+      const hBarra = 9;
+      const yBarra = y0 + 4 + (b.raia === 0 ? 0 : alt0) + ordem * passoPilha;
       const larguraCodigo = estimarLargura(b.item.codigo, 6.2, 'bold', 'mono');
-      const mesmaLinha = (o: BarraRaia) => o !== b && o.raia === b.raia && (pilha.get(o) ?? 0) === ordem;
-      const proximoNaRaia = barras.some((o) => mesmaLinha(o) && x(o.inicio) > x0 && x(o.inicio) < x0 + larguraCodigo + 6);
-      const colideDireita = barras.some((o) => mesmaLinha(o) && x(o.inicio) < x1 + larguraCodigo + 4 && x(somarDiasIsoDossie(o.fim, 1)) > x1);
+      const wBarra = Math.max(2, x1 - x0 - 0.8);
       prims.push({
-        t: 'rect', x: x0, y: yBarra, w: Math.max(2, x1 - x0 - 0.8), h: hBarra, fill: CORES_ONDA[onda].cor, op: b.item.concluida ? 0.35 : CORES_ONDA[onda].op, rx: 2,
-        ...(b.colisao || b.atrasada ? { stroke: P.estouro, sw: 1.4, ...(b.atrasada && !b.colisao ? { dash: [2, 1.5] } : {}) } : {}),
+        t: 'rect', x: x0, y: yBarra, w: wBarra, h: hBarra, fill: CORES_ONDA[onda].cor, op: b.item.concluida ? 0.35 : CORES_ONDA[onda].op, rx: 2,
+        ...(b.colisao || b.atrasada ? { stroke: P.estouro, sw: 1.2, ...(b.atrasada && !b.colisao ? { dash: [2, 1.5] } : {}) } : {}),
       });
-      const yTexto = yBarra + hBarra / 2 + 2;
-      if (x1 - x0 >= larguraCodigo + 6 && !proximoNaRaia)
+      if (wBarra >= larguraCodigo + 8)
       {
-        prims.push(texto(x0 + 3, yTexto, b.item.codigo, 6.2, { peso: 'bold', fonte: 'mono', cor: P.fundo }));
-      }
-      else if (!colideDireita && x1 + 2 + larguraCodigo < largura - 4)
-      {
-        prims.push(texto(x1 + 2, yTexto, b.item.codigo, 6.2, { peso: 'bold', fonte: 'mono' }));
+        prims.push(texto(x0 + 4, yBarra + hBarra / 2 + 2, b.item.codigo, 6.2, { peso: 'bold', fonte: 'mono', cor: P.fundo }));
       }
     }
   }

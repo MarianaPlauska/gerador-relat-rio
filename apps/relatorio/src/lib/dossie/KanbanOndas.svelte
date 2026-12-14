@@ -43,7 +43,7 @@
               <span class="horas" title={item.concluida ? 'Concluída' : `${fmt(horaDemanda(item))}h na demanda · ${fmt(horaProjecao(item))}h na projeção de capacidade`}>{item.concluida ? '0h' : `${fmt(horaDemanda(item))}h`}</span>
             </div>
             {#if abertos[item.codigo]}
-              <p class="descricao">{item.titulo}{item.notaDecisao ? ` ${item.notaDecisao}` : ''}</p>
+              <p class="descricao">{item.titulo}{item.modulo ? ` · ${item.modulo}` : ''}{item.notaDecisao ? ` ${item.notaDecisao}` : ''}</p>
             {/if}
             <div class="linha-motivo">
               <span>{motivo(item)}</span>
@@ -128,6 +128,12 @@
     min-width: 0;
     padding: var(--space-4) var(--space-8);
     border-bottom: 1px solid var(--color-line);
+    overflow: hidden;
+  }
+
+  .card-onda.concluida
+  {
+    background: var(--color-hover);
   }
 
   .linha-card,
@@ -183,10 +189,21 @@
 
   .descricao
   {
-    margin: var(--space-4) 0 0;
+    margin: var(--space-8) 0 0;
+    padding: var(--space-4) 0;
+    max-width: 100%;
     font-family: var(--font-ui);
     font-size: var(--font-size-xs);
+    line-height: 1.45;
     color: var(--color-ink);
+    overflow-wrap: anywhere;
+  }
+
+  .card-onda.concluida .linha-card,
+  .card-onda.concluida .descricao,
+  .card-onda.concluida .linha-motivo
+  {
+    opacity: 0.62;
   }
 
   .card-onda.concluida .codigo,

@@ -107,6 +107,7 @@
       </select>
     </label>
   </div>
+  <p class="dica-parametro">Recesso e reserva recalculam os dias úteis e o teto. WIP limita as frentes. A meta troca P85 e P50.</p>
 </section>
 
 <style>
@@ -121,6 +122,14 @@
     flex-wrap: wrap;
     gap: var(--space-8);
     align-items: end;
+  }
+
+  .dica-parametro
+  {
+    margin: var(--space-4) 0 0;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-2xs);
+    color: var(--color-muted);
   }
 
   .bloco-controle

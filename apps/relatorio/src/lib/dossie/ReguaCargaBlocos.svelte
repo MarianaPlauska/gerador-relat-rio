@@ -55,6 +55,7 @@
 
   function contaNaBarraAtiva(item: ItemDossie): boolean
   {
+    if (item.concluida) return false;
     if (item.onda === 'dezembro' || item.onda === 'estabilizacao') return true;
     if (ehVazamentoAtivo(item)) return true;
     if (item.onda === 'janeiro' && estaEmExecucao(item)) return true;
@@ -135,10 +136,9 @@
           tom = 'estouro';
         }
 
-        // Bloco estreito mostra só o código inteiro; as horas nunca aparecem cortadas.
-        let rotuloCurto = '';
-        if (largura >= 110) rotuloCurto = `${item.codigo} · ${fmt(horasProj)}h`;
-        else if (largura >= 58) rotuloCurto = item.codigo;
+        const cabeNoBloco = (texto: string) => texto.length * 6.8 + 16 <= largura;
+        const comHoras = `${item.codigo} · ${fmt(horasProj)}h`;
+        const rotuloCurto = cabeNoBloco(comHoras) ? comHoras : cabeNoBloco(item.codigo) ? item.codigo : '';
 
         blocos.push({
           item,

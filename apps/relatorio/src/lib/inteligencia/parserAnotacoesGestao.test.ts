@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { criarItensBaselineDevKitu } from '../dossie/parserAvantExpandido.ts';
 import { EQUIPE_PADRAO_DEV, PARAMETROS_SIMULACAO_PADRAO } from '../dossie/typesDossie.ts';
-import { analisarAnotacoesGestao, normalizarAnotacao } from './parserAnotacoesGestao.ts';
+import { analisarAnotacoesGestao, lerAjusteParametros, normalizarAnotacao } from './parserAnotacoesGestao.ts';
 
 // Anotação literal da gestão, com as quebras de linha e parênteses abertos do jeito que chegou.
 const ANOTACAO_BRUTA = `MEXER:
@@ -127,7 +127,10 @@ describe('parserAnotacoesGestao', () =>
     const concluido = analisarAnotacoesGestao('concluir DEV-020\nja fiz o cartao cnpj', personalizado);
     const porCodigo = concluido.movimentos.find((m) => m.codigo === 'DEV-020' && m.origem === 'anotacao');
     expect(porCodigo?.acao).toBe('concluir');
+    expect(porCodigo?.intencao).toBe('concluir');
     expect(porCodigo?.mudancas.concluida).toBe(true);
+    const soPeloTexto = analisarAnotacoesGestao('ja fiz o cartao cnpj', personalizado);
+    expect(soPeloTexto.movimentos.find((m) => m.codigo === 'DEV-020')?.intencao).toBe('concluir');
 
     const adiado = analisarAnotacoesGestao('jogar faturamento para janeiro\nadiar DEV-176 para marco', personalizado);
     const porNome = adiado.movimentos.find((m) => m.codigo === 'DEV-176' && m.origem === 'anotacao');
@@ -139,6 +142,19 @@ describe('parserAnotacoesGestao', () =>
     const parado = mesmaJanela.movimentos.find((m) => m.codigo === 'DEV-020' && m.origem === 'anotacao');
     expect(parado?.mudancas.onda).toBe('dezembro');
     expect(Object.keys(parado?.mudancas ?? {}).length).toBeGreaterThan(0);
+  });
+
+  it('recalcula reserva, WIP e meta a partir do texto', () =>
+  {
+    expect(lerAjusteParametros('reserva de suporte 20 e wip 3, meta P50')).toEqual({
+      reservaSuportePct: 20,
+      limiteSimultaneasPorPessoa: 3,
+      metaConfiancaPct: 50,
+    });
+    const lido = analisarAnotacoesGestao('reserva suporte 25', dossie());
+    expect(lido.ajusteParametros?.reservaSuportePct).toBe(25);
+    expect(lido.previa).toMatch(/dias úteis/);
+    expect(JSON.stringify(lido)).not.toMatch(/[—–]/);
   });
 
   it('não gera travessões em nenhum texto de saída', () =>
