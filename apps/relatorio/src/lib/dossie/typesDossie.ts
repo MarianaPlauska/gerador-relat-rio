@@ -45,12 +45,16 @@ export interface ItemDossie
   vazamentoP2?: boolean;
   compromissoDezembro?: boolean;
   concluida?: boolean;
+  situacao?: SituacaoItemDossie;
+  prioridadeManual?: NivelPrioridade;
   nivelEntregaManual?: NivelEntrega;
   complexidadeManual?: NivelComplexidade;
   dependeDe?: string[];
   ondaPlanejada?: OndaPlanoDossie;
   motivoAlocacao?: string;
 }
+
+export type SituacaoItemDossie = 'ativa' | 'concluida' | 'prorrogada' | 'cancelada';
 
 export type NivelEntrega = 'compromisso_critica' | 'evolucao_estrutural' | 'ajuste_suporte';
 
@@ -65,14 +69,43 @@ export type CampoEditavelItemDossie =
   | 'responsavel'
   | 'horasNominais'
   | 'notaDecisao'
+  | 'prioridadeManual'
   | 'nivelEntregaManual'
   | 'complexidadeManual'
   | 'dependeDe'
   | 'ondaPlanejada'
   | 'motivoAlocacao'
-  | 'concluida';
+  | 'concluida'
+  | 'situacao';
 
 export type MudancasItemDossie = Partial<Pick<ItemDossie, CampoEditavelItemDossie>>;
+
+export const ROTULOS_SITUACAO_ITEM: Record<SituacaoItemDossie, string> = {
+  ativa: 'Ativa',
+  concluida: 'Concluída',
+  prorrogada: 'Prorrogada',
+  cancelada: 'Cancelada',
+};
+
+export const ORDEM_SITUACOES_ITEM: SituacaoItemDossie[] = ['ativa', 'concluida', 'prorrogada', 'cancelada'];
+
+export function situacaoDoItem(item: Pick<ItemDossie, 'situacao' | 'concluida'>): SituacaoItemDossie
+{
+  if (item.situacao) return item.situacao;
+  return item.concluida ? 'concluida' : 'ativa';
+}
+
+export function itemForaDaCargaAtiva(item: Pick<ItemDossie, 'situacao' | 'concluida'>): boolean
+{
+  const situacao = situacaoDoItem(item);
+  return situacao === 'concluida' || situacao === 'prorrogada' || situacao === 'cancelada';
+}
+
+export function itemCanceladoOuProrrogado(item: Pick<ItemDossie, 'situacao' | 'concluida'>): boolean
+{
+  const situacao = situacaoDoItem(item);
+  return situacao === 'prorrogada' || situacao === 'cancelada';
+}
 
 export const ROTULOS_NIVEL_ENTREGA: Record<NivelEntrega, string> = {
   compromisso_critica: 'Compromisso / Crítica',

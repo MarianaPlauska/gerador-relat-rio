@@ -2,7 +2,7 @@ import { janelasDasAncoras } from '../../inteligencia/parserAnotacoesGestao.ts';
 import { classificarPrioridade, limiteSeguroNaJanela, mesmoResponsavelDossie } from '../agenteDecisao.ts';
 import { dependenciasDoItem as dependenciasBase } from '../dependencias.ts';
 import { calendarioDe, contarDiasUteisDossie, descreverDiaNaoUtilBrRj, somarDiasIsoDossie } from '../parserAvantExpandido.ts';
-import type { DossieVivo, ItemDossie } from '../typesDossie.ts';
+import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, type DossieVivo, type ItemDossie } from '../typesDossie.ts';
 import { PALETA_IMPRESSAO, type CorImpressao } from './cena.ts';
 
 export type OndaExecutiva = 'DEZ' | 'VIRADA' | 'MEIO_JAN' | 'Q1';
@@ -111,14 +111,14 @@ export function resumirOndas(dossie: DossiePdf): ResumoOnda[]
   const fracao = 1 - dossie.parametros.reservaSuportePct / 100;
   const itens = (dossie.ordemCodigos.length ? dossie.ordemCodigos : Object.keys(dossie.itens))
     .map((c) => dossie.itens[c])
-    .filter((i): i is ItemDossie => Boolean(i) && i!.onda !== 'pausado_p2');
+    .filter((i): i is ItemDossie => Boolean(i) && i!.onda !== 'pausado_p2' && !itemCanceladoOuProrrogado(i!));
 
   return ORDEM_ONDAS_EXECUTIVAS.map((onda, idx) =>
   {
     const janela = janelas[onda];
     const daOnda = itens.filter((i) => ondaExecutivaDoItem(i, janelas) === onda)
       .sort((a, b) => ({ critica: 0, alta: 1, normal: 2, baixa: 3 })[classificarPrioridade(a)] - ({ critica: 0, alta: 1, normal: 2, baixa: 3 })[classificarPrioridade(b)]);
-    const horas = Math.round(daOnda.filter((i) => !i.concluida).reduce((s, i) => s + horasProjetadas(i, dossie), 0) * 10) / 10;
+    const horas = Math.round(daOnda.filter((i) => !itemForaDaCargaAtiva(i)).reduce((s, i) => s + horasProjetadas(i, dossie), 0) * 10) / 10;
     const capacidadeHoras = Math.round((horasSemanaEquipe / 5) * janela.diasUteis * fracao * 10) / 10;
     return {
       onda,
@@ -155,9 +155,9 @@ export function cargaPorPessoaNaJanela(dossie: DossiePdf): { diasUteis: number; 
     const capacidadePlanejavel = Math.round(capacidadeTotal * fracao * 10) / 10;
     const daPessoa = itens.filter((i) => mesmoResponsavelDossie(i.responsavel, p.nome));
     const blocos = [
-      ...daPessoa.filter((i) => !i.concluida && ondaExecutivaDoItem(i, janelas) === 'DEZ' && i.onda !== 'pausado_p2')
+      ...daPessoa.filter((i) => !itemForaDaCargaAtiva(i) && ondaExecutivaDoItem(i, janelas) === 'DEZ' && i.onda !== 'pausado_p2')
         .map((i) => ({ codigo: i.codigo, horas: horasProjetadas(i, dossie), tipo: 'dez' as const })),
-      ...daPessoa.filter((i) => i.vazamentoP2 && estaEmExecucao(i) && !/pausad/i.test(i.notaDecisao ?? ''))
+      ...daPessoa.filter((i) => !itemForaDaCargaAtiva(i) && i.vazamentoP2 && estaEmExecucao(i) && !/pausad/i.test(i.notaDecisao ?? ''))
         .map((i) => ({ codigo: i.codigo, horas: horasProjetadas(i, dossie), tipo: 'p2' as const })),
     ].filter((b) => b.horas > 0);
     const horas = Math.round(blocos.reduce((s, b) => s + b.horas, 0) * 10) / 10;

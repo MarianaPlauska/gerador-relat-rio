@@ -31,10 +31,11 @@ function dossieBase(): DossieVivo
   };
 }
 
-async function gerar()
+async function gerar(preparar: (dossie: DossieVivo) => void = () => undefined)
 {
   const { jsPDF } = await import('jspdf');
   const dossie = dossieBase();
+  preparar(dossie);
   const parecer = gerarParecerAgente(dossie);
   return montarPdfDossie(jsPDF, fontes, {
     dossie,
@@ -98,6 +99,22 @@ describe('auditoria do stream PDF', () =>
     expect(paginasGraficos.capacidade.every((n) => !paisagem(n))).toBe(true);
     for (const n of [...paginasGraficos.linhaTempo, ...paginasGraficos.gantt, ...paginasGraficos.kanban]) expect(paisagem(n)).toBe(true);
     expect(paisagem(doc.getNumberOfPages())).toBe(false);
+  });
+
+  it('lista cancelados e prorrogados com a situação', async () =>
+  {
+    expect((await gerar()).textos.join(' ')).not.toContain('Cancelados e prorrogados');
+    let codigos: string[] = [];
+    const { textos } = await gerar((dossie) =>
+    {
+      codigos = dossie.ordemCodigos.slice(0, 2);
+      dossie.itens[codigos[0]!] = { ...dossie.itens[codigos[0]!]!, situacao: 'cancelada', concluida: false };
+      dossie.itens[codigos[1]!] = { ...dossie.itens[codigos[1]!]!, situacao: 'prorrogada', concluida: false };
+    });
+    const texto = textos.join(' ');
+    expect(texto).toContain('Cancelados e prorrogados (2)');
+    expect(texto).toMatch(new RegExp(`${codigos[0]} .*Cancelada`));
+    expect(texto).toMatch(new RegExp(`${codigos[1]} .*Prorrogada`));
   });
 
   it('sem imagem raster, sem travessão, sem MPlauska e com fonte TTF embutida', async () =>

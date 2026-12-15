@@ -5,10 +5,12 @@
     OBJETIVOS_REORGANIZACAO,
     opcoesAcaoFechamento,
     ORDEM_ONDAS_DOSSIE,
+    ORDEM_SITUACOES_ITEM,
     ROTULOS_ONDA_DOSSIE,
     ROTULOS_COMPLEXIDADE,
     ROTULOS_NIVEL_ENTREGA,
     ROTULOS_PRIORIDADE,
+    ROTULOS_SITUACAO_ITEM,
     classificarComplexidade,
     classificarNivelEntrega,
     classificarPrioridade,
@@ -19,16 +21,23 @@
     gerarDiretrizesPorPessoa,
     gerarParecerAgente,
     gerarResumoExecutivoPadrao,
+    itemCanceladoOuProrrogado,
     montarDadosResumoExecutivo,
     mesmoResponsavelDossie,
     planejarReorganizacao,
+    rotuloMesCurto,
+    situacaoDoItem,
+    somarDiasIsoDossie,
     storeDossie,
     type ItemDossie,
     type MudancasItemDossie,
     type NivelComplexidade,
     type NivelEntrega,
+    type NivelPrioridade,
     type ObjetivoReorganizacao,
     type OndaDossie,
+    type OpcoesPdfDossie,
+    type SituacaoItemDossie,
   } from '#lib/dossie/index.ts';
   import ReguaCargaBlocos from '#lib/dossie/ReguaCargaBlocos.svelte';
   import AuditoriaMatematica from '#lib/dossie/AuditoriaMatematica.svelte';
@@ -39,7 +48,8 @@
   import { graficoGantt, graficoLinhaTempo } from '#lib/dossie/pdfVetorial/graficos.ts';
   import type { ResultadoAnotacoes } from '#lib/inteligencia/parserAnotacoesGestao.ts';
   import ParametrosDossie from '#lib/dossie/ParametrosDossie.svelte';
-  import { filtrarDemandas, textoGuia } from '#lib/dossie/guiaDossie.ts';
+  import { filtrarDemandas, textoGuia, tituloLimpoDemanda } from '#lib/dossie/guiaDossie.ts';
+  import PreviaPdfDossie from '#lib/dossie/PreviaPdfDossie.svelte';
   import ToastSalvo from '#lib/dossie/ToastSalvo.svelte';
   import KanbanOndas from '#lib/dossie/KanbanOndas.svelte';
   import { Button, Icon, IconButton, Select, SideDrawer } from '#lib/ui/index.ts';
@@ -58,6 +68,7 @@
     | 'dezembro'
     | 'janeiro'
     | 'espera_futuras'
+    | 'inativos'
     | 'sem_dono'
     | `pessoa:${string}`;
 
@@ -73,16 +84,19 @@
   let avisoTopo = $state<string | undefined>(undefined);
   let filtroQuadro = $state<FiltroQuadro>('todas');
   let menuAcoesAberto = $state(false);
-  let menuPdfAberto = $state(false);
+  let gavetaPdf = $state(false);
   let secoesPdf = $state({
     capacidade: true,
     raias: true,
     gantt: true,
     kanban: true,
+    inativos: true,
     diretrizes: false,
     tabela: false,
   });
   let objetivo = $state<ObjetivoReorganizacao | undefined>(undefined);
+  let inicioPeriodo = $state('');
+  let fimPeriodo = $state('');
   let inicioMes = $state('');
   let fimMes = $state('');
   let busca = $state('');
@@ -110,6 +124,7 @@
 
   const NIVEIS_ENTREGA: NivelEntrega[] = ['compromisso_critica', 'evolucao_estrutural', 'ajuste_suporte'];
   const COMPLEXIDADES: NivelComplexidade[] = ['alta', 'media', 'baixa'];
+  const PRIORIDADES: NivelPrioridade[] = ['critica', 'alta', 'normal', 'baixa'];
 
   const fmt = (n: number): string => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
@@ -133,6 +148,7 @@
   const dossie = $derived(storeDossie.estado.ativo);
   const itensOrdenados = $derived(storeDossie.itensOrdenados);
   const itensPorOnda = $derived(storeDossie.itensPorOnda);
+  const itensInativos = $derived(itensOrdenados.filter((item) => itemCanceladoOuProrrogado(item)));
   const parecer = $derived(dossie ? gerarParecerAgente(dossie) : undefined);
   const resumoPadrao = $derived(dossie ? gerarResumoExecutivoPadrao(dossie) : undefined);
   const resumoDiretoria = $derived(dossie ? (dossie.resumoExecutivo?.atualizadoManualmente ? dossie.resumoExecutivo : resumoPadrao!) : undefined);
@@ -141,6 +157,17 @@
   const resumoExibido = $derived(
     dossie?.narrativaExecutiva.resumoCenarioEditado?.trim() || parecer?.resumoCenario || '',
   );
+
+  const opcoesPdf = $derived<OpcoesPdfDossie | undefined>(dossie && parecer
+    ? {
+        dossie,
+        parecer,
+        resumoExibido: resumoDiretoria?.resumoDireto || resumoExibido,
+        itensOrdenados,
+        profundidade: 'diretoria',
+        secoes: $state.snapshot(secoesPdf),
+      }
+    : undefined);
 
   const pessoasAcimaLimite = $derived(
     (parecer?.equipe ?? []).filter((p) => p.status === 'sobrecarregado').length,
@@ -161,7 +188,7 @@
     objetivoInicializado = true;
     if (parecer.dezembro.excessoEntregas > 0) objetivo = 'fechar_dezembro';
     else if (pessoasAcimaLimite > 0) objetivo = 'equilibrar_carga';
-    else if (Object.values(dossie.itens).some((i) => i.bloqueioExterno && i.onda !== 'espera')) objetivo = 'isolar_bloqueios';
+    else if (Object.values(dossie.itens).some((i) => !itemCanceladoOuProrrogado(i) && i.bloqueioExterno && i.onda !== 'espera')) objetivo = 'isolar_bloqueios';
     else objetivo = 'datas_uteis';
   });
 
@@ -169,17 +196,36 @@
   const faixaAcao = $derived.by(() =>
   {
     if (!dossie || !objetivo) return '';
-    if (objetivo === 'fechar_janela' || objetivo === 'fechar_meses')
+    if (objetivo === 'fechar_janela')
+    {
+      const ini = inicioPeriodo || dossie.dataReferencia;
+      const fim = fimPeriodo || somarDiasIsoDossie(ini, 15);
+      return ini === fim ? formatarDataBrDossie(ini) : `${formatarDataBrDossie(ini)} a ${formatarDataBrDossie(fim)}`;
+    }
+    if (objetivo === 'fechar_meses')
     {
       const ini = inicioMes || dossie.dataReferencia.slice(0, 7);
       const fim = fimMes || ini;
-      const nome = (mes: string) => opcoesAcaoFechamento(`${mes}-01`).find((opcao) => opcao.id === 'fechar_dezembro')?.faixa ?? mes;
-      return ini === fim ? nome(ini) : `${nome(ini)} a ${nome(fim)}`;
+      return ini === fim ? rotuloMesCurto(ini) : `${rotuloMesCurto(ini)} a ${rotuloMesCurto(fim)}`;
     }
     return opcoesAcao.find((opcao) => opcao.id === objetivo)?.faixa ?? '';
   });
   const planoObjetivo = $derived(dossie && objetivo
-    ? planejarReorganizacao(dossie, objetivo, objetivo === 'fechar_janela' || objetivo === 'fechar_meses' ? { inicioMes: inicioMes || dossie.dataReferencia.slice(0, 7), fimMes: fimMes || dossie.dataReferencia.slice(0, 7) } : undefined)
+    ? planejarReorganizacao(
+        dossie,
+        objetivo,
+        objetivo === 'fechar_janela'
+          ? {
+              inicioData: inicioPeriodo || dossie.dataReferencia,
+              fimData: fimPeriodo || somarDiasIsoDossie(inicioPeriodo || dossie.dataReferencia, 15),
+            }
+          : objetivo === 'fechar_meses'
+            ? {
+                inicioMes: inicioMes || dossie.dataReferencia.slice(0, 7),
+                fimMes: fimMes || dossie.dataReferencia.slice(0, 7),
+              }
+            : undefined,
+      )
     : undefined);
   const plano = $derived(planoObjetivo);
   const diretrizesPessoa = $derived(dossie ? gerarDiretrizesPorPessoa(dossie) : []);
@@ -209,27 +255,31 @@
   const itensFiltrados = $derived.by(() =>
   {
     if (filtroQuadro === 'todas') return itensOrdenados;
+    if (filtroQuadro === 'inativos')
+    {
+      return itensOrdenados.filter((i) => itemCanceladoOuProrrogado(i));
+    }
     if (filtroQuadro === 'conflitos')
     {
       return itensOrdenados.filter(
-        (i) => codigosEmConflitoSet.has(i.codigo) || Boolean(i.anomaliaData) || Boolean(i.vazamentoP2),
+        (i) => !itemCanceladoOuProrrogado(i) && (codigosEmConflitoSet.has(i.codigo) || Boolean(i.anomaliaData) || Boolean(i.vazamentoP2)),
       );
     }
     if (filtroQuadro === 'dezembro')
     {
-      return itensOrdenados.filter((i) => i.onda === 'dezembro' || i.onda === 'estabilizacao');
+      return itensOrdenados.filter((i) => !itemCanceladoOuProrrogado(i) && (i.onda === 'dezembro' || i.onda === 'estabilizacao'));
     }
     if (filtroQuadro === 'janeiro')
     {
-      return itensOrdenados.filter((i) => i.onda === 'janeiro');
+      return itensOrdenados.filter((i) => !itemCanceladoOuProrrogado(i) && i.onda === 'janeiro');
     }
     if (filtroQuadro === 'espera_futuras')
     {
-      return itensOrdenados.filter((i) => i.onda === 'espera' || i.onda === 'pausado_p2');
+      return itensOrdenados.filter((i) => !itemCanceladoOuProrrogado(i) && (i.onda === 'espera' || i.onda === 'pausado_p2'));
     }
     if (filtroQuadro === 'sem_dono')
     {
-      return itensOrdenados.filter((i) => Boolean(i.semResponsavel));
+      return itensOrdenados.filter((i) => !itemCanceladoOuProrrogado(i) && Boolean(i.semResponsavel));
     }
     if (filtroQuadro.startsWith('pessoa:'))
     {
@@ -371,12 +421,46 @@
     }
   }
 
-  function concluirNoQuadro(item: ItemDossie): void
+  function alterarHorasItem(item: ItemDossie, horas: number): void
   {
     simularMudancaIndividual(
       item.codigo,
-      { concluida: !item.concluida },
-      item.concluida ? `${item.codigo} reaberta` : `${item.codigo} concluída`,
+      { horasNominais: horas },
+      `Horas de ${item.codigo} ajustadas para ${fmt(horas)}h`,
+    );
+  }
+
+  function alterarPrioridadeItem(item: ItemDossie, prioridade: NivelPrioridade): void
+  {
+    simularMudancaIndividual(
+      item.codigo,
+      { prioridadeManual: prioridade },
+      `Prioridade de ${item.codigo}: ${ROTULOS_PRIORIDADE[prioridade]}`,
+    );
+  }
+
+  function alterarComplexidadeItem(item: ItemDossie, complexidade: NivelComplexidade): void
+  {
+    simularMudancaIndividual(
+      item.codigo,
+      { complexidadeManual: complexidade },
+      `Complexidade de ${item.codigo}: ${ROTULOS_COMPLEXIDADE[complexidade]}`,
+    );
+  }
+
+  function alterarSituacaoItem(item: ItemDossie, situacao: SituacaoItemDossie): void
+  {
+    const rotulo = situacao === 'ativa'
+      ? `${item.codigo} reativada`
+      : situacao === 'concluida'
+        ? `${item.codigo} concluída`
+        : situacao === 'prorrogada'
+          ? `${item.codigo} prorrogada`
+          : `${item.codigo} cancelada`;
+    simularMudancaIndividual(
+      item.codigo,
+      { situacao, concluida: situacao === 'concluida' },
+      rotulo,
     );
   }
 
@@ -527,18 +611,11 @@
 
   async function exportarPdf(): Promise<void>
   {
-    if (!dossie || !parecer || exportandoPdf) return;
+    if (!opcoesPdf || exportandoPdf) return;
     exportandoPdf = true;
     try
     {
-      const arquivo = await exportarPdfDossieCliente({
-        dossie,
-        parecer,
-        resumoExibido: resumoDiretoria?.resumoDireto || resumoExibido,
-        itensOrdenados,
-        profundidade: 'diretoria',
-        secoes: secoesPdf,
-      });
+      const arquivo = await exportarPdfDossieCliente(opcoesPdf);
       avisoTopo = `PDF vetorial baixado: ${arquivo}`;
     }
     catch (e)
@@ -559,6 +636,7 @@
       raias: completo,
       gantt: completo,
       kanban: completo,
+      inativos: completo,
       diretrizes: completo,
       tabela: completo,
     };
@@ -675,24 +753,9 @@
             </div>
           {/if}
         </div>
-        <div class="menu-acoes">
-          <IconButton label="Exportar PDF" size="compact" variant="ghost" disabled={exportandoPdf} expanded={menuPdfAberto} onclick={() => (menuPdfAberto = !menuPdfAberto)}>
-            {#snippet icon()}<Icon name="pdf" />{/snippet}
-          </IconButton>
-          {#if menuPdfAberto}
-            <div class="painel-acoes" role="menu">
-              <button type="button" class="item-menu" onclick={() => presetPdf('resumo')}>Resumo executivo</button>
-              <button type="button" class="item-menu" onclick={() => presetPdf('completo')}>Dossiê completo</button>
-              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.capacidade} /> Capacidade</label>
-              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.raias} /> Raias por pessoa</label>
-              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.gantt} /> Gantt</label>
-              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.kanban} /> Kanban por onda</label>
-              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.diretrizes} /> Diretrizes</label>
-              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.tabela} /> Tabela completa</label>
-              <button type="button" class="item-menu" disabled={exportandoPdf} onclick={() => { menuPdfAberto = false; void exportarPdf(); }}>Baixar PDF</button>
-            </div>
-          {/if}
-        </div>
+        <IconButton label="Prévia e exportação do PDF" size="compact" variant="ghost" onclick={() => (gavetaPdf = true)}>
+          {#snippet icon()}<Icon name="pdf" />{/snippet}
+        </IconButton>
       </div>
     </header>
 
@@ -717,7 +780,7 @@
     </div>
 
     <p class="metricas-atual">
-      {parecer.dezembro.chanceCumprimentoPct}% em dezembro · P{dossie.parametros.metaConfiancaPct ?? 85} ·
+      {parecer.dezembro.chanceCumprimentoPct}% na janela · P{dossie.parametros.metaConfiancaPct ?? 85} ·
       {parecer.dezembro.entregasPlanejadas}/{parecer.dezembro.limiteSeguroEntregas} entregas · {pessoasAcimaLimite} acima do limite
     </p>
 
@@ -731,6 +794,12 @@
           aomudar={(valor) =>
           {
             objetivo = valor as ObjetivoReorganizacao;
+            if (valor === 'fechar_janela')
+            {
+              const ini = inicioPeriodo || dossie.dataReferencia;
+              inicioPeriodo = ini;
+              if (!fimPeriodo || fimPeriodo < ini) fimPeriodo = somarDiasIsoDossie(ini, 15);
+            }
             if (valor === 'fechar_meses')
             {
               const ini = inicioMes || dossie.dataReferencia.slice(0, 7);
@@ -742,7 +811,10 @@
             }
           }}
         />
-        {#if objetivo === 'fechar_janela' || objetivo === 'fechar_meses'}
+        {#if objetivo === 'fechar_janela'}
+          <label class="mes-janela">Início <input type="date" value={inicioPeriodo || dossie.dataReferencia} onchange={(e) => (inicioPeriodo = (e.currentTarget as HTMLInputElement).value)} /></label>
+          <label class="mes-janela">Fim <input type="date" value={fimPeriodo || somarDiasIsoDossie(inicioPeriodo || dossie.dataReferencia, 15)} onchange={(e) => (fimPeriodo = (e.currentTarget as HTMLInputElement).value)} /></label>
+        {:else if objetivo === 'fechar_meses'}
           <label class="mes-janela">Do mês <input type="month" value={inicioMes || dossie.dataReferencia.slice(0, 7)} onchange={(e) => (inicioMes = (e.currentTarget as HTMLInputElement).value)} /></label>
           <label class="mes-janela">Até o mês <input type="month" value={fimMes || dossie.dataReferencia.slice(0, 7)} onchange={(e) => (fimMes = (e.currentTarget as HTMLInputElement).value)} /></label>
         {/if}
@@ -776,6 +848,36 @@
       </p>
     {/if}
 
+    {#if itensInativos.length > 0}
+      <details class="area-inativos sem-impressao" open>
+        <summary class="resumo-inativos">
+          <span>Cancelados e prorrogados ({itensInativos.length})</span>
+          <span class="meta-gaveta">Fora da carga ativa e do teto</span>
+        </summary>
+        <ul class="lista-inativos">
+          {#each itensInativos as item (item.codigo)}
+            {@const situacao = situacaoDoItem(item)}
+            <li class="linha-inativo">
+              <strong class="cel-mono">{item.codigo}</strong>
+              <span class="titulo-inativo">{tituloLimpoDemanda(item.titulo)}</span>
+              <span class="meta-inativo">
+                {ROTULOS_SITUACAO_ITEM[situacao]}
+                {#if item.responsavel} · {item.responsavel.split(' ')[0]}{/if}
+                · {fmt(item.horasNominais ?? 0)}h
+              </span>
+              <button
+                type="button"
+                class="btn-reativar"
+                onclick={() => alterarSituacaoItem(item, 'ativa')}
+              >
+                Reativar
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </details>
+    {/if}
+
     <section class="area-mesa" aria-label="Quadro de simulação do dossiê">
       {#if visao === 'relatorio' && resumoDiretoria}
         <RelatorioExecutivo {dossie} resumo={resumoDiretoria} aoAlterar={alterarResumoExecutivo} aoRegerar={regerarResumoExecutivo} aoRefinar={refinarResumoExecutivo} refinando={refinandoResumo} />
@@ -786,7 +888,10 @@
           responsaveis={opcoesResponsaveis}
           aoMover={moverItemParaOnda}
           aoTrocarResponsavel={trocarResponsavelBloco}
-          aoConcluir={concluirNoQuadro}
+          aoMudarHoras={alterarHorasItem}
+          aoMudarPrioridade={alterarPrioridadeItem}
+          aoMudarComplexidade={alterarComplexidadeItem}
+          aoMudarSituacao={alterarSituacaoItem}
         />
       {:else if visao === 'capacidade'}
         <ReguaCargaBlocos
@@ -805,7 +910,7 @@
         </div>
       {/if}
     </section>
-    <!-- Detalhes sob demanda em duas gavetas compactas -->
+
     <div class="rodape-detalhes sem-impressao">
       <details class="gaveta-detalhe">
         <summary class="resumo-gaveta">
@@ -844,14 +949,12 @@
         </div>
       </details>
 
-      <details class="gaveta-detalhe">
-        <summary class="resumo-gaveta">
-          <span>Tabela</span>
-          <span class="meta-gaveta">
-            {codigosEmConflitoSet.size} com alerta · {parecer.itensSemResponsavel.length} sem responsável
-          </span>
+      <details class="demandas-integradas">
+        <summary class="gatilho-demandas">
+          <span>Demandas · {codigosEmConflitoSet.size} com alerta · {parecer.itensSemResponsavel.length} sem responsável</span>
+          <span class="meta-gaveta">{itensOrdenados.length} no total</span>
         </summary>
-        <div class="corpo-gaveta">
+        <div class="conteudo-demandas">
           <div class="barra-filtros" role="group" aria-label="Filtrar demandas">
             <button
               type="button"
@@ -875,7 +978,7 @@
               class:ativo={filtroQuadro === 'dezembro'}
               onclick={() => (filtroQuadro = 'dezembro')}
             >
-              Dezembro ({parecer.dezembro.entregasPlanejadas})
+              Janela atual ({parecer.dezembro.entregasPlanejadas})
             </button>
             <button
               type="button"
@@ -883,7 +986,7 @@
               class:ativo={filtroQuadro === 'janeiro'}
               onclick={() => (filtroQuadro = 'janeiro')}
             >
-              Janeiro ({parecer.janeiro.entregasPlanejadas})
+              Próxima janela ({parecer.janeiro.entregasPlanejadas})
             </button>
             <button
               type="button"
@@ -893,6 +996,16 @@
             >
               Espera e pausadas ({itensPorOnda.espera.length + itensPorOnda.pausado_p2.length})
             </button>
+            {#if itensInativos.length > 0}
+              <button
+                type="button"
+                class="filtro-btn"
+                class:ativo={filtroQuadro === 'inativos'}
+                onclick={() => (filtroQuadro = 'inativos')}
+              >
+                Cancelados e prorrogados ({itensInativos.length})
+              </button>
+            {/if}
             {#each parecer.equipe as pessoa (pessoa.id)}
               <button
                 type="button"
@@ -928,14 +1041,15 @@
                   <th>Horas nom.</th>
                   <th>Prazo</th>
                   <th>Depende de</th>
-                  <th>Status</th>
+                  <th>Situação</th>
                   <th>Ações</th>
                 </tr>
               </thead>
               <tbody>
                 {#each itensFiltrados as item (item.codigo)}
+                  {@const situacaoAtual = situacaoDoItem(item)}
                   {#if editandoItemCodigo !== item.codigo}
-                    <tr class:linha-alerta={codigosEmConflitoSet.has(item.codigo)}>
+                    <tr class:linha-alerta={codigosEmConflitoSet.has(item.codigo)} class:linha-inativa={itemCanceladoOuProrrogado(item)}>
                       <td class="cel-mono">{item.codigo}</td>
                       <td><div class="titulo-demanda" title={item.titulo}>{item.titulo}</div></td>
                       <td>{ROTULOS_ONDA_DOSSIE[item.onda]}</td>
@@ -944,8 +1058,8 @@
                       <td>{item.responsavel || 'Sem responsável'}</td>
                       <td class="cel-mono">{fmt(item.horasNominais ?? 0)}h</td>
                       <td class="cel-mono">{formatarDataBrDossie(item.vencimento) || 'Sem prazo'}</td>
-                      <td>{(item.dependeDe ?? []).join(', ') || '—'}</td>
-                      <td>{item.statusOriginal}</td>
+                      <td>{(item.dependeDe ?? []).join(', ') || '-'}</td>
+                      <td>{ROTULOS_SITUACAO_ITEM[situacaoAtual]}</td>
                       <td><IconButton label={`Editar ${item.codigo}`} size="compact" variant="ghost" onclick={() => (editandoItemCodigo = item.codigo)}>{#snippet icon()}<Icon name="edit" />{/snippet}</IconButton></td>
                     </tr>
                   {:else}
@@ -982,7 +1096,24 @@
                         {/each}
                       </select>
                     </td>
-                    <td class="cel-mono">{ROTULOS_PRIORIDADE[classificarPrioridade(item)]}</td>
+                    <td>
+                      <select
+                        class="controle-tabela"
+                        aria-label={`Prioridade de ${item.codigo}`}
+                        value={classificarPrioridade(item)}
+                        onfocus={() => storeDossie.marcarCampoEmFoco(`item.${item.codigo}.prioridadeManual`)}
+                        onblur={() => storeDossie.liberarCampoEmFoco(`item.${item.codigo}.prioridadeManual`)}
+                        onchange={(e) =>
+                        {
+                          const novaPrio = (e.currentTarget as HTMLSelectElement).value as NivelPrioridade;
+                          alterarPrioridadeItem(item, novaPrio);
+                        }}
+                      >
+                        {#each PRIORIDADES as nivel (nivel)}
+                          <option value={nivel}>{ROTULOS_PRIORIDADE[nivel]}</option>
+                        {/each}
+                      </select>
+                    </td>
                     <td>
                       <div class="pilha-controles">
                         <select
@@ -1064,11 +1195,7 @@
                           const val = Number((e.currentTarget as HTMLInputElement).value);
                           if (Number.isFinite(val) && val > 0)
                           {
-                            simularMudancaIndividual(
-                              item.codigo,
-                              { horasNominais: val },
-                              `Horas de ${item.codigo} ajustadas para ${fmt(val)}h`,
-                            );
+                            alterarHorasItem(item, val);
                           }
                         }}
                       />
@@ -1125,7 +1252,18 @@
                       </div>
                     </td>
                     <td>
-                      <span title={item.anomaliaData ?? item.bloqueioExterno}>{item.statusOriginal}</span>
+                      <select
+                        class="controle-tabela"
+                        aria-label={`Situação de ${item.codigo}`}
+                        value={situacaoAtual}
+                        onfocus={() => storeDossie.marcarCampoEmFoco(`item.${item.codigo}.situacao`)}
+                        onblur={() => storeDossie.liberarCampoEmFoco(`item.${item.codigo}.situacao`)}
+                        onchange={(e) => alterarSituacaoItem(item, (e.currentTarget as HTMLSelectElement).value as SituacaoItemDossie)}
+                      >
+                        {#each ORDEM_SITUACOES_ITEM as est (est)}
+                          <option value={est}>{ROTULOS_SITUACAO_ITEM[est]}</option>
+                        {/each}
+                      </select>
                     </td>
                     <td><IconButton label={`Concluir edição de ${item.codigo}`} size="compact" variant="ghost" onclick={() => (editandoItemCodigo = undefined)}>{#snippet icon()}<Icon name="check" />{/snippet}</IconButton></td>
                   </tr>
@@ -1139,6 +1277,26 @@
     </div>
   {/if}
 </main>
+
+<SideDrawer bind:open={gavetaPdf} title="Prévia do PDF" wide>
+  {#if opcoesPdf}
+    <div class="gaveta-pdf">
+      <div class="opcoes-pdf">
+        <Button size="compact" variant="ghost" onclick={() => presetPdf('resumo')}>Resumo executivo</Button>
+        <Button size="compact" variant="ghost" onclick={() => presetPdf('completo')}>Dossiê completo</Button>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.capacidade} /> Capacidade</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.raias} /> Raias por pessoa</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.gantt} /> Gantt</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.kanban} /> Kanban por onda</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.inativos} /> Cancelados e prorrogados ({itensInativos.length})</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.diretrizes} /> Diretrizes</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.tabela} /> Lista de demandas</label>
+        <Button size="compact" variant="primary" disabled={exportandoPdf} onclick={exportarPdf}>{exportandoPdf ? 'Baixando...' : 'Baixar PDF'}</Button>
+      </div>
+      <PreviaPdfDossie opcoes={opcoesPdf} />
+    </div>
+  {/if}
+</SideDrawer>
 
 <SideDrawer bind:open={gavetaDiretrizes} title="Colar diretrizes">
   {#if dossie}
@@ -1238,13 +1396,14 @@
 
   .mes-janela input
   {
+    min-height: var(--size-control);
     border: 1px solid var(--color-line);
     border-radius: var(--radius-control);
     background: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-ui);
     font-size: var(--font-size-xs);
-    padding: var(--space-4);
+    padding: var(--space-4) var(--space-8);
   }
 
   .topo-documento
@@ -1348,7 +1507,7 @@
 
   .busca-guia input
   {
-    height: var(--space-32);
+    min-height: var(--size-control);
     padding: 0 var(--space-8);
     border: 1px solid var(--color-line-strong);
     border-radius: var(--radius-control);
@@ -1496,6 +1655,7 @@
 
   .abas-visao button
   {
+    min-height: var(--size-control);
     padding: var(--space-4) 0;
     border: 0;
     border-bottom: 2px solid transparent;
@@ -1519,6 +1679,101 @@
     outline-offset: 2px;
   }
 
+  .area-inativos
+  {
+    margin-top: var(--space-4);
+    border-top: 1px solid var(--color-line);
+  }
+
+  .resumo-inativos,
+  .gatilho-demandas
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    min-height: var(--size-control);
+    padding: var(--space-4) 0;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--color-ink);
+    cursor: pointer;
+  }
+
+  .gatilho-demandas
+  {
+    border-top: 1px solid var(--color-line);
+  }
+
+  .lista-inativos
+  {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .linha-inativo
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+    min-height: var(--size-control);
+    padding: var(--space-4) 0;
+    border-bottom: 1px solid var(--color-line);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    color: var(--color-muted);
+  }
+
+  .titulo-inativo
+  {
+    flex: 1 1 200px;
+    min-width: 0;
+    color: var(--color-ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .meta-inativo
+  {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-2xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted);
+  }
+
+  .btn-reativar
+  {
+    min-height: var(--size-control);
+    padding: 0 var(--space-12);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .btn-reativar:hover
+  {
+    background: var(--color-hover);
+    border-color: var(--color-accent);
+  }
+
+  .btn-reativar:focus-visible
+  {
+    outline: none;
+    box-shadow: var(--shadow-focus);
+  }
+
   .rodape-detalhes
   {
     display: flex;
@@ -1531,7 +1786,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: var(--space-32);
+    min-height: var(--size-control);
     padding: 0 var(--space-8);
     border-top: 1px solid var(--color-line);
     font-family: var(--font-ui);
@@ -1550,6 +1805,48 @@
   .corpo-gaveta
   {
     padding: var(--space-8);
+  }
+
+  .demandas-integradas
+  {
+    border: 0;
+    background: transparent;
+  }
+
+  .conteudo-demandas
+  {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    padding: var(--space-4) 0;
+  }
+
+  .barra-filtros
+  {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+  }
+
+  .filtro-btn
+  {
+    min-height: var(--size-control);
+    padding: 0 var(--space-8);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-xs);
+    cursor: pointer;
+  }
+
+  .filtro-btn.ativo
+  {
+    border-color: var(--color-ink);
+    background: var(--color-hover);
+    color: var(--color-ink);
+    font-weight: 600;
   }
 
   .area-mesa
@@ -1576,7 +1873,7 @@
   .tabela-executiva th,
   .tabela-executiva td
   {
-    height: var(--space-32);
+    height: var(--size-control);
     padding: 0 var(--space-8);
     border-bottom: 1px solid var(--color-line);
     text-align: left;
@@ -1605,7 +1902,7 @@
   .controle-tabela
   {
     max-width: 160px;
-    height: var(--space-32);
+    min-height: var(--size-control);
     padding: 0 var(--space-4);
     border: 1px solid var(--color-line-strong);
     border-radius: var(--radius-control);
@@ -1615,9 +1912,10 @@
     font-size: var(--font-size-xs);
   }
 
-  .controle-horas { width: var(--space-48); }
+  .controle-horas { width: 64px; }
 
   .linha-alerta { background: var(--color-hover); }
+  .linha-inativa { opacity: 0.58; }
   .titulo-secao-detalhe
   {
     margin: 0;
@@ -1653,11 +1951,27 @@
     gap: var(--space-8);
     padding: var(--space-4);
     border: 0;
-    background: var(--color-canvas);
+    background: transparent;
     color: var(--color-ink);
     font-family: var(--font-ui);
     font-size: var(--font-size-xs);
     text-align: left;
+  }
+
+  .gaveta-pdf
+  {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: var(--space-24);
+    align-items: start;
+  }
+
+  .opcoes-pdf
+  {
+    position: sticky;
+    top: 0;
+    display: grid;
+    gap: var(--space-4);
   }
 
   .item-menu:focus-visible
@@ -1705,6 +2019,8 @@
 
   @media (width <= 620px)
   {
+    .gaveta-pdf { grid-template-columns: minmax(0, 1fr); }
+    .opcoes-pdf { position: static; }
     .linha-parametros { align-items: stretch; flex-direction: column; }
     .acoes-planejamento { width: 100%; }
   }</style>

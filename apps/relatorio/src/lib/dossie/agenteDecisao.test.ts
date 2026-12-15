@@ -169,14 +169,110 @@ describe('agenteDecisao (consultor probabilístico determinístico)', () =>
       expect(antes - depois).toBeGreaterThan(item!.horasNominais ?? 0);
     });
 
-    it('prefixa o mês da data base na ação de fechamento', () =>
+    it('oferece opções genéricas de fechamento sem meses fixos e fecha período livre escolhido', () =>
     {
       const opcoes = opcoesAcaoFechamento('2026-12-14');
-      expect(opcoes.find((opcao) => opcao.id === 'fechar_dezembro')?.rotulo).toBe('Fechar dezembro/26');
-      expect(opcoes.find((opcao) => opcao.id === 'fechar_mes_seguinte')?.rotulo).toBe('Fechar janeiro/27');
-      expect(opcoes.find((opcao) => opcao.id === 'fechar_trimestre')?.rotulo).toBe('Fechar 4º tri (até 12/26)');
-      expect(opcoesAcaoFechamento('2027-01-08').find((opcao) => opcao.id === 'fechar_dezembro')?.rotulo).toBe('Fechar janeiro/27');
-      expect(opcoes.map((opcao) => opcao.rotulo).join(' ')).not.toMatch(/[—–]/);
+      expect(opcoes.map((opcao) => opcao.rotulo)).toEqual([
+        'Fechar janela atual',
+        'Fechar período escolhido',
+        'Fechar mais de um mês',
+        'Fechar trimestre',
+        'Equilibrar a carga',
+        'Datas úteis',
+        'Isolar bloqueios',
+      ]);
+      expect(opcoesAcaoFechamento('2027-04-19').map((opcao) => opcao.rotulo)).toEqual(
+        opcoes.map((opcao) => opcao.rotulo),
+      );
+      expect(opcoes.map((opcao) => opcao.rotulo).join(' ')).not.toMatch(/dezembro\/|janeiro\/|[—–]/i);
+
+      const dossie = base();
+      const planoLivre = planejarReorganizacao(dossie, 'fechar_janela', {
+        inicioData: '2026-12-11',
+        fimData: '2026-12-23',
+      });
+      expect(planoLivre.mutacoes.length).toBeGreaterThan(0);
+      expect(JSON.stringify(planoLivre.mutacoes)).not.toMatch(/[—–]/);
+    });
+
+    it('recalcula carga projetada, ocupação da onda e ordenação ao editar horas e prioridade no card', () =>
+    {
+      const dossie = base();
+      const alvo = Object.values(dossie.itens).find((entrada) =>
+        entrada.responsavel.startsWith('Mariana') && entrada.onda === 'dezembro' && !entrada.compromissoDezembro);
+      expect(alvo).toBeTruthy();
+
+      const antesParecer = gerarParecerAgente(dossie);
+      const antesMariana = antesParecer.equipe.find((pessoa) => pessoa.nome.startsWith('Mariana'))!.horasProjetadasAtivas;
+      const antesOnda = resumirOndas({ ...dossie, ordemCodigos: Object.keys(dossie.itens) }).find((o) => o.onda === 'DEZ')!;
+
+      const horasNovas = (alvo!.horasNominais ?? 2) + 4;
+      const atualizado = recalcularItemDossie(
+        { ...alvo!, horasNominais: horasNovas, origemHoras: 'informada', prioridadeManual: 'critica', complexidadeManual: 'alta' },
+        dossie.parametros,
+        dossie.dataReferencia,
+      );
+      const itensEditados = { ...dossie.itens, [alvo!.codigo]: atualizado };
+
+      const depoisParecer = gerarParecerAgente({ ...dossie, itens: itensEditados });
+      const depoisMariana = depoisParecer.equipe.find((pessoa) => pessoa.nome.startsWith('Mariana'))!.horasProjetadasAtivas;
+      const depoisOnda = resumirOndas({ ...dossie, itens: itensEditados, ordemCodigos: Object.keys(itensEditados) }).find((o) => o.onda === 'DEZ')!;
+
+      expect(depoisMariana).toBeCloseTo(antesMariana + 4 * dossie.parametros.fatorMargem, 1);
+      expect(depoisOnda.horas).toBeGreaterThan(antesOnda.horas);
+      expect(depoisOnda.ocupacaoPct).toBeGreaterThanOrEqual(antesOnda.ocupacaoPct);
+
+      const rebaixado = recalcularItemDossie(
+        { ...alvo!, prioridadeManual: 'baixa' },
+        dossie.parametros,
+        dossie.dataReferencia,
+      );
+      const ondaRebaixada = resumirOndas({
+        ...dossie,
+        itens: { ...dossie.itens, [alvo!.codigo]: rebaixado },
+        ordemCodigos: Object.keys(dossie.itens),
+      }).find((o) => o.onda === 'DEZ')!;
+      const idxCritica = depoisOnda.itens.findIndex((entrada) => entrada.codigo === alvo!.codigo);
+      const idxBaixa = ondaRebaixada.itens.findIndex((entrada) => entrada.codigo === alvo!.codigo);
+      expect(idxCritica).toBeLessThan(idxBaixa);
+    });
+
+    it('abate carga ativa e tira do teto da onda quando item fica cancelado ou prorrogado, e restaura ao reativar', () =>
+    {
+      const dossie = base();
+      const itensMarianaDez = Object.values(dossie.itens).filter((entrada) =>
+        entrada.responsavel.startsWith('Mariana') && entrada.onda === 'dezembro' && (entrada.horasNominais ?? 0) > 0);
+      expect(itensMarianaDez.length).toBeGreaterThanOrEqual(2);
+      const [itemCancelado, itemProrrogado] = itensMarianaDez;
+
+      const antesParecer = gerarParecerAgente(dossie);
+      const antesHoras = antesParecer.equipe.find((pessoa) => pessoa.nome.startsWith('Mariana'))!.horasProjetadasAtivas;
+      const antesOnda = resumirOndas({ ...dossie, ordemCodigos: Object.keys(dossie.itens) }).find((o) => o.onda === 'DEZ')!;
+
+      const itensInativos: Record<string, ItemDossie> = {
+        ...dossie.itens,
+        [itemCancelado!.codigo]: recalcularItemDossie({ ...itemCancelado!, situacao: 'cancelada', concluida: false }, dossie.parametros, dossie.dataReferencia),
+        [itemProrrogado!.codigo]: recalcularItemDossie({ ...itemProrrogado!, situacao: 'prorrogada', concluida: false }, dossie.parametros, dossie.dataReferencia),
+      };
+
+      const depoisParecer = gerarParecerAgente({ ...dossie, itens: itensInativos });
+      const depoisHoras = depoisParecer.equipe.find((pessoa) => pessoa.nome.startsWith('Mariana'))!.horasProjetadasAtivas;
+      const depoisOnda = resumirOndas({ ...dossie, itens: itensInativos, ordemCodigos: Object.keys(itensInativos) }).find((o) => o.onda === 'DEZ')!;
+
+      expect(depoisHoras).toBeLessThan(antesHoras);
+      expect(depoisParecer.dezembro.entregasPlanejadas).toBe(antesParecer.dezembro.entregasPlanejadas - 2);
+      expect(depoisOnda.itens.some((entrada) => entrada.codigo === itemCancelado!.codigo)).toBe(false);
+      expect(depoisOnda.itens.some((entrada) => entrada.codigo === itemProrrogado!.codigo)).toBe(false);
+      expect(depoisOnda.horas).toBeLessThan(antesOnda.horas);
+
+      const reativados: Record<string, ItemDossie> = {
+        ...itensInativos,
+        [itemCancelado!.codigo]: recalcularItemDossie({ ...itensInativos[itemCancelado!.codigo]!, situacao: 'ativa', concluida: false }, dossie.parametros, dossie.dataReferencia),
+        [itemProrrogado!.codigo]: recalcularItemDossie({ ...itensInativos[itemProrrogado!.codigo]!, situacao: 'ativa', concluida: false }, dossie.parametros, dossie.dataReferencia),
+      };
+      const parecerReativado = gerarParecerAgente({ ...dossie, itens: reativados });
+      expect(parecerReativado.dezembro.entregasPlanejadas).toBe(antesParecer.dezembro.entregasPlanejadas);
+      expect(parecerReativado.equipe.find((pessoa) => pessoa.nome.startsWith('Mariana'))!.horasProjetadasAtivas).toBe(antesHoras);
     });
 
     it('fecha mais de um mês no intervalo pedido sem mover compromisso firme', () =>

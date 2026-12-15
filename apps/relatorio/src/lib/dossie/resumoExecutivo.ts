@@ -1,7 +1,7 @@
 import { classificarPrioridade } from './agenteDecisao.ts';
 import { cargaPorPessoaNaJanela, horasProjetadas, janelasDasOndas, resumirOndas, ROTULOS_ONDA_EXECUTIVA, ondaExecutivaDoItem } from './pdfVetorial/ondas.ts';
 import { formatarDataBrDossie } from './parserAvantExpandido.ts';
-import type { DossieVivo, ItemDossie, ResumoExecutivoDossie } from './typesDossie.ts';
+import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, type DossieVivo, type ItemDossie, type ResumoExecutivoDossie } from './typesDossie.ts';
 import { gerarParecerAgente } from './agenteDecisao.ts';
 
 export interface LinhaResumoExecutivo
@@ -89,6 +89,7 @@ export function gerarResumoExecutivoPadrao(
   const confirmacoes = new Set<string>();
   for (const item of Object.values(dossie.itens))
   {
+    if (itemForaDaCargaAtiva(item)) continue;
     if (item.compromissoDezembro) confirmacoes.add(`${item.codigo}: confirmar compromisso de dezembro e data de entrega.`);
     if (item.bloqueioExterno) confirmacoes.add(`${item.codigo}: confirmar responsável externo e data limite do bloqueio.`);
     if (item.horasNominais && item.horasNominais >= 16 && !item.compromissoDezembro)
@@ -151,7 +152,7 @@ export function montarDadosResumoExecutivo(
     janela: mapaJanelas[id] ?? 'Sem janela definida',
     itens: (todasOndas.get(id)?.itens ?? []).filter((item) => item.onda !== 'espera' && item.onda !== 'pausado_p2').map((item) => linha(item, dossie)),
   }));
-  const fora = Object.values(dossie.itens).filter((item) => item.onda === 'espera' || item.onda === 'pausado_p2');
+  const fora = Object.values(dossie.itens).filter((item) => !itemCanceladoOuProrrogado(item) && (item.onda === 'espera' || item.onda === 'pausado_p2'));
   const espera = fora.filter((item) => item.onda === 'espera').map((item) => linha(item, dossie));
   const pausa = fora.filter((item) => item.onda === 'pausado_p2').map((item) => linha(item, dossie));
   if (espera.length) proximasOndas.push({ onda: 'Em espera', janela: 'Sem data', itens: espera });
