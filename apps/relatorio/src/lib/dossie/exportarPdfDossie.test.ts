@@ -101,6 +101,20 @@ describe('auditoria do stream PDF', () =>
     expect(paisagem(doc.getNumberOfPages())).toBe(false);
   });
 
+  it('mostra o nome das tarefas na capacidade e nas decisões, com dias inteiros', async () =>
+  {
+    const { textos, cenas } = await gerar((dossie) =>
+    {
+      for (const item of Object.values(dossie.itens)) item.titulo = `Nome${item.codigo.slice(4)}`;
+    });
+    const capacidade = cenas.find((c) => c.id === 'capacidade')!.prims.flatMap((p) => p.t === 'text' ? [p.texto] : []);
+    expect(capacidade.filter((t) => /^(?:DEV|SST)-(\d+) Nome\1 · [\d,]+ h$/.test(t)).length).toBeGreaterThan(3);
+    const decisoes = textos.slice(textos.indexOf('Motivo'), textos.indexOf('Plano de ação'));
+    expect(decisoes.filter((t) => /^(?:DEV|SST)-(\d+) Nome\1$/.test(t)).length).toBeGreaterThan(3);
+    expect(textos).toContain('cerca de 7 dias');
+    expect(textos).toContain('cerca de 6 dias');
+  });
+
   it('lista cancelados e prorrogados com a situação', async () =>
   {
     expect((await gerar()).textos.join(' ')).not.toContain('Cancelados e prorrogados');

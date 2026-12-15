@@ -7,7 +7,7 @@ import { OPACIDADE_SECUNDARIA, PALETA_IMPRESSAO as P, type Cena } from './pdfVet
 import { desenharCena, type FamiliasPdf } from './pdfVetorial/desenharCena.ts';
 import { carregarFontesPdf, registrarFontesPdf, type FontesPdf } from './pdfVetorial/fontesPdf.ts';
 import { cenaMarcaOrbis, graficoCapacidade, graficoGantt, graficoKanban, graficoLinhaTempo } from './pdfVetorial/graficos.ts';
-import { cargaPorPessoaNaJanela, resumirOndas } from './pdfVetorial/ondas.ts';
+import { cargaPorPessoaNaJanela, resumirOndas, ROTULOS_ONDA_EXECUTIVA } from './pdfVetorial/ondas.ts';
 import { tituloLimpoDemanda } from './guiaDossie.ts';
 import { gerarResumoExecutivoPadrao } from './resumoExecutivo.ts';
 import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, ROTULOS_SITUACAO_ITEM, situacaoDoItem, type AlertaAnotacaoDossie, type DossieVivo, type ItemDossie } from './typesDossie.ts';
@@ -231,14 +231,17 @@ export function montarPdfDossie(
 
   const carga = cargaPorPessoaNaJanela(dossie);
   const meta = dossie.parametros.metaConfiancaPct ?? 85;
-  const diasLivres = Math.round(carga.diasUteis * (1 - dossie.parametros.reservaSuportePct / 100) * 10) / 10;
-  const tempoSeguro = Math.round(carga.diasUteis * (meta / 100) * 10) / 10;
+  const emDias = (dias: number) =>
+  {
+    const inteiro = Math.round(dias);
+    return `${Math.abs(dias - inteiro) < 0.05 ? '' : 'cerca de '}${inteiro} ${inteiro === 1 ? 'dia' : 'dias'}`;
+  };
   secao('Conta real do tempo');
   const contas = [
-    ['Dias úteis reais', String(carga.diasUteis)],
-    [`Tempo seguro (${meta}%)`, String(tempoSeguro)],
+    ['Dias úteis reais', emDias(carga.diasUteis)],
+    [`Tempo seguro (${meta}%)`, emDias(carga.diasUteis * (meta / 100))],
     ['Fatia do suporte', `${dossie.parametros.reservaSuportePct}%`],
-    ['Dias livres para projetos', String(diasLivres)],
+    ['Dias livres para projetos', emDias(carga.diasUteis * (1 - dossie.parametros.reservaSuportePct / 100))],
   ];
   const colGrade = larguraUtil() / 2;
   const yGrade = y;
@@ -285,14 +288,10 @@ export function montarPdfDossie(
   if (secoes.capacidade)
   {
     const capacidade = graficoCapacidade(dossie, larguraUtil());
+    const alturaTitulo = 36;
+    if ((limiteY() - y - alturaTitulo) / capacidade.altura < 0.85) novaPagina('portrait');
     secao('Capacidade por pessoa');
-    let escalaCapacidade = (limiteY() - y) / capacidade.altura;
-    if (escalaCapacidade < 0.55)
-    {
-      novaPagina('portrait');
-      escalaCapacidade = Math.min(1, (limiteY() - y) / capacidade.altura);
-    }
-    cena(capacidade, 'capacidade', Math.min(1, escalaCapacidade));
+    cena(capacidade, 'capacidade', Math.min(1, (limiteY() - y) / capacidade.altura));
   }
 
   if (secoes.raias)
@@ -322,12 +321,12 @@ export function montarPdfDossie(
   const acaoDe = (onda: string) => onda === 'DEZ' ? 'Manter' : onda === 'VIRADA' ? 'Adiantar' : 'Adiar';
   const linhasDecisao = ondas.flatMap((onda) => onda.itens.slice(0, 2).map((item) => ({
     fazer: acaoDe(onda.onda),
-    tarefa: item.codigo,
+    tarefa: `${item.codigo} ${tituloLimpoDemanda(item.titulo)}`,
     prazo: formatarDataBrDossie(item.vencimento).slice(0, 5) || 'Sem data',
-    motivo: textoSeguroPdfDossie(item.notaDecisao || item.titulo || 'Capacidade da janela').slice(0, 80),
+    motivo: item.notaDecisao || `Planejada para ${ROTULOS_ONDA_EXECUTIVA[onda.onda]}`,
   }))).slice(0, 8);
-  const colunasDecisao = [0, 78, 168, 236];
-  const cabecalhoDecisao = ['O que fazer', 'Tarefas AVANT', 'Novo prazo', 'Motivo'];
+  const colunasDecisao = [0, 58, 262, 320];
+  const cabecalhoDecisao = ['O que fazer', 'Tarefa AVANT', 'Novo prazo', 'Motivo'];
   fonte('bold', 8);
   doc.setTextColor(P.tinta);
   cabecalhoDecisao.forEach((rotulo, indice) => doc.text(rotulo, MARGEM + (colunasDecisao[indice] ?? 0), y + 8));
@@ -335,11 +334,18 @@ export function montarPdfDossie(
   if (!linhasDecisao.length) escrever('Nenhuma tarefa na base desta versão.', { tam: 8.4, apos: 2 });
   for (const linha of linhasDecisao)
   {
-    const motivo = (doc.splitTextToSize(linha.motivo, larguraUtil() - (colunasDecisao[3] ?? 0)) as string[])[0] ?? '';
-    const valores = [linha.fazer, linha.tarefa, linha.prazo, motivo];
     fonte('normal', 8);
-    valores.forEach((valor, indice) => doc.text(textoSeguroPdfDossie(valor), MARGEM + (colunasDecisao[indice] ?? 0), y + 8));
-    y += 12;
+    const celulas = [linha.fazer, linha.tarefa, linha.prazo, linha.motivo].map((valor, indice) =>
+    {
+      const partes = doc.splitTextToSize(textoSeguroPdfDossie(valor), (colunasDecisao[indice + 1] ?? larguraUtil()) - (colunasDecisao[indice] ?? 0) - 12) as string[];
+      return partes.length > 3 ? [...partes.slice(0, 2), `${partes[2]!.trimEnd()}...`] : partes;
+    });
+    const alturaLinha = Math.max(...celulas.map((linhas) => linhas.length)) * 10 + 5;
+    garantir(alturaLinha);
+    fonte('normal', 8);
+    celulas.forEach((linhas, coluna) =>
+      linhas.forEach((parte, indice) => doc.text(parte, MARGEM + (colunasDecisao[coluna] ?? 0), y + 8 + indice * 10)));
+    y += alturaLinha;
   }
 
   secao('Plano de ação');
@@ -357,9 +363,12 @@ export function montarPdfDossie(
     fonte('normal', 8);
     for (const item of itens)
     {
-      const frase = (doc.splitTextToSize(textoSeguroPdfDossie(item), metade - 16) as string[])[0] ?? '';
-      doc.text(frase, x, linhaY);
-      linhaY += 12;
+      for (const parte of doc.splitTextToSize(textoSeguroPdfDossie(item), metade - 16) as string[])
+      {
+        doc.text(parte, x, linhaY);
+        linhaY += 10;
+      }
+      linhaY += 3;
     }
     return linhaY;
   };

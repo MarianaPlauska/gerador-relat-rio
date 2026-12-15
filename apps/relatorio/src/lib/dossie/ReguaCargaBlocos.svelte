@@ -1,5 +1,6 @@
 <script lang="ts">
   import { semAcento } from '@supervisao/core';
+  import { tituloLimpoDemanda } from './guiaDossie.ts';
   import { legendaReguaCarga, cabeAoResponsavel, mesmoResponsavelDossie, type CargaPessoaAgente } from './agenteDecisao.ts';
   import { formatarDataBrDossie } from './parserAvantExpandido.ts';
   import { itemForaDaCargaAtiva, type ItemDossie, type ParametrosSimulacao } from './typesDossie.ts';
@@ -277,6 +278,19 @@
             <span class="linha-limite" aria-hidden="true"></span>
           </div>
         </div>
+
+        {#if linha.blocos.length > 0}
+          <ul class="tarefas-pessoa" aria-label={`Tarefas de ${linha.pessoa.nome} na barra`}>
+            {#each linha.blocos as bloco (bloco.item.codigo)}
+              <li>
+                <span class="amostra amostra-{bloco.tom === 'dezembro' ? 'dez' : bloco.tom}" aria-hidden="true"></span>
+                <span class="mono-id">{bloco.item.codigo}</span>
+                <span class="nome-tarefa" title={bloco.item.titulo}>{tituloLimpoDemanda(bloco.item.titulo)}</span>
+                <span class="meta-inline">{fmt(bloco.horasProj)}h</span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
 
         {#if selecionadaNestaPessoa && itemSelecionado}
           <div class="acao-bloco-inline sem-impressao" role="region" aria-label={`Ações rápidas para ${itemSelecionado.codigo}`}>
@@ -695,6 +709,34 @@
     width: 0;
     border-left: 2px dashed var(--color-ink);
     pointer-events: none;
+  }
+
+  .tarefas-pessoa
+  {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+    gap: var(--space-4) var(--space-16);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+    color: var(--color-ink);
+  }
+
+  .tarefas-pessoa li
+  {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-8);
+  }
+
+  .nome-tarefa
+  {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .acao-bloco-inline

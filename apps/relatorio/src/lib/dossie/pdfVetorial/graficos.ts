@@ -1,5 +1,6 @@
 import { scaleLinear, scaleTime } from 'd3-scale';
 import { classificarPrioridade, cabeAoResponsavel } from '../agenteDecisao.ts';
+import { tituloLimpoDemanda } from '../guiaDossie.ts';
 import { calendarioDe, descreverDiaNaoUtilBrRj, formatarDataBrDossie, somarDiasIsoDossie, somarDiasUteisDossie } from '../parserAvantExpandido.ts';
 import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, type ItemDossie } from '../typesDossie.ts';
 import {
@@ -121,6 +122,7 @@ export function graficoCapacidade(dossie: DossiePdf, largura = 515): Cena
   const colNome = 118;
   const colValor = 112;
   const alturaLinha = 48;
+  const alturaTarefa = 10;
   const topo = 20;
   const maximo = Math.max(1, ...pessoas.map((p) => Math.max(p.capacidadeTotal, p.horas)));
   const x = scaleLinear().domain([0, maximo]).range([colNome, largura - colValor]);
@@ -128,9 +130,10 @@ export function graficoCapacidade(dossie: DossiePdf, largura = 515): Cena
     texto(0, 9, `Janela de ${ddmm(janela.inicio)} a ${ddmm(janela.fim)}: ${diasUteis} dias úteis, já sem recesso e feriados`, 7.6, { op: OPACIDADE_SECUNDARIA }),
   ];
 
-  pessoas.forEach((p, idx) =>
+  let yPessoa = topo;
+  for (const p of pessoas)
   {
-    const y0 = topo + idx * alturaLinha;
+    const y0 = yPessoa;
     const yBarra = y0 + 16;
     const hBarra = 18;
     prims.push(texto(0, yBarra + 7, truncarTexto(p.nome, colNome - 8, 9, 'bold'), 9, { peso: 'bold' }));
@@ -140,7 +143,8 @@ export function graficoCapacidade(dossie: DossiePdf, largura = 515): Cena
     prims.push({ t: 'rect', x: x(p.capacidadePlanejavel), y: yBarra, w: x(p.capacidadeTotal) - x(p.capacidadePlanejavel), h: hBarra, fill: P.estrutura, op: 0.55 });
 
     let acumulado = 0;
-    for (const bloco of p.blocos)
+    const colTarefa = (largura - colNome) / 2;
+    p.blocos.forEach((bloco, idx) =>
     {
       const ini = acumulado;
       const fim = acumulado + bloco.horas;
@@ -159,7 +163,16 @@ export function graficoCapacidade(dossie: DossiePdf, largura = 515): Cena
       {
         prims.push(texto(x(ini) + 3, yBarra + hBarra / 2 + 2.2, bloco.codigo, 6.2, { peso: 'bold', fonte: 'mono', cor: P.fundo }));
       }
-    }
+
+      const xTarefa = colNome + (idx % 2) * colTarefa;
+      const yTarefa = yBarra + hBarra + 13 + Math.floor(idx / 2) * alturaTarefa;
+      const horasTarefa = ` · ${fmt(bloco.horas)} h`;
+      // estimarLargura superestima a fonte em cerca de 15%.
+      const larguraTitulo = (colTarefa - 20) * 1.12 - estimarLargura(horasTarefa, 7);
+      const nomeTarefa = `${bloco.codigo} ${tituloLimpoDemanda(dossie.itens[bloco.codigo]?.titulo ?? '')}`;
+      prims.push({ t: 'rect', x: xTarefa, y: yTarefa - 5, w: 5, h: 5, fill: fim > p.capacidadePlanejavel ? P.estouro : corBase });
+      prims.push(texto(xTarefa + 8, yTarefa, `${truncarTexto(nomeTarefa, larguraTitulo, 7)}${horasTarefa}`, 7));
+    });
 
     const xCorte = x(p.capacidadePlanejavel);
     prims.push({ t: 'line', x1: xCorte, y1: yBarra - 3, x2: xCorte, y2: yBarra + hBarra + 3, stroke: P.tinta, sw: 1, dash: [3, 2] });
@@ -172,9 +185,10 @@ export function graficoCapacidade(dossie: DossiePdf, largura = 515): Cena
     const xValor = largura - colValor + 10;
     prims.push(texto(xValor, yBarra + 7, `${fmt(p.horas)} h de ${fmt(p.capacidadePlanejavel)} h`, 8.4, { peso: 'bold' }));
     prims.push(texto(xValor, yBarra + 17, `${p.ocupacaoPct}% do planejável`, 7.2, { cor: corPct, peso: corPct === P.tinta ? 'normal' : 'bold' }));
-  });
+    yPessoa += alturaLinha + Math.ceil(p.blocos.length / 2) * alturaTarefa;
+  }
 
-  const yLegenda = topo + pessoas.length * alturaLinha + 6;
+  const yLegenda = yPessoa + 6;
   const legenda: Array<{ tipo: 'bloco' | 'faixa' | 'traco'; cor: CorImpressao; op?: number; rotulo: string }> = [
     { tipo: 'bloco', cor: P.seguro, rotulo: `Dentro do planejável (${100 - reserva}% da jornada)` },
     { tipo: 'bloco', cor: P.estouro, rotulo: 'Acima do planejável: risco de atraso' },
