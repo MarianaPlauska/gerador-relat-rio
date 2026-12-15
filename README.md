@@ -2,7 +2,7 @@
 
 Ferramenta de supervisão do time de desenvolvimento. Transforma o que o painel do gestor mostra (Ctrl+C, print da tela ou o CSV da lista de Demandas) em acompanhamento semanal, alertas de fluxo e relatórios em PDF.
 
-No ar: https://orbisos-eta.vercel.app
+No ar: https://orbissystem.vercel.app
 
 ![Início do OrbisOS](docs/orbisos.png)
 
@@ -87,7 +87,7 @@ O navegador é a cópia de trabalho (localStorage). Com o Firebase ligado, cada 
 2. Em Authentication, clique em Começar e ative o provedor E-mail/senha.
 3. Em Firestore Database, crie o banco e cole as regras de [firestore.rules](firestore.rules).
 4. Em Configurações do projeto > Seus apps, crie um app Web e copie a configuração para [apps/relatorio/src/lib/firebaseConfig.ts](apps/relatorio/src/lib/firebaseConfig.ts).
-5. Em Authentication > Configurações > Domínios autorizados, adicione `orbisos-eta.vercel.app`.
+5. Em Authentication > Configurações > Domínios autorizados, adicione `orbissystem.vercel.app`.
 
 Links interativos: `publicados/{codigo}` guarda o relatório publicado e `publicados/{codigo}/respostas/{id}` as marcas e comentários. O código do link tem 24 letras e números e é o segredo; desativar o link na tela Retornos tira o acesso na hora. As regras deixam qualquer pessoa com o link criar respostas (sem editar nem apagar) e só a dona ler tudo.
 
