@@ -1,8 +1,8 @@
 {
   "skills": {
     "avoid-ai-design": {
-      "commit": "60f5853a706873da3a30b3ddf3cc29f9683c885c",
-      "computedHash": "34164e9499ee178a070f5a52b087b89789962f6878dccf1ccd58e40faa19e4ec",
+      "commit": "2cac8120da96b10101b38b4a3941ae3d781e6326",
+      "computedHash": "491e2fafdf80b0e3843eae040bdaa4ae562cfd8291f3f3c1bb6a0a7fd659e805",
       "installMode": "copy",
       "skillPath": "SKILL.md",
       "source": "funboy322/avoid-ai-design",
