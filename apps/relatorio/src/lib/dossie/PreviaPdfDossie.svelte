@@ -11,8 +11,8 @@
   {
     const [{ doc }, { getDocument, GlobalWorkerOptions }, worker] = await Promise.all([
       gerarPdfDossieCliente(atuais),
-      import('pdfjs-dist'),
-      import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+      import('pdfjs-dist/legacy/build/pdf.mjs'),
+      import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
     ]);
     if (!vigente()) return;
     GlobalWorkerOptions.workerSrc = worker.default;

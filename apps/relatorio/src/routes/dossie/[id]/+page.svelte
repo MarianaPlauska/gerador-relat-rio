@@ -531,8 +531,8 @@
   async function extrairTextoPdf(arquivo: File): Promise<string>
   {
     const [{ getDocument, GlobalWorkerOptions }, worker] = await Promise.all([
-      import('pdfjs-dist'),
-      import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+      import('pdfjs-dist/legacy/build/pdf.mjs'),
+      import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
     ]);
     GlobalWorkerOptions.workerSrc = worker.default;
     const documento = await getDocument({ data: new Uint8Array(await arquivo.arrayBuffer()) }).promise;
