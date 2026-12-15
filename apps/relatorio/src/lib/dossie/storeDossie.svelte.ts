@@ -326,6 +326,13 @@ function mesclarCamposEmFoco(remoto: DossieVivo, local: DossieVivo, camposEmFoco
     else if (campo === 'vencimento') itemRemoto.vencimento = itemLocal.vencimento;
     else if (campo === 'horasNominais') itemRemoto.horasNominais = itemLocal.horasNominais;
     else if (campo === 'notaDecisao') itemRemoto.notaDecisao = itemLocal.notaDecisao;
+    else if (campo === 'situacao')
+    {
+      itemRemoto.situacao = itemLocal.situacao;
+      itemRemoto.concluida = itemLocal.concluida;
+    }
+    else if (campo === 'prioridadeManual') itemRemoto.prioridadeManual = itemLocal.prioridadeManual;
+    else if (campo === 'complexidadeManual') itemRemoto.complexidadeManual = itemLocal.complexidadeManual;
     resultado.itens[codigo] = recalcularItemDossie(itemRemoto, resultado.parametros, resultado.dataReferencia);
   }
 
@@ -902,19 +909,43 @@ class StoreDossieVivo
       this.registrarLog('notaDecisao', atual.notaDecisao ?? '', limparTexto(mudancas.notaDecisao), { cardId: codigo, ...(justificativa ? { justificativa } : {}) });
     }
 
+    const mesclado = this.mesclarMudancasItem(atual, mudancas);
+    doc.itens[codigo] = recalcularItemDossie(mesclado, doc.parametros, doc.dataReferencia);
+    this.agendarAutosave();
+  }
+
+  private mesclarMudancasItem(atual: ItemDossie, mudancas: MudancasItemDossie): ItemDossie
+  {
     const mesclado: ItemDossie = {
       ...atual,
       ...mudancas,
       ...(mudancas.horasNominais !== undefined ? { origemHoras: 'informada' } : {}),
-      ...(mudancas.concluida === true ? { statusOriginal: 'Concluído', concluida: true } : {}),
-      ...(mudancas.concluida === false ? { concluida: false, statusOriginal: /conclu/i.test(atual.statusOriginal) ? 'Em andamento' : atual.statusOriginal } : {}),
     };
+    if (mudancas.situacao !== undefined)
+    {
+      mesclado.situacao = mudancas.situacao;
+      mesclado.concluida = mudancas.situacao === 'concluida';
+      if (mudancas.situacao === 'concluida') mesclado.statusOriginal = 'Concluído';
+      else if (mudancas.situacao === 'prorrogada') mesclado.statusOriginal = 'Prorrogado';
+      else if (mudancas.situacao === 'cancelada') mesclado.statusOriginal = 'Cancelado';
+      else if (/conclu|cancel|prorrog/i.test(atual.statusOriginal)) mesclado.statusOriginal = 'Em andamento';
+    }
+    else if (mudancas.concluida === true)
+    {
+      mesclado.situacao = 'concluida';
+      mesclado.concluida = true;
+      mesclado.statusOriginal = 'Concluído';
+    }
+    else if (mudancas.concluida === false)
+    {
+      mesclado.situacao = 'ativa';
+      mesclado.concluida = false;
+      if (/conclu|cancel|prorrog/i.test(atual.statusOriginal)) mesclado.statusOriginal = 'Em andamento';
+    }
     if (mudancas.inicio === '') delete mesclado.inicio;
     if (mudancas.vencimento === '') delete mesclado.vencimento;
     if (mudancas.notaDecisao === '') delete mesclado.notaDecisao;
-
-    doc.itens[codigo] = recalcularItemDossie(mesclado, doc.parametros, doc.dataReferencia);
-    this.agendarAutosave();
+    return mesclado;
   }
 
   aplicarLoteItensDossie(
@@ -934,10 +965,7 @@ class StoreDossieVivo
       const atual = doc.itens[mut.codigo];
       if (!atual) continue;
       backupItens[mut.codigo] = clonar(atual);
-      const mesclado: ItemDossie = { ...atual, ...mut.mudancas };
-      if (mut.mudancas.inicio === '') delete mesclado.inicio;
-      if (mut.mudancas.vencimento === '') delete mesclado.vencimento;
-      if (mut.mudancas.notaDecisao === '') delete mesclado.notaDecisao;
+      const mesclado = this.mesclarMudancasItem(atual, mut.mudancas);
       doc.itens[mut.codigo] = recalcularItemDossie(mesclado, doc.parametros, doc.dataReferencia);
     }
 

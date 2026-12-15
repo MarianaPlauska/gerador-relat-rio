@@ -12,6 +12,7 @@ import {
 } from './parserAvantExpandido.ts';
 import {
   EQUIPE_PADRAO_DEV,
+  itemForaDaCargaAtiva,
   PARAMETROS_SIMULACAO_PADRAO,
   ROTULOS_NIVEL_ENTREGA,
   type CapacidadePessoaDossie,
@@ -374,7 +375,7 @@ function calcularCargaEquipe(
 
     for (const item of itensDaPessoa)
     {
-      if (item.concluida) continue;
+      if (itemForaDaCargaAtiva(item)) continue;
       const horas = item.horasNominais ?? 0;
       const alocadaForaDaJanelaAtual = Boolean(item.ondaPlanejada && item.ondaPlanejada !== 'DEZ');
       if (item.onda === 'janeiro')
@@ -457,6 +458,7 @@ function calcularAnaliseFila(
 
   const abertasEmParalelo = itens.filter((item) =>
   {
+    if (itemForaDaCargaAtiva(item)) return false;
     if (item.onda === 'dezembro' || item.onda === 'estabilizacao') return true;
     if (ehFuturaEmAndamento(item)) return true;
     if (item.onda === 'janeiro' && estaEmAndamentoItem(item)) return true;
@@ -494,14 +496,15 @@ function selecionarCandidatasParaJaneiro(itensDezembro: ItemDossie[], quantidade
   if (quantidade <= 0) return [];
   const pontuacaoRemocao = (item: ItemDossie): number =>
   {
+    const prio = classificarPrioridade(item);
     let pontos = 0;
     if (item.compromissoDezembro) pontos -= 100;
-    if (/critica|urgente/i.test(semAcento(item.prioridadeOriginal))) pontos -= 60;
+    if (prio === 'critica') pontos -= 60;
     if (estaEmAndamentoItem(item)) pontos -= 20;
     if (/refator/i.test(semAcento(item.titulo))) pontos += 40;
     if (item.semResponsavel) pontos += 25;
     if (item.vencimento && item.vencimento >= '2026-12-15') pontos += 15;
-    if (/baixa|normal|prioridade\s*2/i.test(semAcento(item.prioridadeOriginal))) pontos += 20;
+    if (prio === 'baixa' || prio === 'normal') pontos += 20;
     return pontos;
   };
 
@@ -546,7 +549,7 @@ function simularImpactoMutacoes(opcoes: {
     );
   }
 
-  const itensDepois = Object.values(copiaMapa);
+  const itensDepois = Object.values(copiaMapa).filter((i) => !itemForaDaCargaAtiva(i));
   const itensDezDepois = itensDepois.filter((i) => i.onda === 'dezembro' || i.onda === 'estabilizacao');
   const dezembroDepois = simularMes({
     mesReferencia: '2026-12',
@@ -844,7 +847,7 @@ export function gerarParecerAgente(
   const parametros = dossie.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
   const equipeBase = dossie.equipe?.length ? dossie.equipe : EQUIPE_PADRAO_DEV;
   const dataRef = dossie.dataReferencia || '2026-12-10';
-  const itens = Object.values(dossie.itens).filter((item) => !item.concluida);
+  const itens = Object.values(dossie.itens).filter((item) => !itemForaDaCargaAtiva(item));
   const inicioContagemDezembro = somarDiasIsoDossie(dataRef, 1);
 
   const itensDezembro = itens.filter((i) => i.onda === 'dezembro' || i.onda === 'estabilizacao');
@@ -1298,11 +1301,10 @@ export function gerarParecerAgente(
 export type ObjetivoReorganizacao = 'fechar_dezembro' | 'fechar_mes_seguinte' | 'fechar_trimestre' | 'fechar_janela' | 'fechar_meses' | 'equilibrar_carga' | 'datas_uteis' | 'isolar_bloqueios';
 
 export const OBJETIVOS_REORGANIZACAO: Array<{ id: ObjetivoReorganizacao; rotulo: string }> = [
-  { id: 'fechar_dezembro', rotulo: 'Fechar dezembro' },
-  { id: 'fechar_mes_seguinte', rotulo: 'Fechar o mês seguinte' },
-  { id: 'fechar_trimestre', rotulo: 'Fechar o trimestre' },
-  { id: 'fechar_janela', rotulo: 'Fechar um período' },
+  { id: 'fechar_dezembro', rotulo: 'Fechar janela atual' },
+  { id: 'fechar_janela', rotulo: 'Fechar período escolhido' },
   { id: 'fechar_meses', rotulo: 'Fechar mais de um mês' },
+  { id: 'fechar_trimestre', rotulo: 'Fechar trimestre' },
   { id: 'equilibrar_carga', rotulo: 'Equilibrar a carga' },
   { id: 'datas_uteis', rotulo: 'Datas úteis' },
   { id: 'isolar_bloqueios', rotulo: 'Isolar bloqueios' },
@@ -1318,7 +1320,7 @@ export function mesSeguinteIso(iso: string): string
   return `${destino.getUTCFullYear()}-${String(destino.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-function rotuloMesCurto(anoMes: string): string
+export function rotuloMesCurto(anoMes: string): string
 {
   const ano = Number(anoMes.slice(0, 4)) || 2026;
   const mes = Number(anoMes.slice(5, 7)) || 1;
@@ -1328,16 +1330,12 @@ function rotuloMesCurto(anoMes: string): string
 export function opcoesAcaoFechamento(dataReferencia: string): Array<{ id: ObjetivoReorganizacao; rotulo: string; faixa: string }>
 {
   const atual = dataReferencia.slice(0, 7);
-  const proximo = mesSeguinteIso(`${atual}-01`);
   const tri = trimestreCivil(`${atual}-01`);
-  const quarto = Math.floor(((Number(atual.slice(5, 7)) || 1) - 1) / 3) + 1;
-  const fim = `${tri.fim.slice(5, 7)}/${tri.fim.slice(2, 4)}`;
   return [
-    { id: 'fechar_dezembro', rotulo: `Fechar ${rotuloMesCurto(atual)}`, faixa: rotuloMesCurto(atual) },
-    { id: 'fechar_mes_seguinte', rotulo: `Fechar ${rotuloMesCurto(proximo)}`, faixa: rotuloMesCurto(proximo) },
-    { id: 'fechar_trimestre', rotulo: `Fechar ${quarto}º tri (até ${fim})`, faixa: `${rotuloMesCurto(tri.inicio.slice(0, 7))} a ${rotuloMesCurto(tri.fim.slice(0, 7))}` },
-    { id: 'fechar_janela', rotulo: 'Fechar um período', faixa: '' },
+    { id: 'fechar_dezembro', rotulo: 'Fechar janela atual', faixa: rotuloMesCurto(atual) },
+    { id: 'fechar_janela', rotulo: 'Fechar período escolhido', faixa: '' },
     { id: 'fechar_meses', rotulo: 'Fechar mais de um mês', faixa: '' },
+    { id: 'fechar_trimestre', rotulo: 'Fechar trimestre', faixa: `${rotuloMesCurto(tri.inicio.slice(0, 7))} a ${rotuloMesCurto(tri.fim.slice(0, 7))}` },
     { id: 'equilibrar_carga', rotulo: 'Equilibrar a carga', faixa: '' },
     { id: 'datas_uteis', rotulo: 'Datas úteis', faixa: '' },
     { id: 'isolar_bloqueios', rotulo: 'Isolar bloqueios', faixa: '' },
@@ -1433,6 +1431,20 @@ export function periodoDosMeses(inicioMes: string, fimMes: string): { inicio: st
   };
 }
 
+export function periodoLivre(inicioData: string, fimData: string): { inicio: string; fim: string; rotulo: string }
+{
+  const valido = (iso: string) => /^\d{4}-\d{2}-\d{2}$/.test(iso);
+  const a = valido(inicioData) ? inicioData : fimData;
+  const b = valido(fimData) ? fimData : a;
+  const ini = a <= b ? a : b;
+  const fim = a <= b ? b : a;
+  return {
+    inicio: ini,
+    fim,
+    rotulo: ini === fim ? formatarDataBrDossie(ini) : `${formatarDataBrDossie(ini)} a ${formatarDataBrDossie(fim)}`,
+  };
+}
+
 function proximoDiaUtilPlano(iso: string, parametros: ParametrosSimulacao): string
 {
   let atual = iso;
@@ -1484,7 +1496,7 @@ function agendarEmDiasUteis(opcoes: {
 
   for (const item of todos)
   {
-    if (codigosAlvo.has(item.codigo) || item.onda === 'pausado_p2' || item.onda === 'espera') continue;
+    if (codigosAlvo.has(item.codigo) || itemForaDaCargaAtiva(item) || item.onda === 'pausado_p2' || item.onda === 'espera') continue;
     const ini = item.inicio ?? item.vencimento;
     const fim = item.vencimento ?? item.inicio;
     if (!ini || !fim || fim < ini) continue;
@@ -1530,7 +1542,10 @@ function ordemPrioridadeAgenda(item: ItemDossie): number
 {
   let peso = item.onda === 'janeiro' ? 100 : 0;
   if (item.compromissoDezembro) peso -= 50;
-  if (/critica|urgente/i.test(semAcento(item.prioridadeOriginal))) peso -= 20;
+  const prio = classificarPrioridade(item);
+  if (prio === 'critica') peso -= 20;
+  else if (prio === 'alta') peso -= 10;
+  else if (prio === 'baixa') peso += 10;
   return peso;
 }
 
@@ -1542,10 +1557,18 @@ function descreverPeriodo(inicio: string | undefined, vencimento: string | undef
   return `${formatarDataBrDossie(inicio).slice(0, 5)} a ${fim}`;
 }
 
+export interface JanelaPlanejamentoInformada
+{
+  inicioMes?: string;
+  fimMes?: string;
+  inicioData?: string;
+  fimData?: string;
+}
+
 export function planejarReorganizacao(
   dossie: Pick<DossieVivo, 'itens' | 'parametros' | 'equipe' | 'dataReferencia'>,
   objetivo: ObjetivoReorganizacao,
-  janelaInformada?: { inicioMes: string; fimMes: string },
+  janelaInformada?: JanelaPlanejamentoInformada,
 ): PlanoReorganizacao
 {
   const parametros = dossie.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
@@ -1585,7 +1608,7 @@ export function planejarReorganizacao(
   const simularDezembro = (itens: ItemDossie[]): AnaliseMesAgente => simularMes({
     mesReferencia: `${ano}-12`,
     aPartirDeIso: amanha,
-    itensDoMes: itens.filter((i) => i.onda === 'dezembro' || i.onda === 'estabilizacao'),
+    itensDoMes: itens.filter((i) => !itemForaDaCargaAtiva(i) && (i.onda === 'dezembro' || i.onda === 'estabilizacao')),
     dataReferencia: dataRef,
     parametros,
     equipe: equipeBase,
@@ -1600,7 +1623,7 @@ export function planejarReorganizacao(
   if (objetivo === 'fechar_dezembro' && !fecharMesDaBase)
   {
     const candidatas = selecionarCandidatasParaJaneiro(
-      itensAntes.filter((i) => i.onda === 'dezembro' && !i.compromissoDezembro && !i.bloqueioExterno),
+      itensAntes.filter((i) => !itemForaDaCargaAtiva(i) && i.onda === 'dezembro' && !i.compromissoDezembro && !i.bloqueioExterno),
       dezembroAntes.excessoEntregas,
     );
     for (const c of candidatas)
@@ -1615,7 +1638,7 @@ export function planejarReorganizacao(
     }
     for (const i of itensAntes)
     {
-      if (mudancas.has(i.codigo) || i.onda === 'pausado_p2' || !i.anomaliaData) continue;
+      if (mudancas.has(i.codigo) || itemForaDaCargaAtiva(i) || i.onda === 'pausado_p2' || !i.anomaliaData) continue;
       const fimValido = Boolean(i.vencimento && ehDiaUtilPlano(i.vencimento, parametros) && (!i.inicio || i.inicio <= i.vencimento));
       if (fimValido && i.inicio && !ehDiaUtilPlano(i.inicio, parametros))
       {
@@ -1637,7 +1660,7 @@ export function planejarReorganizacao(
     const sobrecarregados = cargaAntes.filter((p) => p.horasProjetadasAtivas > p.capacidadeSaudavelHoras);
     for (const i of itensAntes)
     {
-      if (!ehFuturaEmAndamento(i) || !sobrecarregados.some((p) => mesmoResponsavelDossie(i.responsavel, p.nome))) continue;
+      if (itemForaDaCargaAtiva(i) || !ehFuturaEmAndamento(i) || !sobrecarregados.some((p) => mesmoResponsavelDossie(i.responsavel, p.nome))) continue;
       mudar(i.codigo, { onda: 'pausado_p2', notaDecisao: 'Pausada no plano até concluir as prioridades de dezembro.' });
     }
 
@@ -1652,7 +1675,8 @@ export function planejarReorganizacao(
       const destinos = carga.filter((p) => p.id !== origem.id).sort((a, b) => a.percentualUso - b.percentualUso);
       const candidatos = estadoAtual()
         .filter((i) =>
-          (i.onda === 'dezembro' || i.onda === 'estabilizacao')
+          !itemForaDaCargaAtiva(i)
+          && (i.onda === 'dezembro' || i.onda === 'estabilizacao')
           && !i.bloqueioExterno
           && !movidos.has(i.codigo)
           && mesmoResponsavelDossie(i.responsavel, origem.nome))
@@ -1679,7 +1703,7 @@ export function planejarReorganizacao(
       if (!transferiu) break;
     }
 
-    for (const i of itensAntes.filter((x) => x.semResponsavel && (x.onda === 'dezembro' || x.onda === 'estabilizacao')))
+    for (const i of itensAntes.filter((x) => !itemForaDaCargaAtiva(x) && x.semResponsavel && (x.onda === 'dezembro' || x.onda === 'estabilizacao')))
     {
       const horas = (i.horasNominais ?? 0) * parametros.fatorMargem;
       const destino = calcularCargaEquipe(estadoAtual(), equipeBase, parametros)
@@ -1692,16 +1716,19 @@ export function planejarReorganizacao(
   {
     const seguinte = mesSeguinteIso(dataRef);
     const mesBase = dataRef.slice(0, 7);
+    const usaDatasLivres = objetivo === 'fechar_janela' && Boolean(janelaInformada?.inicioData || janelaInformada?.fimData);
     const periodo = objetivo === 'fechar_trimestre'
       ? trimestreCivil(dataRef)
       : fecharMesDaBase
         ? periodoDosMeses(mesBase, mesBase)
         : objetivo === 'fechar_mes_seguinte'
           ? periodoDosMeses(seguinte, seguinte)
-          : periodoDosMeses(janelaInformada?.inicioMes ?? mesBase, janelaInformada?.fimMes ?? mesBase);
+          : usaDatasLivres
+            ? periodoLivre(janelaInformada?.inicioData ?? dataRef, janelaInformada?.fimData ?? janelaInformada?.inicioData ?? dataRef)
+            : periodoDosMeses(janelaInformada?.inicioMes ?? mesBase, janelaInformada?.fimMes ?? mesBase);
     const naJanela = itensAntes.filter((item) =>
     {
-      if (item.concluida || item.onda === 'pausado_p2' || item.onda === 'espera' || item.compromissoDezembro) return false;
+      if (itemForaDaCargaAtiva(item) || item.onda === 'pausado_p2' || item.onda === 'espera' || item.compromissoDezembro) return false;
       const data = item.vencimento ?? item.inicio;
       if (data) return data >= periodo.inicio && data <= periodo.fim;
       return (item.onda === 'dezembro' || item.onda === 'estabilizacao') && dataRef >= periodo.inicio && dataRef <= periodo.fim;
@@ -1733,7 +1760,7 @@ export function planejarReorganizacao(
   else if (objetivo === 'datas_uteis')
   {
     const alvos = itensAntes
-      .filter((i) => !i.vencimento && i.onda !== 'pausado_p2' && i.onda !== 'espera')
+      .filter((i) => !itemForaDaCargaAtiva(i) && !i.vencimento && i.onda !== 'pausado_p2' && i.onda !== 'espera')
       .sort((a, b) => ordemPrioridadeAgenda(a) - ordemPrioridadeAgenda(b) || a.codigo.localeCompare(b.codigo))
       .map((item) =>
       {
@@ -1757,7 +1784,7 @@ export function planejarReorganizacao(
   {
     for (const i of itensAntes)
     {
-      if (!i.bloqueioExterno || i.onda === 'espera') continue;
+      if (itemForaDaCargaAtiva(i) || !i.bloqueioExterno || i.onda === 'espera') continue;
       mudar(i.codigo, { onda: 'espera', notaDecisao: `Em espera até destravar: ${i.bloqueioExterno}.` });
     }
   }
@@ -1783,7 +1810,7 @@ export function planejarReorganizacao(
       .sort((a, b) => b.percentualUso - a.percentualUso)[0];
     if (!origem) break;
     const candidato = estadoAtual().filter((i) =>
-      i.onda !== 'pausado_p2' && i.onda !== 'espera' && !i.compromissoDezembro && !i.bloqueioExterno
+      !itemForaDaCargaAtiva(i) && i.onda !== 'pausado_p2' && i.onda !== 'espera' && !i.compromissoDezembro && !i.bloqueioExterno
       && !movimentadosPorCapacidade.has(i.codigo) && mesmoResponsavelDossie(i.responsavel, origem.nome))
       .sort((a, b) => (a.horasNominais ?? 0) - (b.horasNominais ?? 0))[0];
     if (!candidato) break;
@@ -1814,7 +1841,7 @@ export function planejarReorganizacao(
     const janela = janelasPlano[idx]!;
     const dias = contarDiasUteisDossie(janela.inicio, janela.fim, { ...calendarioDe(parametros), considerarRecesso: true });
     const teto = limiteSeguroNaJanela(dias, parametros, equipeBase, janela.onda === 'DEZ', 20261211 + idx);
-    const ocupantes = estadoAtual().filter((i) => i.onda !== 'pausado_p2' && ondaDoItem(i) === janela.onda)
+    const ocupantes = estadoAtual().filter((i) => !itemForaDaCargaAtiva(i) && i.onda !== 'pausado_p2' && ondaDoItem(i) === janela.onda)
       .sort((a, b) => PESO_PRIORIDADE[classificarPrioridade(b)] - PESO_PRIORIDADE[classificarPrioridade(a)] || (b.horasNominais ?? 0) - (a.horasNominais ?? 0));
     while (ocupantes.length > teto)
     {
@@ -1870,7 +1897,7 @@ export function montarPreviaReorganizacao(
   const simularDezembro = (itens: ItemDossie[]): AnaliseMesAgente => simularMes({
     mesReferencia: `${ano}-12`,
     aPartirDeIso: somarDiasIsoDossie(dataRef, 1),
-    itensDoMes: itens.filter((i) => i.onda === 'dezembro' || i.onda === 'estabilizacao'),
+    itensDoMes: itens.filter((i) => !itemForaDaCargaAtiva(i) && (i.onda === 'dezembro' || i.onda === 'estabilizacao')),
     dataReferencia: dataRef,
     parametros,
     equipe: equipeBase,
@@ -1996,6 +2023,7 @@ const RE_ESTRUTURAL = /refator|arquitet|integra|\bapi\b|automat|migra|planejar|e
 
 export function classificarPrioridade(item: ItemDossie): NivelPrioridade
 {
+  if (item.prioridadeManual) return item.prioridadeManual;
   const p = semAcento(item.prioridadeOriginal).toLowerCase();
   if (item.compromissoDezembro || /critic|urgent/.test(p)) return 'critica';
   if (/baixa|prioridade\s*3/.test(p)) return 'baixa';
@@ -2043,7 +2071,7 @@ export function gerarDiretrizesPorPessoa(
 {
   const parametros = dossie.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
   const equipeBase = dossie.equipe?.length ? dossie.equipe : EQUIPE_PADRAO_DEV;
-  const itens = Object.values(dossie.itens).filter((item) => !item.concluida);
+  const itens = Object.values(dossie.itens).filter((item) => !itemForaDaCargaAtiva(item));
   const carga = calcularCargaEquipe(itens, equipeBase, parametros);
 
   return carga.map((pessoa) =>

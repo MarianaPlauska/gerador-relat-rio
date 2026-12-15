@@ -9,7 +9,7 @@ import { carregarFontesPdf, registrarFontesPdf, type FontesPdf } from './pdfVeto
 import { cenaMarcaOrbis, graficoCapacidade, graficoGantt, graficoKanban, graficoLinhaTempo } from './pdfVetorial/graficos.ts';
 import { cargaPorPessoaNaJanela, resumirOndas } from './pdfVetorial/ondas.ts';
 import { gerarResumoExecutivoPadrao } from './resumoExecutivo.ts';
-import type { AlertaAnotacaoDossie, DossieVivo, ItemDossie } from './typesDossie.ts';
+import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, type AlertaAnotacaoDossie, type DossieVivo, type ItemDossie } from './typesDossie.ts';
 
 export const AUTORA_DOSSIE = 'Mariana Coutinho';
 
@@ -262,10 +262,10 @@ export function montarPdfDossie(
   y += 16;
   for (const pessoa of carga.pessoas)
   {
-    const dela = Object.values(dossie.itens).filter((item) => mesmoResponsavelDossie(item.responsavel, pessoa.nome));
-    const entregues = dela.filter((item) => /conclu|resolv/i.test(item.statusOriginal)).length;
+    const dela = Object.values(dossie.itens).filter((item) => mesmoResponsavelDossie(item.responsavel, pessoa.nome) && !itemCanceladoOuProrrogado(item));
+    const entregues = dela.filter((item) => item.concluida || /conclu|resolv/i.test(item.statusOriginal)).length;
     const abertos = dela.length - entregues;
-    const criticas = dela.filter((item) => /critic|alta/i.test(item.prioridadeOriginal ?? '')).length;
+    const criticas = dela.filter((item) => /critic|alta/i.test(item.prioridadeOriginal ?? '') || item.prioridadeManual === 'critica' || item.prioridadeManual === 'alta').length;
     const valores = [
       pessoa.nome.split(' ')[0] ?? pessoa.nome,
       String(entregues),
@@ -393,7 +393,7 @@ export function montarPdfDossie(
 
   if (secoes.tabela)
   {
-    const linhasTabela = opcoes.itensOrdenados.filter((item) => !item.concluida);
+    const linhasTabela = opcoes.itensOrdenados.filter((item) => !itemForaDaCargaAtiva(item));
     if (linhasTabela.length <= 3)
     {
       secao('Tabela completa');

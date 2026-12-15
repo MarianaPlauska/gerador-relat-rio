@@ -1,7 +1,7 @@
 import { scaleLinear, scaleTime } from 'd3-scale';
 import { classificarPrioridade, mesmoResponsavelDossie } from '../agenteDecisao.ts';
 import { calendarioDe, descreverDiaNaoUtilBrRj, formatarDataBrDossie, somarDiasIsoDossie, somarDiasUteisDossie } from '../parserAvantExpandido.ts';
-import type { ItemDossie } from '../typesDossie.ts';
+import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, type ItemDossie } from '../typesDossie.ts';
 import {
   estimarLargura,
   limparTextoCena,
@@ -302,7 +302,7 @@ export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
   let yCursor = topo;
   for (const pessoa of dossie.equipe)
   {
-    const itens = Object.values(dossie.itens).filter((i) => i.onda !== 'pausado_p2' && mesmoResponsavelDossie(i.responsavel, pessoa.nome));
+    const itens = Object.values(dossie.itens).filter((i) => i.onda !== 'pausado_p2' && !itemCanceladoOuProrrogado(i) && mesmoResponsavelDossie(i.responsavel, pessoa.nome));
     const horasPorDia = (pessoa.horasSemanais * (1 - dossie.parametros.reservaSuportePct / 100)) / 5 / Math.max(1, dossie.parametros.limiteSimultaneasPorPessoa);
     const { barras, semData } = distribuirEmRaias(itens, dossie, horasPorDia);
     semDataGeral.push(...semData);
@@ -335,7 +335,7 @@ export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
       const larguraCodigo = estimarLargura(b.item.codigo, 6.2, 'bold', 'mono');
       const wBarra = Math.max(2, x1 - x0 - 0.8);
       prims.push({
-        t: 'rect', x: x0, y: yBarra, w: wBarra, h: hBarra, fill: CORES_ONDA[onda].cor, op: b.item.concluida ? 0.35 : CORES_ONDA[onda].op, rx: 2,
+        t: 'rect', x: x0, y: yBarra, w: wBarra, h: hBarra, fill: CORES_ONDA[onda].cor, op: itemForaDaCargaAtiva(b.item) ? 0.35 : CORES_ONDA[onda].op, rx: 2,
         ...(b.colisao || b.atrasada ? { stroke: P.estouro, sw: 1.2, ...(b.atrasada && !b.colisao ? { dash: [2, 1.5] } : {}) } : {}),
       });
       if (wBarra >= larguraCodigo + 8)

@@ -2,7 +2,7 @@
   import { semAcento } from '@supervisao/core';
   import { legendaReguaCarga, mesmoResponsavelDossie, type CargaPessoaAgente } from './agenteDecisao.ts';
   import { formatarDataBrDossie } from './parserAvantExpandido.ts';
-  import type { ItemDossie, ParametrosSimulacao } from './typesDossie.ts';
+  import { itemForaDaCargaAtiva, type ItemDossie, type ParametrosSimulacao } from './typesDossie.ts';
 
   interface Props
   {
@@ -26,13 +26,6 @@
   let codigoSelecionado = $state<string | undefined>(undefined);
   let trocandoDono = $state(false);
 
-  const LARGURA_SVG = 620;
-  const ALTURA_SVG = 34;
-  const Y_BARRA = 8;
-  const Y_TEXTO_BLOCO = Y_BARRA + 14;
-  const ALTURA_BARRA = 20;
-  const GAP_BLOCO = 2;
-
   const fmt = (n: number): string => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
   const legendaRegua = $derived(legendaReguaCarga(parametros));
 
@@ -55,7 +48,7 @@
 
   function contaNaBarraAtiva(item: ItemDossie): boolean
   {
-    if (item.concluida) return false;
+    if (itemForaDaCargaAtiva(item)) return false;
     if (item.onda === 'dezembro' || item.onda === 'estabilizacao') return true;
     if (ehVazamentoAtivo(item)) return true;
     if (item.onda === 'janeiro' && estaEmExecucao(item)) return true;
@@ -78,15 +71,14 @@
       if (p.capacidadeSaudavelHoras > maior) maior = p.capacidadeSaudavelHoras;
       if (p.horasProjetadasAtivas > maior) maior = p.horasProjetadasAtivas;
     }
-    return maior * 1.08;
+    return maior * 1.06;
   });
 
   interface BlocoRender
   {
     item: ItemDossie;
     horasProj: number;
-    x: number;
-    largura: number;
+    larguraPct: number;
     tom: 'dezembro' | 'estouro' | 'p2';
     rotuloCurto: string;
   }
@@ -94,7 +86,8 @@
   interface LinhaPessoaBlocos
   {
     pessoa: CargaPessoaAgente;
-    xLimite: number;
+    pctLimite: number;
+    alinhamentoLimite: 'inicio' | 'centro' | 'fim';
     blocos: BlocoRender[];
     excessoHoras: number;
   }
@@ -103,7 +96,13 @@
   {
     return equipe.map((pessoa) =>
     {
-      const xLimite = Math.round((pessoa.capacidadeSaudavelHoras / escalaMaxHoras) * LARGURA_SVG);
+      const pctLimite = Math.min(98, Math.max(2, Math.round((pessoa.capacidadeSaudavelHoras / escalaMaxHoras) * 1000) / 10));
+      const alinhamentoLimite: LinhaPessoaBlocos['alinhamentoLimite'] = pctLimite <= 16
+        ? 'inicio'
+        : pctLimite >= 84
+          ? 'fim'
+          : 'centro';
+
       const ativos = itens
         .filter((item) => contaNaBarraAtiva(item) && mesmoResponsavelDossie(item.responsavel, pessoa.nome))
         .sort((a, b) =>
@@ -115,7 +114,6 @@
             || a.codigo.localeCompare(b.codigo);
         });
 
-      let cursorX = 0;
       let horasAcumuladas = 0;
       const blocos: BlocoRender[] = [];
 
@@ -123,8 +121,7 @@
       {
         const horasProj = Math.max(0.5, Math.round((item.horasNominais ?? 1) * parametros.fatorMargem * 10) / 10);
         horasAcumuladas += horasProj;
-        const largBruta = Math.round((horasProj / escalaMaxHoras) * LARGURA_SVG);
-        const largura = Math.max(18, Math.min(LARGURA_SVG - cursorX, largBruta - GAP_BLOCO));
+        const larguraPct = Math.max(1.5, Math.round((horasProj / escalaMaxHoras) * 1000) / 10);
 
         let tom: BlocoRender['tom'] = 'dezembro';
         if (ehVazamentoAtivo(item) && item.onda !== 'dezembro' && item.onda !== 'estabilizacao')
@@ -136,21 +133,16 @@
           tom = 'estouro';
         }
 
-        const cabeNoBloco = (texto: string) => texto.length * 6.8 + 16 <= largura;
         const comHoras = `${item.codigo} · ${fmt(horasProj)}h`;
-        const rotuloCurto = cabeNoBloco(comHoras) ? comHoras : cabeNoBloco(item.codigo) ? item.codigo : '';
+        const rotuloCurto = larguraPct >= 14 ? comHoras : larguraPct >= 7 ? item.codigo : '';
 
         blocos.push({
           item,
           horasProj,
-          x: cursorX,
-          largura,
+          larguraPct,
           tom,
           rotuloCurto,
         });
-
-        cursorX += largura + GAP_BLOCO;
-        if (cursorX >= LARGURA_SVG - 12) break;
       }
 
       const excessoHoras = Math.max(
@@ -160,7 +152,8 @@
 
       return {
         pessoa,
-        xLimite,
+        pctLimite,
+        alinhamentoLimite,
         blocos,
         excessoHoras,
       };
@@ -168,7 +161,7 @@
   });
 
   const itensSemDonoDezembro = $derived(
-    itens.filter((i) => Boolean(i.semResponsavel) && (i.onda === 'dezembro' || i.onda === 'estabilizacao')),
+    itens.filter((i) => !itemForaDaCargaAtiva(i) && Boolean(i.semResponsavel) && (i.onda === 'dezembro' || i.onda === 'estabilizacao')),
   );
 
   const itemSelecionado = $derived(
@@ -213,9 +206,7 @@
 
 <div class="regua-blocos" aria-label="Régua de capacidade por pessoa com blocos proporcionais às horas">
   <header class="topo-regua">
-    <div>
-      <h2 class="titulo-regua">Carga semanal por pessoa</h2>
-    </div>
+    <h2 class="titulo-regua">Carga semanal por pessoa</h2>
   </header>
 
   <div class="lista-pessoas">
@@ -241,99 +232,51 @@
           </span>
         </div>
 
-        <svg
-          class="svg-barra-pessoa"
-          data-pdf-svg="regua-pessoa"
-          data-pessoa-nome={linha.pessoa.nome}
-          data-pessoa-resumo={`${fmt(linha.pessoa.horasProjetadasAtivas)}h / ${fmt(linha.pessoa.capacidadeSaudavelHoras)}h (${linha.pessoa.rotuloStatus})`}
-          viewBox={`0 0 ${LARGURA_SVG} ${ALTURA_SVG}`}
-          role="group"
-          aria-label={`Barra de capacidade de ${linha.pessoa.nome}: ${fmt(linha.pessoa.horasProjetadasAtivas)} horas de ${fmt(linha.pessoa.capacidadeSaudavelHoras)} horas saudáveis`}
-        >
-          <!-- Faixa da capacidade saudavel semanal -->
-          <rect
-            x="0"
-            y={Y_BARRA}
-            width={linha.xLimite}
-            height={ALTURA_BARRA}
-            rx="3"
-            class="trilha-barra"
-          />
+        <!-- eslint-disable-next-line svelte/no-inline-styles -- a posição marca a fração medida do corte saudável -->
+        <div class="regua-visual" style:--pct-limite={`${linha.pctLimite}%`}>
+          <div class="faixa-limite" aria-hidden="true">
+            <span class="rotulo-limite" data-alinha={linha.alinhamentoLimite}>
+              Limite saudável {fmt(linha.pessoa.capacidadeSaudavelHoras)}h
+            </span>
+          </div>
 
-          <!-- Limite atrás dos blocos e rótulo acima da barra: a linha não cruza os números -->
-          <text
-            x={Math.min(LARGURA_SVG - 70, Math.max(70, linha.xLimite))}
-            y="10"
-            text-anchor="middle"
-            class="rotulo-corte"
+          <div
+            class="barra-trilha"
+            role="group"
+            aria-label={`Barra de capacidade de ${linha.pessoa.nome}: ${fmt(linha.pessoa.horasProjetadasAtivas)} horas de ${fmt(linha.pessoa.capacidadeSaudavelHoras)} horas saudáveis`}
           >
-            Limite saudável {fmt(linha.pessoa.capacidadeSaudavelHoras)}h
-          </text>
-          <line
-            x1={linha.xLimite}
-            y1="13"
-            x2={linha.xLimite}
-            y2={ALTURA_SVG - 1}
-            class="linha-guia-forte"
-          />
+            <div class="fundo-saudavel" aria-hidden="true"></div>
 
-          {#if linha.blocos.length === 0}
-            <text x="10" y={Y_TEXTO_BLOCO} class="rotulo-vazio">Sem demandas ativas nesta janela</text>
-          {/if}
+            {#if linha.blocos.length === 0}
+              <span class="rotulo-vazio">Sem demandas ativas nesta janela</span>
+            {:else}
+              <div class="blocos-flex">
+                {#each linha.blocos as bloco (bloco.item.codigo)}
+                  {@const ativo = codigoSelecionado === bloco.item.codigo}
+                  <!-- eslint-disable-next-line svelte/no-inline-styles -- a largura representa a fração proporcional de horas -->
+                  <button style:--largura-bloco={`${bloco.larguraPct}%`}
+                    type="button"
+                    class="bloco-barra"
+                    class:onda-dezembro={bloco.tom === 'dezembro'}
+                    class:barra-risco={bloco.tom === 'estouro'}
+                    class:barra-alerta={bloco.tom === 'p2'}
+                    class:selecionado={ativo}
+                    aria-pressed={ativo}
+                    aria-label={`${bloco.item.codigo}: ${bloco.item.titulo} (${fmt(bloco.horasProj)}h projetadas)`}
+                    title={`${bloco.item.codigo}: ${bloco.item.titulo} · ${fmt(bloco.horasProj)}h proj. (${fmt(bloco.item.horasNominais ?? 0)}h nom.) · Prazo: ${formatarDataBrDossie(bloco.item.vencimento) || 'Sem data'}`}
+                    onclick={() => selecionarBloco(bloco.item.codigo)}
+                  >
+                    {#if bloco.rotuloCurto}
+                      <span class="texto-bloco">{bloco.rotuloCurto}</span>
+                    {/if}
+                  </button>
+                {/each}
+              </div>
+            {/if}
 
-          {#each linha.blocos as bloco (bloco.item.codigo)}
-            {@const ativo = codigoSelecionado === bloco.item.codigo}
-            <g
-              role="button"
-              tabindex="0"
-              class="grupo-bloco"
-              class:selecionado={ativo}
-              aria-pressed={ativo}
-              aria-label={`${bloco.item.codigo}: ${bloco.item.titulo} (${fmt(bloco.horasProj)}h projetadas)`}
-              onclick={() => selecionarBloco(bloco.item.codigo)}
-              onkeydown={(e) =>
-              {
-                if (e.key === 'Enter' || e.key === ' ')
-                {
-                  e.preventDefault();
-                  selecionarBloco(bloco.item.codigo);
-                }
-              }}
-            >
-              <rect
-                x={bloco.x}
-                y={Y_BARRA}
-                width={bloco.largura}
-                height={ALTURA_BARRA}
-                rx="3"
-                class="rect-bloco"
-                class:onda-dezembro={bloco.tom === 'dezembro'}
-                class:barra-risco={bloco.tom === 'estouro'}
-                class:barra-alerta={bloco.tom === 'p2'}
-                class:borda-ativa={ativo}
-              >
-                <title>
-                  {bloco.item.codigo}: {bloco.item.titulo} · {fmt(bloco.horasProj)}h proj. ({fmt(bloco.item.horasNominais ?? 0)}h nom.) · Prazo: {formatarDataBrDossie(bloco.item.vencimento) || 'Sem data'}
-                </title>
-              </rect>
-              {#if bloco.rotuloCurto}
-                <text
-                  x={bloco.x + 6}
-                  y={Y_TEXTO_BLOCO}
-                  data-codigo={bloco.item.codigo}
-                  data-horas={`${fmt(bloco.horasProj)}h`}
-                  data-x={bloco.x}
-                  data-largura={bloco.largura}
-                  class="texto-bloco"
-                  class:texto-escuro={bloco.tom === 'dezembro' || bloco.tom === 'p2'}
-                >
-                  {bloco.rotuloCurto}
-                </text>
-              {/if}
-            </g>
-          {/each}
-
-        </svg>
+            <span class="linha-limite" aria-hidden="true"></span>
+          </div>
+        </div>
 
         {#if selecionadaNestaPessoa && itemSelecionado}
           <div class="acao-bloco-inline sem-impressao" role="region" aria-label={`Ações rápidas para ${itemSelecionado.codigo}`}>
@@ -354,7 +297,7 @@
                 class="btn-rapido"
                 onclick={() => executarMoverJaneiro(itemSelecionado)}
               >
-                Mover para Janeiro
+                Mover para próxima janela
               </button>
               <button
                 type="button"
@@ -410,7 +353,7 @@
       )}
       <div class="linha-sem-dono">
         <div class="cabecalho-pessoa">
-          <span class="nome-pessoa">Sem responsável em dezembro ({itensSemDonoDezembro.length})</span>
+          <span class="nome-pessoa">Sem responsável na janela ({itensSemDonoDezembro.length})</span>
           <span class="numeros-pessoa alerta">Clique para alocar ou adiar</span>
         </div>
         <div class="chips-sem-dono">
@@ -436,7 +379,7 @@
             </div>
             <div class="botoes-inline">
               <button type="button" class="btn-rapido" onclick={() => executarMoverJaneiro(itemSelecionado)}>
-                Mover para Janeiro
+                Mover para próxima janela
               </button>
               <button type="button" class="btn-rapido" onclick={() => executarPausar(itemSelecionado)}>
                 Pausar
@@ -459,14 +402,14 @@
 
   <dl class="legenda-regua" aria-label="Como ler a régua">
     {#each legendaRegua as item (item.rotulo)}
-    <div class="item-legenda">
+      <div class="item-legenda">
         <dt>
           {#if item.tipo === 'traco'}
             <span class="traco-limite"></span>
           {:else}
             <span class="amostra amostra-{item.tipo}"></span>
           {/if}
-          {item.tipo === 'dez' ? 'Dezembro' : item.tipo === 'estouro' ? 'Estouro' : item.tipo === 'p2' ? 'Futuro/Espera' : 'Corte 70%'}
+          {item.tipo === 'dez' ? 'Janela atual' : item.tipo === 'estouro' ? 'Estouro' : item.tipo === 'p2' ? 'Futuro/Espera' : 'Corte saudável'}
         </dt>
       </div>
     {/each}
@@ -500,14 +443,6 @@
     color: var(--color-ink);
   }
 
-  .subtitulo-regua
-  {
-    margin: var(--space-4) 0 0;
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    color: var(--color-muted);
-  }
-
   .legenda-regua
   {
     margin: 0;
@@ -517,7 +452,7 @@
     flex-wrap: wrap;
     gap: var(--space-8) var(--space-12);
     font-family: var(--font-ui);
-    font-size: var(--font-size-2xs);
+    font-size: var(--font-size-sm);
     color: var(--color-muted);
   }
 
@@ -532,8 +467,8 @@
 
   .amostra
   {
-    width: 9px;
-    height: 9px;
+    width: 10px;
+    height: 10px;
     border-radius: var(--radius-xs);
     display: inline-block;
   }
@@ -545,7 +480,7 @@
   .traco-limite
   {
     width: 2px;
-    height: 11px;
+    height: 12px;
     background: var(--color-ink);
     display: inline-block;
   }
@@ -563,7 +498,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-    padding-bottom: var(--space-4);
+    padding-bottom: var(--space-8);
     border-bottom: 1px solid var(--color-line);
   }
 
@@ -577,6 +512,7 @@
   .cabecalho-pessoa
   {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: baseline;
     gap: var(--space-8);
@@ -593,7 +529,7 @@
   .numeros-pessoa
   {
     font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
+    font-size: var(--font-size-sm);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--color-muted);
@@ -603,85 +539,161 @@
   .numeros-pessoa.alerta { color: var(--color-warn); }
   .numeros-pessoa.estouro { color: var(--color-danger); }
 
-  .svg-barra-pessoa
+  .regua-visual
   {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
     width: 100%;
-    height: auto;
-    overflow: visible;
+    min-width: 0;
   }
 
-  .trilha-barra
+  .faixa-limite
   {
-    fill: var(--color-field);
-    stroke: var(--color-line);
-    stroke-width: 1;
+    position: relative;
+    height: 18px;
+    width: 100%;
+  }
+
+  .rotulo-limite
+  {
+    position: absolute;
+    bottom: 0;
+    left: var(--pct-limite);
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    color: var(--color-muted);
+  }
+
+  .rotulo-limite[data-alinha='inicio']
+  {
+    left: 0;
+    transform: none;
+  }
+
+  .rotulo-limite[data-alinha='fim']
+  {
+    left: auto;
+    right: 0;
+    transform: none;
+  }
+
+  .barra-trilha
+  {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 28px;
+    border-radius: var(--radius-control);
+    background: transparent;
+  }
+
+  .fundo-saudavel
+  {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--pct-limite);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    pointer-events: none;
   }
 
   .rotulo-vazio
   {
+    position: relative;
+    padding-left: var(--space-8);
     font-family: var(--font-ui);
-    font-size: var(--font-size-2xs);
-    fill: var(--color-muted);
+    font-size: var(--font-size-sm);
+    color: var(--color-muted);
   }
 
-  .grupo-bloco
+  .blocos-flex
   {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+  }
+
+  .bloco-barra
+  {
+    flex: 0 1 var(--largura-bloco);
+    display: inline-flex;
+    align-items: center;
+    min-width: 10px;
+    height: 100%;
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--radius-control);
+    overflow: hidden;
     cursor: pointer;
-  }
-
-  .grupo-bloco:focus-visible
-  {
-    outline: none;
-  }
-
-  .rect-bloco
-  {
     transition: opacity var(--motion-fast) var(--motion-ease);
   }
 
-  .grupo-bloco:hover .rect-bloco
+  .bloco-barra:hover
   {
     opacity: 0.88;
   }
 
-  .onda-dezembro { fill: var(--color-accent); }
-  .barra-risco { fill: var(--color-danger); }
-  .barra-alerta { fill: var(--color-warn); }
-
-  .borda-ativa
+  .bloco-barra:focus-visible
   {
-    stroke: var(--color-ink);
-    stroke-width: 2;
+    outline: 2px solid var(--color-ink);
+    outline-offset: 1px;
   }
 
-  .rotulo-corte
+  .bloco-barra.onda-dezembro
   {
-    font-family: var(--font-ui);
-    font-size: var(--font-size-2xs);
-    fill: var(--color-muted);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  .bloco-barra.barra-risco
+  {
+    background: var(--color-danger);
+    color: var(--color-on-danger);
+  }
+
+  .bloco-barra.barra-alerta
+  {
+    background: var(--color-warn);
+    color: var(--color-on-accent);
+  }
+
+  .bloco-barra.selecionado
+  {
+    outline: 2px solid var(--color-ink);
+    outline-offset: -2px;
   }
 
   .texto-bloco
   {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
+    font-size: var(--font-size-sm);
     font-weight: 600;
-    fill: var(--color-on-danger);
-    pointer-events: none;
     font-variant-numeric: tabular-nums;
+    line-height: 1;
   }
 
-  .texto-bloco.texto-escuro
+  .linha-limite
   {
-    fill: var(--color-on-accent);
-  }
-
-  .linha-guia-forte
-  {
-    stroke: var(--color-ink);
-    stroke-width: 1.8;
-    stroke-dasharray: 3 2;
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    left: var(--pct-limite);
+    width: 0;
+    border-left: 2px dashed var(--color-ink);
     pointer-events: none;
   }
 
@@ -704,14 +716,14 @@
     align-items: baseline;
     gap: var(--space-4);
     font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-sm);
     color: var(--color-ink);
   }
 
   .mono-id
   {
     font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
+    font-size: var(--font-size-sm);
     font-weight: 600;
   }
 
@@ -723,7 +735,7 @@
   .meta-inline
   {
     font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
+    font-size: var(--font-size-sm);
     color: var(--color-muted);
     font-variant-numeric: tabular-nums;
   }
@@ -740,14 +752,14 @@
   .btn-rapido,
   .btn-destino
   {
-    height: 28px;
-    padding: 0 var(--space-8);
+    min-height: var(--size-control);
+    padding: 0 var(--space-12);
     background: var(--color-surface);
     color: var(--color-ink);
     border: 1px solid var(--color-line-strong);
     border-radius: var(--radius-control);
     font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-sm);
     font-weight: 600;
     cursor: pointer;
   }
@@ -768,13 +780,13 @@
 
   .btn-fechar
   {
-    height: 28px;
+    min-height: var(--size-control);
     padding: 0 var(--space-8);
     background: transparent;
     color: var(--color-muted);
     border: 0;
     font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-sm);
     cursor: pointer;
   }
 
@@ -787,7 +799,7 @@
   .rotulo-destino
   {
     font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-sm);
     color: var(--color-muted);
   }
 
@@ -803,13 +815,14 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-8);
+    min-height: var(--size-control);
     padding: var(--space-4) var(--space-8);
     background: var(--color-field);
     color: var(--color-ink);
     border: 1px solid var(--color-warn);
     border-radius: var(--radius-control);
     font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-sm);
     cursor: pointer;
   }
 
