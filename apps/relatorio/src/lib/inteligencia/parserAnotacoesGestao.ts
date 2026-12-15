@@ -1,6 +1,6 @@
 import { normalizarPtBr, tokenizarPtBr } from '../correlacao/motorCorrelacao.ts';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
-import { classificarPrioridade, mesmoResponsavelDossie, PESO_PRIORIDADE } from '../dossie/agenteDecisao.ts';
+import { classificarPrioridade, cabeAoResponsavel, mesmoResponsavelDossie, PESO_PRIORIDADE } from '../dossie/agenteDecisao.ts';
 import {
   contarDiasUteisDossie,
   descreverDiaNaoUtilBrRj,
@@ -453,13 +453,13 @@ export function cruzarAnotacoesComDossie(
       if (fase === 'depois' && movimentos.some((m) => m.codigo === item.codigo && m.acao === 'concluir')) continue;
       const janela = fase === 'depois' ? (janelaDepois.get(item.codigo) ?? janelaDoItem(item)) : janelaDoItem(item);
       const dono = fase === 'depois' ? (donoDepois.get(item.codigo) ?? item.responsavel) : item.responsavel;
-      if (janela === 'DEZ_IMEDIATO' && mesmoResponsavelDossie(dono, pessoaNome)) total += horasProjetadasDe(item, item.codigo, dossie, estimativas);
+      if (janela === 'DEZ_IMEDIATO' && cabeAoResponsavel(dono, pessoaNome)) total += horasProjetadasDe(item, item.codigo, dossie, estimativas);
     }
     if (fase === 'depois')
     {
       for (const m of movimentos)
       {
-        if (!dossie.itens[m.codigo] && m.depois === 'DEZ_IMEDIATO' && mesmoResponsavelDossie(m.responsavel, pessoaNome)) total += m.horasProjetadas;
+        if (!dossie.itens[m.codigo] && m.depois === 'DEZ_IMEDIATO' && cabeAoResponsavel(m.responsavel, pessoaNome)) total += m.horasProjetadas;
       }
     }
     return total;
@@ -633,7 +633,7 @@ export function analisarAnotacoesGestao(
 
 function leituraDaNota(trecho: string, responsavel: string, dossie: DossieAnotacoes, mesmaJanela: boolean): { intencao: IntencaoLeitura; impacto: string; rho: number; frentes: number }
 {
-  const abertos = Object.values(dossie.itens).filter((item) => !item.concluida && mesmoResponsavelDossie(item.responsavel, responsavel) && (item.onda === 'dezembro' || item.onda === 'estabilizacao'));
+  const abertos = Object.values(dossie.itens).filter((item) => !item.concluida && cabeAoResponsavel(item.responsavel, responsavel) && (item.onda === 'dezembro' || item.onda === 'estabilizacao'));
   const pessoa = dossie.equipe.find((p) => mesmoResponsavelDossie(responsavel, p.nome));
   const capacidade = (pessoa?.horasSemanais ?? 40) * (1 - dossie.parametros.reservaSuportePct / 100);
   const horas = abertos.reduce((soma, item) => soma + (item.horasNominais ?? 0) * dossie.parametros.fatorMargem, 0);

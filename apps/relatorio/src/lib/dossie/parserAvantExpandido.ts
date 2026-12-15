@@ -9,6 +9,7 @@ import {
 } from '@supervisao/core';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
 import {
+  ehParaTodos,
   PARAMETROS_SIMULACAO_PADRAO,
   type ItemDossie,
   type OndaDossie,
@@ -1046,7 +1047,7 @@ function mesclarItensDuplicados(
     modulo: novo.modulo && novo.modulo !== 'Kitu Sistema' ? novo.modulo : (anterior.modulo || novo.modulo),
     prioridadeOriginal: novo.prioridadeOriginal || anterior.prioridadeOriginal,
     statusOriginal: novo.statusOriginal || anterior.statusOriginal,
-    responsavel: novo.responsavel || anterior.responsavel,
+    responsavel: ehParaTodos(anterior.responsavel) ? anterior.responsavel : novo.responsavel || anterior.responsavel,
     ...(novo.inicio ?? anterior.inicio ? { inicio: novo.inicio ?? anterior.inicio } : {}),
     ...(novo.vencimento ?? anterior.vencimento ? { vencimento: novo.vencimento ?? anterior.vencimento } : {}),
     ...(horasNominais !== undefined ? { horasNominais } : {}),

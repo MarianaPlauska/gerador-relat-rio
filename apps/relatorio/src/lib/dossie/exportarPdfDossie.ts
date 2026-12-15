@@ -1,7 +1,7 @@
 import type { jsPDF } from 'jspdf';
 import { semAcento } from '@supervisao/core';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
-import { gerarDiretrizesPorPessoa, mesmoResponsavelDossie, type ParecerAgente } from './agenteDecisao.ts';
+import { gerarDiretrizesPorPessoa, cabeAoResponsavel, type ParecerAgente } from './agenteDecisao.ts';
 import { formatarDataBrDossie } from './parserAvantExpandido.ts';
 import { OPACIDADE_SECUNDARIA, PALETA_IMPRESSAO as P, type Cena } from './pdfVetorial/cena.ts';
 import { desenharCena, type FamiliasPdf } from './pdfVetorial/desenharCena.ts';
@@ -265,7 +265,7 @@ export function montarPdfDossie(
   y += 16;
   for (const pessoa of carga.pessoas)
   {
-    const dela = Object.values(dossie.itens).filter((item) => mesmoResponsavelDossie(item.responsavel, pessoa.nome) && !itemCanceladoOuProrrogado(item));
+    const dela = Object.values(dossie.itens).filter((item) => cabeAoResponsavel(item.responsavel, pessoa.nome) && !itemCanceladoOuProrrogado(item));
     const entregues = dela.filter((item) => item.concluida || /conclu|resolv/i.test(item.statusOriginal)).length;
     const abertos = dela.length - entregues;
     const criticas = dela.filter((item) => /critic|alta/i.test(item.prioridadeOriginal ?? '') || item.prioridadeManual === 'critica' || item.prioridadeManual === 'alta').length;

@@ -101,6 +101,13 @@ export function itemForaDaCargaAtiva(item: Pick<ItemDossie, 'situacao' | 'conclu
   return situacao === 'concluida' || situacao === 'prorrogada' || situacao === 'cancelada';
 }
 
+export const RESPONSAVEL_TODOS = 'Todos';
+
+export function ehParaTodos(responsavel: string): boolean
+{
+  return responsavel.trim().toLowerCase() === 'todos';
+}
+
 export function itemCanceladoOuProrrogado(item: Pick<ItemDossie, 'situacao' | 'concluida'>): boolean
 {
   const situacao = situacaoDoItem(item);

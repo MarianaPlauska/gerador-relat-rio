@@ -12,6 +12,7 @@ import {
 } from './parserAvantExpandido.ts';
 import {
   EQUIPE_PADRAO_DEV,
+  ehParaTodos,
   itemForaDaCargaAtiva,
   PARAMETROS_SIMULACAO_PADRAO,
   ROTULOS_NIVEL_ENTREGA,
@@ -227,6 +228,12 @@ export function mesmoResponsavelDossie(nomeItem: string, nomePessoa: string): bo
   return primeiroA.length > 2 && primeiroA === primeiroB;
 }
 
+// Demanda "Todos" é feita por cada pessoa da equipe; trocas automáticas de dono usam mesmoResponsavelDossie e não mexem nela.
+export function cabeAoResponsavel(responsavelItem: string, nomePessoa: string): boolean
+{
+  return ehParaTodos(responsavelItem) || mesmoResponsavelDossie(responsavelItem, nomePessoa);
+}
+
 function proximoDiaUtil(iso: string, incluirFeriadoRj: boolean): string
 {
   let atual = iso;
@@ -366,7 +373,7 @@ function calcularCargaEquipe(
   return equipe.map((pessoa) =>
   {
     const capacidadeSaudavelHoras = arred1(pessoa.horasSemanais * fracaoPlanejavel);
-    const itensDaPessoa = itens.filter((item) => mesmoResponsavelDossie(item.responsavel, pessoa.nome));
+    const itensDaPessoa = itens.filter((item) => cabeAoResponsavel(item.responsavel, pessoa.nome));
 
     let horasNominaisDezembro = 0;
     let horasFuturasEmAndamento = 0;
@@ -652,7 +659,7 @@ function detectarConflitosReais(opcoes: {
   for (const pessoa of equipe)
   {
     const daPessoaDez = itens
-      .filter((i) => (i.onda === 'dezembro' || i.onda === 'estabilizacao') && mesmoResponsavelDossie(i.responsavel, pessoa.nome) && i.vencimento)
+      .filter((i) => (i.onda === 'dezembro' || i.onda === 'estabilizacao') && cabeAoResponsavel(i.responsavel, pessoa.nome) && i.vencimento)
       .sort((a, b) => (a.vencimento ?? '').localeCompare(b.vencimento ?? ''));
 
     if (daPessoaDez.length >= 2)
@@ -1487,6 +1494,8 @@ function agendarEmDiasUteis(opcoes: {
   const { alvos, todos, equipe, parametros } = opcoes;
   const codigosAlvo = new Set(alvos.map((a) => a.item.codigo));
   const ocupacao = new Map<string, Map<string, number>>();
+  const pessoasDe = (item: ItemDossie): string[] =>
+    ehParaTodos(item.responsavel) ? equipe.map((p) => chavePessoa(p.nome)) : [chavePessoa(item.responsavel)];
   const ocupar = (pessoa: string, dias: string[]): void =>
   {
     const mapa = ocupacao.get(pessoa) ?? new Map<string, number>();
@@ -1500,7 +1509,7 @@ function agendarEmDiasUteis(opcoes: {
     const ini = item.inicio ?? item.vencimento;
     const fim = item.vencimento ?? item.inicio;
     if (!ini || !fim || fim < ini) continue;
-    ocupar(chavePessoa(item.responsavel), diasUteisDoIntervalo(ini, fim, parametros));
+    for (const pessoa of pessoasDe(item)) ocupar(pessoa, diasUteisDoIntervalo(ini, fim, parametros));
   }
 
   const limite = Math.max(1, parametros.limiteSimultaneasPorPessoa);
@@ -1509,13 +1518,13 @@ function agendarEmDiasUteis(opcoes: {
 
   for (const { item, inicioMinimo } of alvos)
   {
-    const pessoa = chavePessoa(item.responsavel);
+    const pessoas = pessoasDe(item);
     const semDono = !item.responsavel.trim();
-    const horasSemana = equipe.find((p) => mesmoResponsavelDossie(item.responsavel, p.nome))?.horasSemanais ?? 40;
+    const jornadas = equipe.filter((p) => cabeAoResponsavel(item.responsavel, p.nome)).map((p) => p.horasSemanais);
+    const horasSemana = jornadas.length ? Math.min(...jornadas) : 40;
     const horasDiaPorTarefa = (horasSemana * fracaoPlanejavel) / 5 / limite;
     const horasProj = (item.horasNominais ?? 3.5) * parametros.fatorMargem;
     const duracao = Math.min(15, Math.max(1, Math.ceil(horasProj / horasDiaPorTarefa)));
-    const ocupado = ocupacao.get(pessoa) ?? new Map<string, number>();
 
     let inicio = proximoDiaUtilPlano(inicioMinimo, parametros);
     let dias: string[] = [];
@@ -1528,11 +1537,11 @@ function agendarEmDiasUteis(opcoes: {
         if (ehDiaUtilPlano(atual, parametros)) dias.push(atual);
         atual = somarDiasIsoDossie(atual, 1);
       }
-      if (semDono || dias.every((d) => (ocupado.get(d) ?? 0) < limite)) break;
+      if (semDono || dias.every((d) => pessoas.every((p) => (ocupacao.get(p)?.get(d) ?? 0) < limite))) break;
       inicio = proximoDiaUtilPlano(somarDiasIsoDossie(inicio, 1), parametros);
     }
 
-    if (!semDono) ocupar(pessoa, dias);
+    if (!semDono) for (const pessoa of pessoas) ocupar(pessoa, dias);
     resultado.set(item.codigo, { inicio: dias[0] ?? inicio, vencimento: dias[dias.length - 1] ?? inicio });
   }
   return resultado;
@@ -2077,7 +2086,7 @@ export function gerarDiretrizesPorPessoa(
   return carga.map((pessoa) =>
   {
     const daPessoa = itens.filter((i) =>
-      mesmoResponsavelDossie(i.responsavel, pessoa.nome)
+      cabeAoResponsavel(i.responsavel, pessoa.nome)
       && (i.onda === 'dezembro' || i.onda === 'estabilizacao' || i.onda === 'janeiro'));
     const porNivel: Record<NivelEntrega, number> = { compromisso_critica: 0, evolucao_estrutural: 0, ajuste_suporte: 0 };
     const porComplexidade: Record<NivelComplexidade, number> = { alta: 0, media: 0, baixa: 0 };
@@ -2090,7 +2099,7 @@ export function gerarDiretrizesPorPessoa(
     const codigos = (lista: ItemDossie[]): string => lista.slice(0, 4).map((i) => i.codigo).join(', ');
     const criticasDez = daPessoa.filter((i) => i.onda !== 'janeiro' && classificarNivelEntrega(i) === 'compromisso_critica');
     const estruturais = daPessoa.filter((i) => classificarNivelEntrega(i) === 'evolucao_estrutural');
-    const futuras = itens.filter((i) => ehFuturaEmAndamento(i) && mesmoResponsavelDossie(i.responsavel, pessoa.nome));
+    const futuras = itens.filter((i) => ehFuturaEmAndamento(i) && cabeAoResponsavel(i.responsavel, pessoa.nome));
     const frases: string[] = [];
 
     if (futuras.length)

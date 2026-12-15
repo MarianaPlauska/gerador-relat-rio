@@ -9,12 +9,13 @@
   {
     parametros: ParametrosSimulacao;
     dataReferencia: string;
+    metricas: string;
     desabilitado?: boolean;
     aoMudar: (parcial: Partial<ParametrosSimulacao>) => void;
     aoMudarData: (data: string) => void;
   }
 
-  let { parametros, dataReferencia, desabilitado = false, aoMudar, aoMudarData }: Props = $props();
+  let { parametros, dataReferencia, metricas, desabilitado = false, aoMudar, aoMudarData }: Props = $props();
   let painelAberto = $state(false);
 
   const RESUMO_RECESSO: Record<RegimeCalendario, string> = {
@@ -57,13 +58,14 @@
   }
 </script>
 
-<section class="parametros-dossie sem-impressao" aria-label="Parâmetros da simulação">
+<section class="parametros-dossie" aria-label="Parâmetros da simulação">
   <div class="faixa-resumo">
-    <p>{resumo}</p>
-    <button type="button" aria-expanded={painelAberto} onclick={() => (painelAberto = !painelAberto)}>Ajustar parâmetros</button>
+    <p class="sem-impressao">{resumo}</p>
+    <p class="metricas">{metricas}</p>
+    <button type="button" class="sem-impressao" aria-expanded={painelAberto} onclick={() => (painelAberto = !painelAberto)}>Ajustar parâmetros</button>
   </div>
   {#if painelAberto}
-  <div class="grade-controles">
+  <div class="grade-controles sem-impressao">
     <label class="bloco-controle">
       <span class="rotulo-controle">Data base</span>
       <input class="campo-select" type="date" value={dataReferencia} disabled={desabilitado} onchange={(e) => aoMudarData((e.currentTarget as HTMLInputElement).value)} />
@@ -156,6 +158,13 @@
     color: var(--color-ink);
   }
 
+  .faixa-resumo .metricas
+  {
+    padding-left: var(--space-12);
+    border-left: 1px solid var(--color-line-strong);
+    font-variant-numeric: tabular-nums;
+  }
+
   .faixa-resumo button
   {
     padding: 0;
@@ -238,9 +247,7 @@
 
   @media print
   {
-    .parametros-dossie
-    {
-      display: none;
-    }
+    .sem-impressao { display: none; }
+    .faixa-resumo .metricas { padding-left: 0; border-left: 0; }
   }
 </style>

@@ -237,6 +237,28 @@ describe('agenteDecisao (consultor probabilístico determinístico)', () =>
       expect(idxCritica).toBeLessThan(idxBaixa);
     });
 
+    it('demanda de Todos pesa as horas para cada pessoa e não troca de dono ao equilibrar', () =>
+    {
+      const dossie = base();
+      const alvo = Object.values(dossie.itens).find((entrada) => entrada.onda === 'dezembro' && !entrada.responsavel && (entrada.horasNominais ?? 0) > 0)!;
+      const paraTodos = { ...dossie, itens: { ...dossie.itens, [alvo.codigo]: { ...alvo, responsavel: 'Todos', semResponsavel: false, horasNominais: 30 } } };
+      const semAlvo = { ...dossie, itens: { ...dossie.itens, [alvo.codigo]: { ...alvo, horasNominais: 0 } } };
+      const antes = gerarParecerAgente(semAlvo).equipe;
+      const depois = gerarParecerAgente(paraTodos).equipe;
+      const extra = 30 * dossie.parametros.fatorMargem;
+      expect(depois).toHaveLength(antes.length);
+      depois.forEach((pessoa, i) => expect(pessoa.horasProjetadasAtivas - antes[i]!.horasProjetadasAtivas).toBeCloseTo(extra, 0));
+
+      const horasDez = (d: typeof dossie) => resumirOndas({ ...d, ordemCodigos: Object.keys(d.itens) }).find((o) => o.onda === 'DEZ')!.horas;
+      expect(horasDez(paraTodos) - horasDez(semAlvo)).toBeCloseTo(extra * dossie.equipe.length, 0);
+
+      for (const { id } of OBJETIVOS_REORGANIZACAO)
+      {
+        const mutacao = planejarReorganizacao(paraTodos, id).mutacoes.find((m) => m.codigo === alvo.codigo);
+        expect(mutacao?.mudancas.responsavel, id).toBeUndefined();
+      }
+    });
+
     it('abate carga ativa e tira do teto da onda quando item fica cancelado ou prorrogado, e restaura ao reativar', () =>
     {
       const dossie = base();

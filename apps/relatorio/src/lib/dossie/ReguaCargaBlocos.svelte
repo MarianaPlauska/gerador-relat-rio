@@ -1,6 +1,6 @@
 <script lang="ts">
   import { semAcento } from '@supervisao/core';
-  import { legendaReguaCarga, mesmoResponsavelDossie, type CargaPessoaAgente } from './agenteDecisao.ts';
+  import { legendaReguaCarga, cabeAoResponsavel, mesmoResponsavelDossie, type CargaPessoaAgente } from './agenteDecisao.ts';
   import { formatarDataBrDossie } from './parserAvantExpandido.ts';
   import { itemForaDaCargaAtiva, type ItemDossie, type ParametrosSimulacao } from './typesDossie.ts';
 
@@ -104,7 +104,7 @@
           : 'centro';
 
       const ativos = itens
-        .filter((item) => contaNaBarraAtiva(item) && mesmoResponsavelDossie(item.responsavel, pessoa.nome))
+        .filter((item) => contaNaBarraAtiva(item) && cabeAoResponsavel(item.responsavel, pessoa.nome))
         .sort((a, b) =>
         {
           const pa = pesoOrdemBloco(a);
@@ -212,7 +212,7 @@
   <div class="lista-pessoas">
     {#each linhasEquipe as linha (linha.pessoa.id)}
       {@const selecionadaNestaPessoa = Boolean(
-        itemSelecionado && mesmoResponsavelDossie(itemSelecionado.responsavel, linha.pessoa.nome),
+        itemSelecionado && cabeAoResponsavel(itemSelecionado.responsavel, linha.pessoa.nome),
       )}
       <div class="linha-pessoa">
         <div class="cabecalho-pessoa">

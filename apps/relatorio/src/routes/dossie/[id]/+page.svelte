@@ -2,6 +2,8 @@
   import { page } from '$app/state';
   import '#lib/styles/printDossie.css';
   import {
+    cabeAoResponsavel,
+    ehParaTodos,
     OBJETIVOS_REORGANIZACAO,
     opcoesAcaoFechamento,
     ORDEM_ONDAS_DOSSIE,
@@ -23,7 +25,7 @@
     gerarResumoExecutivoPadrao,
     itemCanceladoOuProrrogado,
     montarDadosResumoExecutivo,
-    mesmoResponsavelDossie,
+    RESPONSAVEL_TODOS,
     planejarReorganizacao,
     rotuloMesCurto,
     situacaoDoItem,
@@ -51,6 +53,7 @@
   import { filtrarDemandas, textoGuia, tituloLimpoDemanda } from '#lib/dossie/guiaDossie.ts';
   import PreviaPdfDossie from '#lib/dossie/PreviaPdfDossie.svelte';
   import ToastSalvo from '#lib/dossie/ToastSalvo.svelte';
+  import CardOnda from '#lib/dossie/CardOnda.svelte';
   import KanbanOndas from '#lib/dossie/KanbanOndas.svelte';
   import { Button, Icon, IconButton, Select, SideDrawer } from '#lib/ui/index.ts';
   import RelatorioExecutivo from '#lib/dossie/RelatorioExecutivo.svelte';
@@ -247,7 +250,7 @@
     const nomes = new Set((dossie?.equipe ?? []).map((p) => p.nome));
     for (const item of itensOrdenados)
     {
-      if (item.responsavel) nomes.add(item.responsavel);
+      if (item.responsavel && !ehParaTodos(item.responsavel)) nomes.add(item.responsavel);
     }
     return [...nomes].sort((a, b) => a.localeCompare(b));
   });
@@ -284,7 +287,7 @@
     if (filtroQuadro.startsWith('pessoa:'))
     {
       const nomeAlvo = filtroQuadro.slice(7);
-      return itensOrdenados.filter((i) => mesmoResponsavelDossie(i.responsavel, nomeAlvo));
+      return itensOrdenados.filter((i) => cabeAoResponsavel(i.responsavel, nomeAlvo));
     }
     return itensOrdenados;
   });
@@ -771,6 +774,7 @@
       <ParametrosDossie
         parametros={dossie.parametros}
         dataReferencia={dossie.dataReferencia}
+        metricas={`${parecer.dezembro.chanceCumprimentoPct}% na janela · ${parecer.dezembro.entregasPlanejadas}/${parecer.dezembro.limiteSeguroEntregas} entregas · ${pessoasAcimaLimite} acima do limite`}
         aoMudar={(parcial) => storeDossie.atualizarParametrosSimulacao(parcial)}
         aoMudarData={(data) => storeDossie.atualizarDataReferencia(data)}
       />
@@ -778,11 +782,6 @@
         {importandoArquivo ? 'Lendo arquivo…' : 'Importar'}
       </Button>
     </div>
-
-    <p class="metricas-atual">
-      {parecer.dezembro.chanceCumprimentoPct}% na janela · P{dossie.parametros.metaConfiancaPct ?? 85} ·
-      {parecer.dezembro.entregasPlanejadas}/{parecer.dezembro.limiteSeguroEntregas} entregas · {pessoasAcimaLimite} acima do limite
-    </p>
 
     <div class="toolbar-planejamento">
       <div class="acoes-planejamento sem-impressao">
@@ -856,23 +855,16 @@
         </summary>
         <ul class="lista-inativos">
           {#each itensInativos as item (item.codigo)}
-            {@const situacao = situacaoDoItem(item)}
-            <li class="linha-inativo">
-              <strong class="cel-mono">{item.codigo}</strong>
-              <span class="titulo-inativo">{tituloLimpoDemanda(item.titulo)}</span>
-              <span class="meta-inativo">
-                {ROTULOS_SITUACAO_ITEM[situacao]}
-                {#if item.responsavel} · {item.responsavel.split(' ')[0]}{/if}
-                · {fmt(item.horasNominais ?? 0)}h
-              </span>
-              <button
-                type="button"
-                class="btn-reativar"
-                onclick={() => alterarSituacaoItem(item, 'ativa')}
-              >
-                Reativar
-              </button>
-            </li>
+            <CardOnda
+              {item}
+              fatorMargem={dossie.parametros.fatorMargem}
+              responsaveis={opcoesResponsaveis}
+              aoTrocarResponsavel={trocarResponsavelBloco}
+              aoMudarHoras={alterarHorasItem}
+              aoMudarPrioridade={alterarPrioridadeItem}
+              aoMudarComplexidade={alterarComplexidadeItem}
+              aoMudarSituacao={alterarSituacaoItem}
+            />
           {/each}
         </ul>
       </details>
@@ -1174,6 +1166,7 @@
                         }}
                       >
                         <option value="">Sem responsável</option>
+                        <option value={RESPONSAVEL_TODOS}>Todos</option>
                         {#each opcoesResponsaveis as nome (nome)}
                           <option value={nome}>{nome}</option>
                         {/each}
@@ -1608,7 +1601,6 @@
     color: var(--color-muted);
   }
 
-  .metricas-atual,
   .resumo-plano
   {
     margin: var(--space-4) 0;
@@ -1710,68 +1702,11 @@
   .lista-inativos
   {
     margin: 0;
-    padding: 0;
+    padding: 0 0 var(--space-12);
     list-style: none;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .linha-inativo
-  {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-8);
-    min-height: var(--size-control);
-    padding: var(--space-4) 0;
-    border-bottom: 1px solid var(--color-line);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    color: var(--color-muted);
-  }
-
-  .titulo-inativo
-  {
-    flex: 1 1 200px;
-    min-width: 0;
-    color: var(--color-ink);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .meta-inativo
-  {
-    font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
-    font-variant-numeric: tabular-nums;
-    color: var(--color-muted);
-  }
-
-  .btn-reativar
-  {
-    min-height: var(--size-control);
-    padding: 0 var(--space-12);
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-control);
-    background: var(--color-field);
-    color: var(--color-ink);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .btn-reativar:hover
-  {
-    background: var(--color-hover);
-    border-color: var(--color-accent);
-  }
-
-  .btn-reativar:focus-visible
-  {
-    outline: none;
-    box-shadow: var(--shadow-focus);
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-4) var(--space-12);
   }
 
   .rodape-detalhes
@@ -2011,6 +1946,11 @@
     color: var(--color-muted);
   }
 
+  @media (width <= 1024px)
+  {
+    .lista-inativos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
   @media (width <= 960px)
   {
     .linha-parametros { align-items: flex-end; }
@@ -2019,7 +1959,8 @@
 
   @media (width <= 620px)
   {
-    .gaveta-pdf { grid-template-columns: minmax(0, 1fr); }
+    .gaveta-pdf,
+    .lista-inativos { grid-template-columns: minmax(0, 1fr); }
     .opcoes-pdf { position: static; }
     .linha-parametros { align-items: stretch; flex-direction: column; }
     .acoes-planejamento { width: 100%; }

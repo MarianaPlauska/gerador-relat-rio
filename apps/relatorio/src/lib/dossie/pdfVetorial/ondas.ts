@@ -1,8 +1,8 @@
 import { janelasDasAncoras } from '../../inteligencia/parserAnotacoesGestao.ts';
-import { classificarPrioridade, limiteSeguroNaJanela, mesmoResponsavelDossie } from '../agenteDecisao.ts';
+import { classificarPrioridade, limiteSeguroNaJanela, cabeAoResponsavel } from '../agenteDecisao.ts';
 import { dependenciasDoItem as dependenciasBase } from '../dependencias.ts';
 import { calendarioDe, contarDiasUteisDossie, descreverDiaNaoUtilBrRj, somarDiasIsoDossie } from '../parserAvantExpandido.ts';
-import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, type DossieVivo, type ItemDossie } from '../typesDossie.ts';
+import { ehParaTodos, itemCanceladoOuProrrogado, itemForaDaCargaAtiva, type DossieVivo, type ItemDossie } from '../typesDossie.ts';
 import { PALETA_IMPRESSAO, type CorImpressao } from './cena.ts';
 
 export type OndaExecutiva = 'DEZ' | 'VIRADA' | 'MEIO_JAN' | 'Q1';
@@ -118,7 +118,7 @@ export function resumirOndas(dossie: DossiePdf): ResumoOnda[]
     const janela = janelas[onda];
     const daOnda = itens.filter((i) => ondaExecutivaDoItem(i, janelas) === onda)
       .sort((a, b) => ({ critica: 0, alta: 1, normal: 2, baixa: 3 })[classificarPrioridade(a)] - ({ critica: 0, alta: 1, normal: 2, baixa: 3 })[classificarPrioridade(b)]);
-    const horas = Math.round(daOnda.filter((i) => !itemForaDaCargaAtiva(i)).reduce((s, i) => s + horasProjetadas(i, dossie), 0) * 10) / 10;
+    const horas = Math.round(daOnda.filter((i) => !itemForaDaCargaAtiva(i)).reduce((s, i) => s + horasProjetadas(i, dossie) * (ehParaTodos(i.responsavel) ? dossie.equipe.length : 1), 0) * 10) / 10;
     const capacidadeHoras = Math.round((horasSemanaEquipe / 5) * janela.diasUteis * fracao * 10) / 10;
     return {
       onda,
@@ -153,7 +153,7 @@ export function cargaPorPessoaNaJanela(dossie: DossiePdf): { diasUteis: number; 
   {
     const capacidadeTotal = Math.round((p.horasSemanais / 5) * diasUteis * 10) / 10;
     const capacidadePlanejavel = Math.round(capacidadeTotal * fracao * 10) / 10;
-    const daPessoa = itens.filter((i) => mesmoResponsavelDossie(i.responsavel, p.nome));
+    const daPessoa = itens.filter((i) => cabeAoResponsavel(i.responsavel, p.nome));
     const blocos = [
       ...daPessoa.filter((i) => !itemForaDaCargaAtiva(i) && ondaExecutivaDoItem(i, janelas) === 'DEZ' && i.onda !== 'pausado_p2')
         .map((i) => ({ codigo: i.codigo, horas: horasProjetadas(i, dossie), tipo: 'dez' as const })),

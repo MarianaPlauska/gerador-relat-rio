@@ -1,5 +1,5 @@
 import { scaleLinear, scaleTime } from 'd3-scale';
-import { classificarPrioridade, mesmoResponsavelDossie } from '../agenteDecisao.ts';
+import { classificarPrioridade, cabeAoResponsavel } from '../agenteDecisao.ts';
 import { calendarioDe, descreverDiaNaoUtilBrRj, formatarDataBrDossie, somarDiasIsoDossie, somarDiasUteisDossie } from '../parserAvantExpandido.ts';
 import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, type ItemDossie } from '../typesDossie.ts';
 import {
@@ -302,7 +302,7 @@ export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
   let yCursor = topo;
   for (const pessoa of dossie.equipe)
   {
-    const itens = Object.values(dossie.itens).filter((i) => i.onda !== 'pausado_p2' && !itemCanceladoOuProrrogado(i) && mesmoResponsavelDossie(i.responsavel, pessoa.nome));
+    const itens = Object.values(dossie.itens).filter((i) => i.onda !== 'pausado_p2' && !itemCanceladoOuProrrogado(i) && cabeAoResponsavel(i.responsavel, pessoa.nome));
     const horasPorDia = (pessoa.horasSemanais * (1 - dossie.parametros.reservaSuportePct / 100)) / 5 / Math.max(1, dossie.parametros.limiteSimultaneasPorPessoa);
     const { barras, semData } = distribuirEmRaias(itens, dossie, horasPorDia);
     semDataGeral.push(...semData);

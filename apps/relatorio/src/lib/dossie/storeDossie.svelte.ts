@@ -19,6 +19,7 @@ import {
   recalcularItemDossie,
 } from './parserAvantExpandido.ts';
 import {
+  ehParaTodos,
   EQUIPE_PADRAO_DEV,
   ORDEM_ONDAS_DOSSIE,
   PARAMETROS_SIMULACAO_PADRAO,
@@ -265,7 +266,7 @@ function sincronizarEquipeComItens(
   for (const item of Object.values(mapaItens))
   {
     const nome = limparTexto(item.responsavel);
-    if (!nome) continue;
+    if (!nome || ehParaTodos(nome)) continue;
     const jaExiste = resultado.some((p) => mesmoResponsavelDossie(nome, p.nome));
     if (!jaExiste)
     {
