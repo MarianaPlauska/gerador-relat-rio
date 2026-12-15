@@ -8,8 +8,9 @@ import { desenharCena, type FamiliasPdf } from './pdfVetorial/desenharCena.ts';
 import { carregarFontesPdf, registrarFontesPdf, type FontesPdf } from './pdfVetorial/fontesPdf.ts';
 import { cenaMarcaOrbis, graficoCapacidade, graficoGantt, graficoKanban, graficoLinhaTempo } from './pdfVetorial/graficos.ts';
 import { cargaPorPessoaNaJanela, resumirOndas } from './pdfVetorial/ondas.ts';
+import { tituloLimpoDemanda } from './guiaDossie.ts';
 import { gerarResumoExecutivoPadrao } from './resumoExecutivo.ts';
-import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, type AlertaAnotacaoDossie, type DossieVivo, type ItemDossie } from './typesDossie.ts';
+import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, ROTULOS_SITUACAO_ITEM, situacaoDoItem, type AlertaAnotacaoDossie, type DossieVivo, type ItemDossie } from './typesDossie.ts';
 
 export const AUTORA_DOSSIE = 'Mariana Coutinho';
 
@@ -44,6 +45,7 @@ export interface SecoesPdfDossie
   raias: boolean;
   gantt: boolean;
   kanban: boolean;
+  inativos: boolean;
   diretrizes: boolean;
   tabela: boolean;
 }
@@ -53,6 +55,7 @@ export const SECOES_PDF_PADRAO: SecoesPdfDossie = {
   raias: true,
   gantt: true,
   kanban: true,
+  inativos: true,
   diretrizes: false,
   tabela: false,
 };
@@ -375,6 +378,20 @@ export function montarPdfDossie(
     escrever(frase, { tam: 8.2, apos: 1 });
   }
 
+  const inativos = opcoes.itensOrdenados.filter((item) => itemCanceladoOuProrrogado(item));
+  if (secoes.inativos && inativos.length)
+  {
+    secao(`Cancelados e prorrogados (${inativos.length})`);
+    for (const item of inativos)
+    {
+      const dono = item.responsavel ? ` · ${item.responsavel.split(' ')[0]}` : '';
+      escrever(
+        `${item.codigo} ${tituloLimpoDemanda(item.titulo).slice(0, 70)} · ${ROTULOS_SITUACAO_ITEM[situacaoDoItem(item)]}${dono} · ${fmt(item.horasNominais ?? 0)}h`,
+        { tam: 8, apos: 1 },
+      );
+    }
+  }
+
   if (secoes.diretrizes)
   {
     const diretrizes = gerarDiretrizesPorPessoa(dossie);
@@ -430,13 +447,18 @@ export function montarPdfDossie(
   return { doc, paginasGraficos, cenas, textos, textosPorPagina };
 }
 
-export async function exportarPdfDossieCliente(opcoes: OpcoesPdfDossie): Promise<string>
+export async function gerarPdfDossieCliente(opcoes: OpcoesPdfDossie): Promise<DocumentoPdfDossie>
 {
   const [{ jsPDF }, fontes] = await Promise.all([
     import('jspdf'),
     carregarFontesPdf().catch(() => undefined),
   ]);
-  const { doc } = montarPdfDossie(jsPDF as unknown as ConstrutorJsPdf, fontes, opcoes);
+  return montarPdfDossie(jsPDF as unknown as ConstrutorJsPdf, fontes, opcoes);
+}
+
+export async function exportarPdfDossieCliente(opcoes: OpcoesPdfDossie): Promise<string>
+{
+  const { doc } = await gerarPdfDossieCliente(opcoes);
   const nomeArquivo = gerarNomeArquivoPdfDossie(opcoes.dossie);
   doc.save(nomeArquivo);
   return nomeArquivo;

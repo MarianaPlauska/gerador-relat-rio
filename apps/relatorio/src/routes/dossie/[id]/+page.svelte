@@ -36,6 +36,7 @@
     type NivelPrioridade,
     type ObjetivoReorganizacao,
     type OndaDossie,
+    type OpcoesPdfDossie,
     type SituacaoItemDossie,
   } from '#lib/dossie/index.ts';
   import ReguaCargaBlocos from '#lib/dossie/ReguaCargaBlocos.svelte';
@@ -48,6 +49,7 @@
   import type { ResultadoAnotacoes } from '#lib/inteligencia/parserAnotacoesGestao.ts';
   import ParametrosDossie from '#lib/dossie/ParametrosDossie.svelte';
   import { filtrarDemandas, textoGuia, tituloLimpoDemanda } from '#lib/dossie/guiaDossie.ts';
+  import PreviaPdfDossie from '#lib/dossie/PreviaPdfDossie.svelte';
   import ToastSalvo from '#lib/dossie/ToastSalvo.svelte';
   import KanbanOndas from '#lib/dossie/KanbanOndas.svelte';
   import { Button, Icon, IconButton, Select, SideDrawer } from '#lib/ui/index.ts';
@@ -82,12 +84,13 @@
   let avisoTopo = $state<string | undefined>(undefined);
   let filtroQuadro = $state<FiltroQuadro>('todas');
   let menuAcoesAberto = $state(false);
-  let menuPdfAberto = $state(false);
+  let gavetaPdf = $state(false);
   let secoesPdf = $state({
     capacidade: true,
     raias: true,
     gantt: true,
     kanban: true,
+    inativos: true,
     diretrizes: false,
     tabela: false,
   });
@@ -154,6 +157,17 @@
   const resumoExibido = $derived(
     dossie?.narrativaExecutiva.resumoCenarioEditado?.trim() || parecer?.resumoCenario || '',
   );
+
+  const opcoesPdf = $derived<OpcoesPdfDossie | undefined>(dossie && parecer
+    ? {
+        dossie,
+        parecer,
+        resumoExibido: resumoDiretoria?.resumoDireto || resumoExibido,
+        itensOrdenados,
+        profundidade: 'diretoria',
+        secoes: $state.snapshot(secoesPdf),
+      }
+    : undefined);
 
   const pessoasAcimaLimite = $derived(
     (parecer?.equipe ?? []).filter((p) => p.status === 'sobrecarregado').length,
@@ -597,18 +611,11 @@
 
   async function exportarPdf(): Promise<void>
   {
-    if (!dossie || !parecer || exportandoPdf) return;
+    if (!opcoesPdf || exportandoPdf) return;
     exportandoPdf = true;
     try
     {
-      const arquivo = await exportarPdfDossieCliente({
-        dossie,
-        parecer,
-        resumoExibido: resumoDiretoria?.resumoDireto || resumoExibido,
-        itensOrdenados,
-        profundidade: 'diretoria',
-        secoes: secoesPdf,
-      });
+      const arquivo = await exportarPdfDossieCliente(opcoesPdf);
       avisoTopo = `PDF vetorial baixado: ${arquivo}`;
     }
     catch (e)
@@ -629,6 +636,7 @@
       raias: completo,
       gantt: completo,
       kanban: completo,
+      inativos: completo,
       diretrizes: completo,
       tabela: completo,
     };
@@ -745,24 +753,9 @@
             </div>
           {/if}
         </div>
-        <div class="menu-acoes">
-          <IconButton label="Exportar PDF" size="compact" variant="ghost" disabled={exportandoPdf} expanded={menuPdfAberto} onclick={() => (menuPdfAberto = !menuPdfAberto)}>
-            {#snippet icon()}<Icon name="pdf" />{/snippet}
-          </IconButton>
-          {#if menuPdfAberto}
-            <div class="painel-acoes" role="menu">
-              <button type="button" class="item-menu" onclick={() => presetPdf('resumo')}>Resumo executivo</button>
-              <button type="button" class="item-menu" onclick={() => presetPdf('completo')}>Dossiê completo</button>
-              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.capacidade} /> Capacidade</label>
-              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.raias} /> Raias por pessoa</label>
-              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.gantt} /> Gantt</label>
-              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.kanban} /> Kanban por onda</label>
-              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.diretrizes} /> Diretrizes</label>
-              <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.tabela} /> Lista de demandas</label>
-              <button type="button" class="item-menu" disabled={exportandoPdf} onclick={() => { menuPdfAberto = false; void exportarPdf(); }}>Baixar PDF</button>
-            </div>
-          {/if}
-        </div>
+        <IconButton label="Prévia e exportação do PDF" size="compact" variant="ghost" onclick={() => (gavetaPdf = true)}>
+          {#snippet icon()}<Icon name="pdf" />{/snippet}
+        </IconButton>
       </div>
     </header>
 
@@ -855,6 +848,36 @@
       </p>
     {/if}
 
+    {#if itensInativos.length > 0}
+      <details class="area-inativos sem-impressao" open>
+        <summary class="resumo-inativos">
+          <span>Cancelados e prorrogados ({itensInativos.length})</span>
+          <span class="meta-gaveta">Fora da carga ativa e do teto</span>
+        </summary>
+        <ul class="lista-inativos">
+          {#each itensInativos as item (item.codigo)}
+            {@const situacao = situacaoDoItem(item)}
+            <li class="linha-inativo">
+              <strong class="cel-mono">{item.codigo}</strong>
+              <span class="titulo-inativo">{tituloLimpoDemanda(item.titulo)}</span>
+              <span class="meta-inativo">
+                {ROTULOS_SITUACAO_ITEM[situacao]}
+                {#if item.responsavel} · {item.responsavel.split(' ')[0]}{/if}
+                · {fmt(item.horasNominais ?? 0)}h
+              </span>
+              <button
+                type="button"
+                class="btn-reativar"
+                onclick={() => alterarSituacaoItem(item, 'ativa')}
+              >
+                Reativar
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </details>
+    {/if}
+
     <section class="area-mesa" aria-label="Quadro de simulação do dossiê">
       {#if visao === 'relatorio' && resumoDiretoria}
         <RelatorioExecutivo {dossie} resumo={resumoDiretoria} aoAlterar={alterarResumoExecutivo} aoRegerar={regerarResumoExecutivo} aoRefinar={refinarResumoExecutivo} refinando={refinandoResumo} />
@@ -887,36 +910,6 @@
         </div>
       {/if}
     </section>
-
-    {#if itensInativos.length > 0}
-      <details class="area-inativos sem-impressao">
-        <summary class="resumo-inativos">
-          <span>Cancelados e prorrogados ({itensInativos.length})</span>
-          <span class="meta-gaveta">Fora da carga ativa e do teto</span>
-        </summary>
-        <ul class="lista-inativos">
-          {#each itensInativos as item (item.codigo)}
-            {@const situacao = situacaoDoItem(item)}
-            <li class="linha-inativo">
-              <strong class="cel-mono">{item.codigo}</strong>
-              <span class="titulo-inativo">{tituloLimpoDemanda(item.titulo)}</span>
-              <span class="meta-inativo">
-                {ROTULOS_SITUACAO_ITEM[situacao]}
-                {#if item.responsavel} · {item.responsavel.split(' ')[0]}{/if}
-                · {fmt(item.horasNominais ?? 0)}h
-              </span>
-              <button
-                type="button"
-                class="btn-reativar"
-                onclick={() => alterarSituacaoItem(item, 'ativa')}
-              >
-                Reativar
-              </button>
-            </li>
-          {/each}
-        </ul>
-      </details>
-    {/if}
 
     <div class="rodape-detalhes sem-impressao">
       <details class="gaveta-detalhe">
@@ -1284,6 +1277,26 @@
     </div>
   {/if}
 </main>
+
+<SideDrawer bind:open={gavetaPdf} title="Prévia do PDF" wide>
+  {#if opcoesPdf}
+    <div class="gaveta-pdf">
+      <div class="opcoes-pdf">
+        <Button size="compact" variant="ghost" onclick={() => presetPdf('resumo')}>Resumo executivo</Button>
+        <Button size="compact" variant="ghost" onclick={() => presetPdf('completo')}>Dossiê completo</Button>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.capacidade} /> Capacidade</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.raias} /> Raias por pessoa</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.gantt} /> Gantt</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.kanban} /> Kanban por onda</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.inativos} /> Cancelados e prorrogados ({itensInativos.length})</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.diretrizes} /> Diretrizes</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.tabela} /> Lista de demandas</label>
+        <Button size="compact" variant="primary" disabled={exportandoPdf} onclick={exportarPdf}>{exportandoPdf ? 'Baixando...' : 'Baixar PDF'}</Button>
+      </div>
+      <PreviaPdfDossie opcoes={opcoesPdf} />
+    </div>
+  {/if}
+</SideDrawer>
 
 <SideDrawer bind:open={gavetaDiretrizes} title="Colar diretrizes">
   {#if dossie}
@@ -1938,11 +1951,27 @@
     gap: var(--space-8);
     padding: var(--space-4);
     border: 0;
-    background: var(--color-canvas);
+    background: transparent;
     color: var(--color-ink);
     font-family: var(--font-ui);
     font-size: var(--font-size-xs);
     text-align: left;
+  }
+
+  .gaveta-pdf
+  {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: var(--space-24);
+    align-items: start;
+  }
+
+  .opcoes-pdf
+  {
+    position: sticky;
+    top: 0;
+    display: grid;
+    gap: var(--space-4);
   }
 
   .item-menu:focus-visible
@@ -1990,6 +2019,8 @@
 
   @media (width <= 620px)
   {
+    .gaveta-pdf { grid-template-columns: minmax(0, 1fr); }
+    .opcoes-pdf { position: static; }
     .linha-parametros { align-items: stretch; flex-direction: column; }
     .acoes-planejamento { width: 100%; }
   }</style>

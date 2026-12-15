@@ -6,11 +6,13 @@
     open = $bindable(false),
     title,
     side = 'end',
+    wide = false,
     children,
   }: {
     open?: boolean;
     title: string;
     side?: 'start' | 'end';
+    wide?: boolean;
     children?: Snippet;
   } = $props();
 
@@ -19,7 +21,7 @@
 
 {#if open}
   <button class="overlay" type="button" aria-label="Fechar {title}" onclick={() => (open = false)}></button>
-  <aside data-side={side} aria-labelledby={uid}>
+  <aside data-side={side} data-wide={wide} aria-labelledby={uid}>
     <header>
       <h2 id={uid}>{title}</h2>
       <button type="button" data-primitive aria-label="Fechar" onclick={() => (open = false)}><Icon name="close" /></button>
@@ -61,6 +63,7 @@
       box-shadow: var(--shadow-drawer);
       color: var(--color-ink);
     }
+    aside[data-wide='true'] { width: min(1080px, 100vw); }
     header
     {
       display: flex;
