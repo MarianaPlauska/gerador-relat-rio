@@ -128,43 +128,41 @@
   {#if aberto}
     <p class="descricao">{tituloLimpoDemanda(item.titulo)}{item.modulo ? ` · ${item.modulo}` : ''}</p>
   {/if}
-  <div class="linha-motivo">
-    <span class="texto-motivo">{motivo}</span>
-    <div class="classificadores">
-      <select
-        class="select-meta select-prioridade"
-        data-prioridade={prio}
-        aria-label={`Prioridade de ${item.codigo}`}
-        title="Prioridade da demanda"
-        value={prio}
-        onchange={(e) => aoMudarPrioridade(item, (e.currentTarget as HTMLSelectElement).value as NivelPrioridade)}
-      >
-        {#each PRIORIDADES as nivel (nivel)}
-          <option value={nivel}>{ROTULOS_PRIORIDADE[nivel]}</option>
-        {/each}
-      </select>
-      <select
-        class="select-meta select-complexidade"
-        aria-label={`Complexidade de ${item.codigo}`}
-        title="Complexidade da demanda"
-        value={comp}
-        onchange={(e) => aoMudarComplexidade(item, (e.currentTarget as HTMLSelectElement).value as NivelComplexidade)}
-      >
-        {#each COMPLEXIDADES as nivel (nivel)}
-          <option value={nivel}>Comp. {ROTULOS_COMPLEXIDADE[nivel]}</option>
-        {/each}
-      </select>
+  <div class="campos-card">
+    <span class="texto-motivo" title={motivo}>{motivo}</span>
+    <select
+      class="select-meta select-prioridade"
+      data-prioridade={prio}
+      aria-label={`Prioridade de ${item.codigo}`}
+      title="Prioridade da demanda"
+      value={prio}
+      onchange={(e) => aoMudarPrioridade(item, (e.currentTarget as HTMLSelectElement).value as NivelPrioridade)}
+    >
+      {#each PRIORIDADES as nivel (nivel)}
+        <option value={nivel}>{ROTULOS_PRIORIDADE[nivel]}</option>
+      {/each}
+    </select>
+    <select
+      class="select-meta select-complexidade"
+      aria-label={`Complexidade de ${item.codigo}`}
+      title="Complexidade da demanda"
+      value={comp}
+      onchange={(e) => aoMudarComplexidade(item, (e.currentTarget as HTMLSelectElement).value as NivelComplexidade)}
+    >
+      {#each COMPLEXIDADES as nivel (nivel)}
+        <option value={nivel}>Comp. {ROTULOS_COMPLEXIDADE[nivel]}</option>
+      {/each}
+    </select>
+    <div class="setas-card">
+      {#if aoMover}
+        <IconButton label={`Mover ${item.codigo} uma onda antes`} size="compact" variant="ghost" disabled={idx <= 0} onclick={() => aoMover(item, ORDEM_ONDAS_EXECUTIVAS[Math.max(0, idx - 1)]!)}>
+          {#snippet icon()}<Icon name="arrowLeft" />{/snippet}
+        </IconButton>
+        <IconButton label={`Mover ${item.codigo} uma onda depois`} size="compact" variant="ghost" disabled={idx >= ORDEM_ONDAS_EXECUTIVAS.length - 1} onclick={() => aoMover(item, ORDEM_ONDAS_EXECUTIVAS[Math.min(ORDEM_ONDAS_EXECUTIVAS.length - 1, idx + 1)]!)}>
+          {#snippet icon()}<Icon name="arrowRight" />{/snippet}
+        </IconButton>
+      {/if}
     </div>
-  </div>
-  <div class="controles-card">
-    {#if aoMover}
-      <IconButton label={`Mover ${item.codigo} uma onda antes`} size="compact" variant="ghost" disabled={idx <= 0} onclick={() => aoMover(item, ORDEM_ONDAS_EXECUTIVAS[Math.max(0, idx - 1)]!)}>
-        {#snippet icon()}<Icon name="arrowLeft" />{/snippet}
-      </IconButton>
-      <IconButton label={`Mover ${item.codigo} uma onda depois`} size="compact" variant="ghost" disabled={idx >= ORDEM_ONDAS_EXECUTIVAS.length - 1} onclick={() => aoMover(item, ORDEM_ONDAS_EXECUTIVAS[Math.min(ORDEM_ONDAS_EXECUTIVAS.length - 1, idx + 1)]!)}>
-        {#snippet icon()}<Icon name="arrowRight" />{/snippet}
-      </IconButton>
-    {/if}
     <select
       class="select-controle"
       aria-label={`Situação de ${item.codigo}`}
@@ -176,7 +174,7 @@
       {/each}
     </select>
     <select
-      class="select-controle select-dono"
+      class="select-controle"
       aria-label={`Responsável de ${item.codigo}`}
       value={ehParaTodos(item.responsavel) ? RESPONSAVEL_TODOS : item.responsavel}
       onchange={(e) => aoTrocarResponsavel(item, (e.currentTarget as HTMLSelectElement).value)}
@@ -199,6 +197,7 @@
     border-left: var(--size-filete) solid var(--color-line);
     border-bottom: 1px solid var(--color-line);
     overflow: hidden;
+    container-type: inline-size;
   }
 
   .card-onda[data-prioridade='critica'] { border-left-color: var(--color-danger); }
@@ -212,8 +211,7 @@
   }
 
   .linha-card,
-  .linha-motivo,
-  .controles-card
+  .setas-card
   {
     display: flex;
     align-items: center;
@@ -260,9 +258,11 @@
   {
     flex: none;
     margin-left: auto;
+    margin-right: calc(-1 * var(--space-4));
     min-width: var(--size-control);
     min-height: var(--size-control);
-    padding: 0 var(--space-8);
+    padding: 0 var(--space-4);
+    text-align: right;
     border: 1px solid transparent;
     border-radius: var(--radius-control);
     background: transparent;
@@ -320,7 +320,8 @@
 
   .card-onda.concluida .linha-card,
   .card-onda.concluida .descricao,
-  .card-onda.concluida .linha-motivo
+  .card-onda.concluida .texto-motivo,
+  .card-onda.concluida .select-meta
   {
     opacity: 0.48;
   }
@@ -332,13 +333,12 @@
     text-decoration: line-through;
   }
 
-  .linha-motivo
+  .campos-card
   {
-    flex-wrap: wrap;
-    justify-content: space-between;
-    font-family: var(--font-ui);
-    font-size: var(--font-size-2xs);
-    color: var(--color-muted);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+    gap: var(--space-4);
   }
 
   .texto-motivo
@@ -346,21 +346,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    min-width: 0;
-    flex: 1 1 80px;
-  }
-
-  .classificadores
-  {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-4);
-    flex: none;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-2xs);
+    color: var(--color-muted);
   }
 
   .select-meta,
   .select-controle
   {
+    width: 100%;
     min-width: 0;
     min-height: var(--size-control);
     padding: 0 var(--space-4);
@@ -406,19 +400,17 @@
     color: var(--color-muted);
   }
 
-  .controles-card
-  {
-    flex-wrap: wrap;
-  }
-
-  .controles-card :global(button)
+  .setas-card :global(button)
   {
     min-width: var(--size-control);
     min-height: var(--size-control);
   }
 
-  .select-dono
+  @container (width < 280px)
   {
-    margin-left: auto;
+    .campos-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .texto-motivo,
+    .setas-card { grid-column: 1 / -1; }
+    .setas-card:empty { display: none; }
   }
 </style>

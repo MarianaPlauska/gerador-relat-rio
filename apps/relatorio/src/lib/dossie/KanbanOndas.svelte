@@ -73,12 +73,11 @@
   .coluna-onda
   {
     min-width: 0;
-    border-left: 1px solid var(--color-line);
   }
 
   .cabecalho-onda
   {
-    padding: 0 var(--space-8) var(--space-8);
+    padding: 0 var(--space-8) var(--space-8) calc(var(--space-8) + var(--size-filete));
     border-bottom: 1px solid var(--color-line-strong);
   }
 
@@ -107,7 +106,7 @@
     flex-direction: column;
     gap: var(--space-4);
     margin: 0;
-    padding: var(--space-4);
+    padding: var(--space-4) 0;
     list-style: none;
   }
 

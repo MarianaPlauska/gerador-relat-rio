@@ -1370,6 +1370,7 @@
   .dossie-pagina
   {
     width: 100%;
+    max-width: none;
     margin: 0;
     padding: var(--space-12) var(--space-24) var(--space-16);
     display: flex;
