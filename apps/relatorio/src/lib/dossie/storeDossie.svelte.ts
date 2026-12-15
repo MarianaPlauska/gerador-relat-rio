@@ -12,6 +12,7 @@ import {
 } from '../nuvem.svelte.ts';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
 import { mesmoResponsavelDossie } from './agenteDecisao.ts';
+import { AUTORA_DOSSIE } from './exportarPdfDossie.ts';
 import {
   converterCardsSnapshotParaItensDossie,
   criarItensBaselineDevKitu,
@@ -1032,6 +1033,35 @@ class StoreDossieVivo
     return parsed.resumo;
   }
 
+  async fecharDirecionamento(nota?: string): Promise<boolean>
+  {
+    const doc = this.estado.ativo;
+    if (!doc || somenteLeitura() || doc.situacao === 'fechado') return false;
+    const notaLimpa = limparTexto(nota);
+    this.registrarLog('situacao', 'aberto', 'fechado', notaLimpa ? { justificativa: notaLimpa } : {});
+    doc.situacao = 'fechado';
+    doc.fechadoEm = new Date().toISOString();
+    doc.fechadoPor = AUTORA_DOSSIE;
+    if (notaLimpa) doc.notaFechamento = notaLimpa;
+    this.agendarAutosave();
+    await this.salvarPendenteAgora();
+    return !this.estado.erro;
+  }
+
+  async reabrirDirecionamento(): Promise<boolean>
+  {
+    const doc = this.estado.ativo;
+    if (!doc || somenteLeitura() || doc.situacao !== 'fechado') return false;
+    this.registrarLog('situacao', 'fechado', 'aberto');
+    doc.situacao = 'aberto';
+    delete doc.fechadoEm;
+    delete doc.fechadoPor;
+    delete doc.notaFechamento;
+    this.agendarAutosave();
+    await this.salvarPendenteAgora();
+    return !this.estado.erro;
+  }
+
   async congelarRevisao(rotulo: string): Promise<RevisaoDossie | undefined>
   {
     const doc = this.estado.ativo;
@@ -1185,8 +1215,13 @@ class StoreDossieVivo
     if (!rev) return false;
 
     const versaoAnterior = doc.versaoAtual;
+    const { situacao: _situacao, fechadoEm: _em, fechadoPor: _por, notaFechamento: _nota, ...conteudo } = clonar(rev.snapshotCompleto);
     const restaurado = recalcularTodosItens({
-      ...clonar(rev.snapshotCompleto),
+      ...conteudo,
+      ...(doc.situacao ? { situacao: doc.situacao } : {}),
+      ...(doc.fechadoEm ? { fechadoEm: doc.fechadoEm } : {}),
+      ...(doc.fechadoPor ? { fechadoPor: doc.fechadoPor } : {}),
+      ...(doc.notaFechamento ? { notaFechamento: doc.notaFechamento } : {}),
       versaoAtual: doc.versaoAtual,
       rotuloVersaoAtual: `Restaurado de ${rev.numeroVersao} (${rev.rotulo})`,
       updatedAt: new Date().toISOString(),

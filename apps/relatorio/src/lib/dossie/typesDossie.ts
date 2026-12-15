@@ -192,6 +192,10 @@ export interface DossieVivo
   equipe: CapacidadePessoaDossie[];
   itens: Record<string, ItemDossie>;
   ordemCodigos: string[];
+  situacao?: 'aberto' | 'fechado';
+  fechadoEm?: string;
+  fechadoPor?: string;
+  notaFechamento?: string;
   criadoEm: string;
   updatedAt: string;
   updatedBy: string;
@@ -220,6 +224,7 @@ export interface RevisaoDossie
 
 export type CampoAuditavelDossie =
   | 'titulo'
+  | 'situacao'
   | 'parametros'
   | 'narrativa'
   | 'onda'

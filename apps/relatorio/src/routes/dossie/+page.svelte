@@ -6,11 +6,13 @@
     storeDossie,
     type DossieVivo,
   } from '#lib/dossie/index.ts';
-  import { Button, Icon, IconButton, SideDrawer } from '#lib/ui/index.ts';
+  import { Button, Icon, IconButton, SegmentedControl, SideDrawer } from '#lib/ui/index.ts';
 
   let dossies = $state<DossieVivo[]>([]);
   let carregando = $state(true);
   let criando = $state(false);
+  let filtroSituacao = $state('todos');
+  const visiveis = $derived(dossies.filter((d) => filtroSituacao === 'todos' || (d.situacao ?? 'aberto') === filtroSituacao));
   let gavetaNovo = $state(false);
   let erro = $state<string | undefined>(undefined);
 
@@ -127,6 +129,13 @@
       <h2>Nenhum dossiê</h2>
     </section>
   {:else}
+    <div class="filtro-situacao">
+      <SegmentedControl
+        label="Filtrar por situação"
+        bind:value={filtroSituacao}
+        options={[{ id: 'todos', label: 'Todos' }, { id: 'aberto', label: 'Abertos' }, { id: 'fechado', label: 'Fechados' }]}
+      />
+    </div>
     <section class="tabela-container" aria-label="Lista de dossiês salvos">
       <table class="tabela-dossies">
         <thead>
@@ -135,13 +144,14 @@
             <th>Projeto</th>
             <th>Período</th>
             <th>Versão</th>
+            <th>Situação</th>
             <th>Demandas</th>
             <th>Atualizado</th>
             <th class="col-acoes">Ações</th>
           </tr>
         </thead>
         <tbody>
-          {#each dossies as dossie (dossie.id)}
+          {#each visiveis as dossie (dossie.id)}
             <tr>
               <td class="cel-titulo">
                 <a class="link-dossie" href={`/dossie/${dossie.id}`}>{dossie.titulo}</a>
@@ -152,6 +162,9 @@
               <td>{dossie.projeto}</td>
               <td>{dossie.periodo}</td>
               <td class="cel-mono">{dossie.versaoAtual}</td>
+              <td class="cel-situacao" class:fechado={dossie.situacao === 'fechado'}>
+                {dossie.situacao === 'fechado' && dossie.fechadoEm ? `Fechado em ${new Date(dossie.fechadoEm).toLocaleDateString('pt-BR')}` : 'Aberto'}
+              </td>
               <td class="cel-mono">{Object.keys(dossie.itens).length}</td>
               <td class="cel-mono">{formatarDataBrDossie(dossie.updatedAt.slice(0, 10))}</td>
               <td class="col-acoes">
@@ -165,6 +178,8 @@
                 </div>
               </td>
             </tr>
+          {:else}
+            <tr><td colspan="8">Nenhum dossiê nesta situação.</td></tr>
           {/each}
         </tbody>
       </table>
@@ -313,6 +328,24 @@
     font-family: var(--font-display);
     font-size: var(--font-size-md);
     color: var(--color-ink);
+  }
+
+  .filtro-situacao :global([role='group'])
+  {
+    box-sizing: content-box;
+    height: var(--size-control);
+  }
+
+  .cel-situacao
+  {
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .cel-situacao.fechado
+  {
+    color: var(--color-ok);
   }
 
   .tabela-container

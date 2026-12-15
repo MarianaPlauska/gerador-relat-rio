@@ -419,9 +419,7 @@
     if (Object.keys(backup).length > 0)
     {
       registrarPasso({ rotulo: resumoAcao, backup });
-      avisoSalvo = `Salvo · ${resumoAcao}`;
-      if (timerToast) clearTimeout(timerToast);
-      timerToast = setTimeout(() => { avisoSalvo = ''; }, 2500);
+      mostrarSalvo(`Salvo · ${resumoAcao}`);
     }
   }
 
@@ -601,6 +599,21 @@
     }
   }
 
+  function mostrarSalvo(texto: string): void
+  {
+    avisoSalvo = texto;
+    if (timerToast) clearTimeout(timerToast);
+    timerToast = setTimeout(() => { avisoSalvo = ''; }, 2500);
+  }
+
+  async function alternarFechamento(): Promise<void>
+  {
+    menuAcoesAberto = false;
+    const fechado = dossie?.situacao === 'fechado';
+    const ok = fechado ? await storeDossie.reabrirDirecionamento() : await storeDossie.fecharDirecionamento();
+    if (ok) mostrarSalvo(fechado ? 'Direcionamento reaberto' : 'Direcionamento fechado e registrado');
+  }
+
   async function restaurar(revisaoId: string): Promise<void>
   {
     if (!confirm('Restaurar o dossiê para o estado desta revisão?')) return;
@@ -700,6 +713,9 @@
           <a class="link-voltar" href="/dossie">Dossiês</a>
           <span class="separador">/</span>
           <span class="texto-meta">{dossie.projeto} · {dossie.versaoAtual}</span>
+          {#if dossie.situacao === 'fechado' && dossie.fechadoEm}
+            <span class="texto-fechado" title={`Por ${dossie.fechadoPor}`}><Icon name="check" /> Fechado em {new Date(dossie.fechadoEm).toLocaleDateString('pt-BR')}</span>
+          {/if}
         </div>
 
         {#if editandoCabecalho}
@@ -739,6 +755,9 @@
           onchange={aoImportarArquivo}
         />
 
+        {#if storeDossie.estado.revisoes.length && dossie.situacao !== 'fechado'}
+          <Button variant="ghost" onclick={alternarFechamento}>Fechar direcionamento</Button>
+        {/if}
         <IconButton label="Auditoria matemática" size="compact" variant="ghost" onclick={() => (gavetaAuditoria = true)}>
           {#snippet icon()}<Icon name="audit" />{/snippet}
         </IconButton>
@@ -753,6 +772,9 @@
               </button>
               <button type="button" role="menuitem" class="item-menu" onclick={() => { gavetaCongelar = true; menuAcoesAberto = false; }}>
                 Congelar revisão
+              </button>
+              <button type="button" role="menuitem" class="item-menu" onclick={alternarFechamento}>
+                {dossie.situacao === 'fechado' ? 'Reabrir direcionamento' : 'Fechar direcionamento'}
               </button>
             </div>
           {/if}
@@ -837,7 +859,9 @@
     {#if avisoTopo}
       <p class="linha-aviso sem-impressao" role="status">
         <span>{avisoTopo}</span>
-        <button type="button" class="link-discreto" onclick={() => (avisoTopo = undefined)}>Fechar</button>
+        <IconButton label="Fechar aviso" size="compact" variant="ghost" onclick={() => (avisoTopo = undefined)}>
+          {#snippet icon()}<Icon name="close" />{/snippet}
+        </IconButton>
       </p>
     {/if}
 
@@ -1540,6 +1564,23 @@
     color: var(--color-muted);
   }
 
+  .linha-aviso :global(.icone[data-size='compact']),
+  .acoes-utilitarias :global(.icone[data-size='compact'])
+  {
+    flex-shrink: 0;
+    width: var(--size-control);
+    height: var(--size-control);
+  }
+
+  .texto-fechado
+  {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
+    color: var(--color-ok);
+    font-variant-numeric: tabular-nums;
+  }
+
   .visao-cena
   {
     display: flex;
@@ -1886,6 +1927,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-8);
+    min-height: var(--size-control);
     padding: var(--space-4);
     border: 0;
     background: transparent;

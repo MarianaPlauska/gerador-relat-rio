@@ -11,7 +11,7 @@
   {
     position: fixed;
     right: var(--space-16);
-    bottom: var(--space-16);
+    bottom: calc(var(--space-48) + var(--space-8));
     z-index: var(--z-status);
     margin: 0;
     padding: var(--space-8) var(--space-12);
