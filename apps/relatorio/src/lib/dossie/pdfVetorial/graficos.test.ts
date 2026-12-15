@@ -47,6 +47,26 @@ describe('pdfVetorial: geradores puros', () =>
     expect(textos(c).some((t) => t.texto.startsWith('Linha tracejada'))).toBe(true);
   });
 
+  it('capacidade: tarefas em 1 coluna à esquerda do corte, sem cortar palavra', () =>
+  {
+    const d = dossie();
+    const titulo = 'Integração completa entre cadastro clínico e agendamento ocupacional das unidades regionais';
+    for (const item of Object.values(d.itens)) item.titulo = titulo;
+    const c = graficoCapacidade(d, 515);
+    const tarefas = textos(c).filter((t) => /^(?:DEV|SST)-\d+ .* h$/.test(t.texto));
+    expect(tarefas.length).toBeGreaterThan(3);
+    expect(new Set(tarefas.map((t) => t.x)).size).toBe(1);
+    expect(new Set(tarefas.map((t) => t.y)).size).toBe(tarefas.length);
+    const cortes = c.prims.flatMap((p) => p.t === 'line' && p.dash?.length && p.x1 > 118 ? [p] : []);
+    for (const t of tarefas)
+    {
+      const corte = cortes.filter((l) => l.y1 < t.y).at(-1)!;
+      expect(t.x + estimarLargura(t.texto, t.tam) / 1.25).toBeLessThanOrEqual(corte.x1);
+      const nome = t.texto.replace(/^\S+ /, '').replace(/ · [\d,]+ h$/, '').replace(/\.\.\.$/, '');
+      expect(`${titulo} `.startsWith(`${nome} `), nome).toBe(true);
+    }
+  });
+
   it('linha do tempo: 2 sub-raias por pessoa e faixa de recesso', () =>
   {
     const d = dossie();

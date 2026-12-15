@@ -32,6 +32,8 @@ function dossieBase(): DossieVivo
   };
 }
 
+const TITULO_LONGO = 'Demanda com um título bastante comprido que precisa ser reduzido sem quebrar nenhuma palavra no meio da coluna do quadro';
+
 async function gerar(preparar: (dossie: DossieVivo) => void = () => undefined, extras: Partial<OpcoesPdfDossie> = {})
 {
   const { jsPDF } = await import('jspdf');
@@ -125,17 +127,32 @@ describe('auditoria do stream PDF', () =>
       const modelo = dossie.itens['DEV-343']!;
       dossie.itens = {};
       dossie.ordemCodigos = [];
-      for (let i = 0; i < quantidade; i++)
+      for (let i = quantidade - 1; i >= 0; i--)
       {
-        const codigo = `DEV-${700 + i}`;
-        dossie.itens[codigo] = { ...modelo, codigo, numeroUnico: 700 + i, titulo: `Demanda com um título bastante comprido para ocupar a linha ${i}` };
+        const codigo = `DEV-${String(95 + i).padStart(3, '0')}`;
+        dossie.itens[codigo] = {
+          ...modelo,
+          codigo,
+          numeroUnico: 95 + i,
+          titulo: TITULO_LONGO,
+          responsavel: EQUIPE_PADRAO_DEV[i % EQUIPE_PADRAO_DEV.length]!.nome,
+          ondaPlanejada: (['DEZ', 'DEZ', 'VIRADA', 'MEIO_JAN', 'Q1'] as const)[i % 5]!,
+        };
         dossie.ordemCodigos.push(codigo);
       }
     }, { secoes: { tabela: true } });
     const daTabela = textosPorPagina.filter((textos) => textos.includes('Tabela completa'));
     expect(daTabela).toHaveLength(1);
-    const linhas = daTabela[0]!.slice(daTabela[0]!.indexOf('Tabela completa') + 1);
-    expect(linhas.filter((t) => /^DEV-7\d\d /.test(t))).toHaveLength(quantidade);
+    const celulas = daTabela[0]!.slice(daTabela[0]!.indexOf('Tabela completa') + 1);
+    expect(celulas.slice(0, 5)).toEqual(['Código', 'Demanda', 'Onda', 'Responsável', 'Horas']);
+    expect(celulas).toHaveLength((quantidade + 1) * 5);
+    const codigos = celulas.filter((_, i) => i >= 5 && i % 5 === 0);
+    expect(codigos).toEqual(Array.from({ length: quantidade }, (_, i) => `DEV-${String(95 + i).padStart(3, '0')}`));
+    for (const titulo of celulas.filter((_, i) => i >= 5 && i % 5 === 1))
+    {
+      expect(titulo).toMatch(/\.\.\.$/);
+      expect(`${TITULO_LONGO} `.startsWith(`${titulo.slice(0, -3)} `), titulo).toBe(true);
+    }
     expect(doc.getNumberOfPages()).toBeLessThanOrEqual(5);
   });
 

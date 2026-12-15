@@ -3,11 +3,11 @@ import { semAcento } from '@supervisao/core';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
 import { gerarDiretrizesPorPessoa, cabeAoResponsavel, type ParecerAgente } from './agenteDecisao.ts';
 import { formatarDataBrDossie } from './parserAvantExpandido.ts';
-import { OPACIDADE_SECUNDARIA, PALETA_IMPRESSAO as P, type Cena } from './pdfVetorial/cena.ts';
+import { OPACIDADE_SECUNDARIA, PALETA_IMPRESSAO as P, truncarPorPalavra, type Cena } from './pdfVetorial/cena.ts';
 import { desenharCena, type FamiliasPdf } from './pdfVetorial/desenharCena.ts';
 import { carregarFontesPdf, registrarFontesPdf, type FontesPdf } from './pdfVetorial/fontesPdf.ts';
 import { cenaMarcaOrbis, graficoCapacidade, graficoGantt, graficoKanban, graficoLinhaTempo } from './pdfVetorial/graficos.ts';
-import { cargaPorPessoaNaJanela, resumirOndas } from './pdfVetorial/ondas.ts';
+import { cargaPorPessoaNaJanela, horasProjetadas, janelasDasOndas, ondaExecutivaDoItem, resumirOndas, ROTULOS_ONDA_EXECUTIVA } from './pdfVetorial/ondas.ts';
 import { motivoDecisaoPdf, tituloLimpoDemanda } from './guiaDossie.ts';
 import { gerarResumoExecutivoPadrao } from './resumoExecutivo.ts';
 import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, ROTULOS_SITUACAO_ITEM, situacaoDoItem, type AlertaAnotacaoDossie, type DossieVivo, type ItemDossie, type ResumoExecutivoDossie } from './typesDossie.ts';
@@ -415,13 +415,57 @@ export function montarPdfDossie(
 
   if (secoes.tabela)
   {
-    const linhasTabela = opcoes.itensOrdenados.filter((item) => !itemForaDaCargaAtiva(item));
-    const alturaLinha = 11;
+    const linhasTabela = opcoes.itensOrdenados
+      .filter((item) => !itemForaDaCargaAtiva(item))
+      .sort((a, b) => a.codigo.localeCompare(b.codigo, 'pt-BR', { numeric: true }));
+    const janelas = janelasDasOndas(dossie);
+    const colunas = [
+      { rotulo: 'Código', largura: 54 },
+      { rotulo: 'Demanda', largura: larguraUtil() - 54 - 76 - 104 - 46 },
+      { rotulo: 'Onda', largura: 76 },
+      { rotulo: 'Responsável', largura: 104 },
+      { rotulo: 'Horas', largura: 46 },
+    ];
     for (const bloco of partirSemViuva(linhasTabela, 60))
     {
-      if (y + 36 + bloco.length * alturaLinha > limiteY()) novaPagina('portrait');
+      if (y + 40 + (bloco.length + 1) * 15 > limiteY()) novaPagina('portrait');
       secao('Tabela completa');
-      for (const item of bloco) escrever(`${item.codigo}  ${textoSeguroPdfDossie(item.titulo).slice(0, 110)}`, { tam: 7.5, apos: 1 });
+      const topoQuadro = y;
+      const alturaLinha = Math.min(15, (limiteY() - topoQuadro) / (bloco.length + 1));
+      const desenharLinha = (celulas: string[], indice: number) =>
+      {
+        const yLinha = topoQuadro + indice * alturaLinha;
+        if (indice % 2 === 0)
+        {
+          opacidade(indice === 0 ? 0.5 : 0.18);
+          doc.setFillColor(P.estrutura);
+          doc.rect(MARGEM, yLinha, larguraUtil(), alturaLinha, 'F');
+          opacidade(1);
+        }
+        fonte(indice === 0 ? 'bold' : 'normal', 7.5);
+        doc.setTextColor(P.tinta);
+        let x = MARGEM;
+        colunas.forEach((coluna, i) =>
+        {
+          const valor = truncarPorPalavra(textoSeguroPdfDossie(celulas[i]), (trecho) => doc.getTextWidth(trecho) <= coluna.largura - 12);
+          const direita = i === colunas.length - 1;
+          doc.text(valor, direita ? x + coluna.largura - 6 : x + 6, yLinha + alturaLinha / 2 + 2.6, direita ? { align: 'right' } : {});
+          x += coluna.largura;
+        });
+      };
+      desenharLinha(colunas.map((coluna) => coluna.rotulo), 0);
+      bloco.forEach((item, i) => desenharLinha([
+        item.codigo,
+        tituloLimpoDemanda(item.titulo),
+        ROTULOS_ONDA_EXECUTIVA[ondaExecutivaDoItem(item, janelas)],
+        item.responsavel.trim() || 'Sem responsável',
+        `${fmt(horasProjetadas(item, dossie))} h`,
+      ], i + 1));
+      y = topoQuadro + (bloco.length + 1) * alturaLinha;
+      doc.setDrawColor(P.estrutura);
+      doc.setLineWidth(0.5);
+      doc.rect(MARGEM, topoQuadro, larguraUtil(), y - topoQuadro, 'S');
+      y += 8;
     }
   }
 

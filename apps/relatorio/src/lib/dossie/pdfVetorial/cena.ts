@@ -69,6 +69,20 @@ export function truncarTexto(texto: string, largura: number, tam: number, peso: 
   return `${corte.trimEnd()}...`;
 }
 
+export function truncarPorPalavra(texto: string, cabe: (trecho: string) => boolean): string
+{
+  if (cabe(texto)) return texto;
+  const palavras = texto.split(' ');
+  while (palavras.length > 1)
+  {
+    palavras.pop();
+    while (palavras.length > 2 && /^(?:a|o|e|de|d[ao]s?|em|n[ao]s?|ao|com|para|por|entre)$/i.test(palavras.at(-1)!)) palavras.pop();
+    const trecho = `${palavras.join(' ').replace(/[\s,;:/(·-]+$/, '')}...`;
+    if (cabe(trecho)) return trecho;
+  }
+  return `${palavras[0]}...`;
+}
+
 export function quebrarTexto(texto: string, largura: number, tam: number, maxLinhas: number, peso: 'normal' | 'bold' = 'normal'): string[]
 {
   const palavras = limparTextoCena(texto).split(' ').filter(Boolean);

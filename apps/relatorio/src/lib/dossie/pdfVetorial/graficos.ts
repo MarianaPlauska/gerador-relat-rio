@@ -9,6 +9,7 @@ import {
   OPACIDADE_SECUNDARIA,
   PALETA_IMPRESSAO as P,
   quebrarTexto,
+  truncarPorPalavra,
   truncarTexto,
   type Cena,
   type CorImpressao,
@@ -143,7 +144,8 @@ export function graficoCapacidade(dossie: DossiePdf, largura = 515): Cena
     prims.push({ t: 'rect', x: x(p.capacidadePlanejavel), y: yBarra, w: x(p.capacidadeTotal) - x(p.capacidadePlanejavel), h: hBarra, fill: P.estrutura, op: 0.55 });
 
     let acumulado = 0;
-    const colTarefa = (largura - colNome) / 2;
+    const xCorte = x(p.capacidadePlanejavel);
+    const larguraTarefa = (p.capacidadePlanejavel > 0 ? xCorte : largura) - colNome - 12;
     p.blocos.forEach((bloco, idx) =>
     {
       const ini = acumulado;
@@ -164,17 +166,16 @@ export function graficoCapacidade(dossie: DossiePdf, largura = 515): Cena
         prims.push(texto(x(ini) + 3, yBarra + hBarra / 2 + 2.2, bloco.codigo, 6.2, { peso: 'bold', fonte: 'mono', cor: P.fundo }));
       }
 
-      const xTarefa = colNome + (idx % 2) * colTarefa;
-      const yTarefa = yBarra + hBarra + 13 + Math.floor(idx / 2) * alturaTarefa;
+      const yTarefa = yBarra + hBarra + 13 + idx * alturaTarefa;
       const horasTarefa = ` · ${fmt(bloco.horas)} h`;
-      // estimarLargura superestima a fonte em cerca de 15%.
-      const larguraTitulo = (colTarefa - 20) * 1.12 - estimarLargura(horasTarefa, 7);
-      const nomeTarefa = `${bloco.codigo} ${tituloLimpoDemanda(dossie.itens[bloco.codigo]?.titulo ?? '')}`;
-      prims.push({ t: 'rect', x: xTarefa, y: yTarefa - 5, w: 5, h: 5, fill: fim > p.capacidadePlanejavel ? P.estouro : corBase });
-      prims.push(texto(xTarefa + 8, yTarefa, `${truncarTexto(nomeTarefa, larguraTitulo, 7)}${horasTarefa}`, 7));
+      // estimarLargura superestima a fonte em cerca de 25%.
+      const larguraTitulo = larguraTarefa * 1.25 - estimarLargura(horasTarefa, 7);
+      const nomeTarefa = limparTextoCena(`${bloco.codigo} ${tituloLimpoDemanda(dossie.itens[bloco.codigo]?.titulo ?? '')}`);
+      const nomeCurto = truncarPorPalavra(nomeTarefa, (trecho) => estimarLargura(trecho, 7) <= larguraTitulo);
+      prims.push({ t: 'rect', x: colNome, y: yTarefa - 5, w: 5, h: 5, fill: fim > p.capacidadePlanejavel ? P.estouro : corBase });
+      prims.push(texto(colNome + 8, yTarefa, `${nomeCurto}${horasTarefa}`, 7));
     });
 
-    const xCorte = x(p.capacidadePlanejavel);
     prims.push({ t: 'line', x1: xCorte, y1: yBarra - 3, x2: xCorte, y2: yBarra + hBarra + 3, stroke: P.tinta, sw: 1, dash: [3, 2] });
     const rotuloCorte = `Corte ${100 - reserva}%: ${fmt(p.capacidadePlanejavel)} h`;
     const largRotulo = estimarLargura(rotuloCorte, 6.6);
@@ -185,7 +186,7 @@ export function graficoCapacidade(dossie: DossiePdf, largura = 515): Cena
     const xValor = largura - colValor + 10;
     prims.push(texto(xValor, yBarra + 7, `${fmt(p.horas)} h de ${fmt(p.capacidadePlanejavel)} h`, 8.4, { peso: 'bold' }));
     prims.push(texto(xValor, yBarra + 17, `${p.ocupacaoPct}% do planejável`, 7.2, { cor: corPct, peso: corPct === P.tinta ? 'normal' : 'bold' }));
-    yPessoa += alturaLinha + Math.ceil(p.blocos.length / 2) * alturaTarefa;
+    yPessoa += alturaLinha + p.blocos.length * alturaTarefa;
   }
 
   const yLegenda = yPessoa + 6;
