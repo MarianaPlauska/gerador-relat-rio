@@ -7,10 +7,10 @@ import { OPACIDADE_SECUNDARIA, PALETA_IMPRESSAO as P, type Cena } from './pdfVet
 import { desenharCena, type FamiliasPdf } from './pdfVetorial/desenharCena.ts';
 import { carregarFontesPdf, registrarFontesPdf, type FontesPdf } from './pdfVetorial/fontesPdf.ts';
 import { cenaMarcaOrbis, graficoCapacidade, graficoGantt, graficoKanban, graficoLinhaTempo } from './pdfVetorial/graficos.ts';
-import { cargaPorPessoaNaJanela, resumirOndas, ROTULOS_ONDA_EXECUTIVA } from './pdfVetorial/ondas.ts';
-import { tituloLimpoDemanda } from './guiaDossie.ts';
+import { cargaPorPessoaNaJanela, resumirOndas } from './pdfVetorial/ondas.ts';
+import { motivoDecisaoPdf, tituloLimpoDemanda } from './guiaDossie.ts';
 import { gerarResumoExecutivoPadrao } from './resumoExecutivo.ts';
-import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, ROTULOS_SITUACAO_ITEM, situacaoDoItem, type AlertaAnotacaoDossie, type DossieVivo, type ItemDossie } from './typesDossie.ts';
+import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, ROTULOS_SITUACAO_ITEM, situacaoDoItem, type AlertaAnotacaoDossie, type DossieVivo, type ItemDossie, type ResumoExecutivoDossie } from './typesDossie.ts';
 
 export const AUTORA_DOSSIE = 'Mariana Coutinho';
 
@@ -86,6 +86,7 @@ export interface OpcoesPdfDossie
   dossie: DossieVivo;
   parecer: ParecerAgente;
   resumoExibido: string;
+  resumoExecutivo?: ResumoExecutivoDossie;
   itensOrdenados: ItemDossie[];
   profundidade: 'diretoria' | 'completa';
   secoes?: Partial<SecoesPdfDossie>;
@@ -323,7 +324,7 @@ export function montarPdfDossie(
     fazer: acaoDe(onda.onda),
     tarefa: `${item.codigo} ${tituloLimpoDemanda(item.titulo)}`,
     prazo: formatarDataBrDossie(item.vencimento).slice(0, 5) || 'Sem data',
-    motivo: item.notaDecisao || `Planejada para ${ROTULOS_ONDA_EXECUTIVA[onda.onda]}`,
+    motivo: motivoDecisaoPdf(item.notaDecisao, onda.onda),
   }))).slice(0, 8);
   const colunasDecisao = [0, 58, 262, 320];
   const cabecalhoDecisao = ['O que fazer', 'Tarefa AVANT', 'Novo prazo', 'Motivo'];
@@ -349,7 +350,7 @@ export function montarPdfDossie(
   }
 
   secao('Plano de ação');
-  const plano = gerarResumoExecutivoPadrao(dossie);
+  const plano = opcoes.resumoExecutivo ?? gerarResumoExecutivoPadrao(dossie);
   const metade = larguraUtil() / 2;
   const parteA = plano.regrasOperacao.protecao.slice(0, 4);
   const parteB = plano.regrasOperacao.suporteAlinhamento.slice(0, 4);
@@ -374,17 +375,12 @@ export function montarPdfDossie(
   };
   y = Math.max(escreverParte(parteA, MARGEM), escreverParte(parteB, MARGEM + metade + 8)) + 4;
 
-  const confirmacoes = plano.confirmacoesGestao.slice(0, 3);
-  const alturaConfirmacoes = 28 + confirmacoes.length * 12;
-  if (y + alturaConfirmacoes > limiteY() && confirmacoes.length <= 3 && limiteY() - y >= 20)
+  const confirmacoes = plano.ocultarConfirmacoesPdf ? [] : plano.confirmacoesGestao.filter((item) => textoSeguroPdfDossie(item));
+  if (confirmacoes.length)
   {
-    escrever('Confirmações pendentes da gestão', { tam: 9, peso: 'bold', apos: 1 });
-  }
-  else secao('Confirmações pendentes da gestão');
-  for (const item of confirmacoes)
-  {
-    const frase = (doc.splitTextToSize(textoSeguroPdfDossie(item), larguraUtil()) as string[])[0] ?? '';
-    escrever(frase, { tam: 8.2, apos: 1 });
+    garantir(36 + confirmacoes.length * 12);
+    secao('Confirmações pendentes da gestão');
+    for (const item of confirmacoes) escrever(item, { tam: 8.2, apos: 1 });
   }
 
   const inativos = opcoes.itensOrdenados.filter((item) => itemCanceladoOuProrrogado(item));
@@ -420,19 +416,12 @@ export function montarPdfDossie(
   if (secoes.tabela)
   {
     const linhasTabela = opcoes.itensOrdenados.filter((item) => !itemForaDaCargaAtiva(item));
-    if (linhasTabela.length <= 3)
+    const alturaLinha = 11;
+    for (const bloco of partirSemViuva(linhasTabela, 60))
     {
+      if (y + 36 + bloco.length * alturaLinha > limiteY()) novaPagina('portrait');
       secao('Tabela completa');
-      for (const item of linhasTabela) escrever(`${item.codigo}  ${textoSeguroPdfDossie(item.titulo).slice(0, 70)}`, { tam: 8, apos: 1 });
-    }
-    else
-    {
-      for (const bloco of partirSemViuva(linhasTabela, 16))
-      {
-        novaPagina('portrait');
-        secao('Tabela completa');
-        for (const item of bloco) escrever(`${item.codigo}  ${textoSeguroPdfDossie(item.titulo).slice(0, 70)}`, { tam: 8, apos: 1 });
-      }
+      for (const item of bloco) escrever(`${item.codigo}  ${textoSeguroPdfDossie(item.titulo).slice(0, 110)}`, { tam: 7.5, apos: 1 });
     }
   }
 

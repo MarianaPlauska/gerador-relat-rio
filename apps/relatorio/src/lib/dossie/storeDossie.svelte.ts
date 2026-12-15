@@ -855,6 +855,7 @@ class StoreDossieVivo
     const higienizado: ResumoExecutivoDossie = {
       resumoDireto: limparTexto(resumo.resumoDireto).replace(/[—–]/g, '-'),
       confirmacoesGestao: resumo.confirmacoesGestao.map((linha) => limparTexto(linha).replace(/[—–]/g, '-')).filter(Boolean),
+      ...(resumo.ocultarConfirmacoesPdf ? { ocultarConfirmacoesPdf: true } : {}),
       regrasOperacao: {
         protecao: resumo.regrasOperacao.protecao.map((linha) => limparTexto(linha).replace(/[—–]/g, '-')).filter(Boolean),
         suporteAlinhamento: resumo.regrasOperacao.suporteAlinhamento.map((linha) => limparTexto(linha).replace(/[—–]/g, '-')).filter(Boolean),

@@ -33,6 +33,7 @@ export function montarPdfResumoExecutivo(
     dossie,
     parecer,
     resumoExibido: resumo.resumoDireto,
+    resumoExecutivo: resumo,
     itensOrdenados: dossie.ordemCodigos.map((codigo) => dossie.itens[codigo]).filter((item): item is NonNullable<typeof item> => Boolean(item)),
     profundidade: 'diretoria',
     ...(secoes ? { secoes } : {}),

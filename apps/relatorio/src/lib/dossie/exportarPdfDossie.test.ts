@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { gerarResumoExecutivoPadrao } from './resumoExecutivo.ts';
 import { gerarParecerAgente } from './agenteDecisao.ts';
-import { gerarNomeArquivoPdfDossie, montarPdfDossie, partirSemViuva, textoSeguroPdfDossie } from './exportarPdfDossie.ts';
+import { gerarNomeArquivoPdfDossie, montarPdfDossie, partirSemViuva, SECOES_PDF_PADRAO, textoSeguroPdfDossie, type OpcoesPdfDossie } from './exportarPdfDossie.ts';
 import { criarItensBaselineDevKitu } from './parserAvantExpandido.ts';
 import { ARQUIVOS_FONTE_PDF, bytesParaBase64, problemasDaCena, type FontesPdf } from './pdfVetorial/index.ts';
 import { EQUIPE_PADRAO_DEV, PARAMETROS_SIMULACAO_PADRAO, type DossieVivo } from './typesDossie.ts';
@@ -31,7 +32,7 @@ function dossieBase(): DossieVivo
   };
 }
 
-async function gerar(preparar: (dossie: DossieVivo) => void = () => undefined)
+async function gerar(preparar: (dossie: DossieVivo) => void = () => undefined, extras: Partial<OpcoesPdfDossie> = {})
 {
   const { jsPDF } = await import('jspdf');
   const dossie = dossieBase();
@@ -43,6 +44,7 @@ async function gerar(preparar: (dossie: DossieVivo) => void = () => undefined)
     resumoExibido: 'Dezembro passa do teto seguro — decisão hoje.',
     itensOrdenados: dossie.ordemCodigos.map((c) => dossie.itens[c]!),
     profundidade: 'completa',
+    ...extras,
   }, false);
 }
 
@@ -113,6 +115,50 @@ describe('auditoria do stream PDF', () =>
     expect(decisoes.filter((t) => /^(?:DEV|SST)-(\d+) Nome\1$/.test(t)).length).toBeGreaterThan(3);
     expect(textos).toContain('cerca de 7 dias');
     expect(textos).toContain('cerca de 6 dias');
+  });
+
+  it.each([27, 35])('Tabela completa com %i demandas ocupa 1 página e o PDF fica em até 5', async (quantidade) =>
+  {
+    expect(SECOES_PDF_PADRAO.tabela).toBe(false);
+    const { doc, textosPorPagina } = await gerar((dossie) =>
+    {
+      const modelo = dossie.itens['DEV-343']!;
+      dossie.itens = {};
+      dossie.ordemCodigos = [];
+      for (let i = 0; i < quantidade; i++)
+      {
+        const codigo = `DEV-${700 + i}`;
+        dossie.itens[codigo] = { ...modelo, codigo, numeroUnico: 700 + i, titulo: `Demanda com um título bastante comprido para ocupar a linha ${i}` };
+        dossie.ordemCodigos.push(codigo);
+      }
+    }, { secoes: { tabela: true } });
+    const daTabela = textosPorPagina.filter((textos) => textos.includes('Tabela completa'));
+    expect(daTabela).toHaveLength(1);
+    const linhas = daTabela[0]!.slice(daTabela[0]!.indexOf('Tabela completa') + 1);
+    expect(linhas.filter((t) => /^DEV-7\d\d /.test(t))).toHaveLength(quantidade);
+    expect(doc.getNumberOfPages()).toBeLessThanOrEqual(5);
+  });
+
+  it('confirmações da gestão seguem a edição e somem quando vazias ou ocultas', async () =>
+  {
+    const titulo = 'Confirmações pendentes da gestão';
+    const base = gerarResumoExecutivoPadrao(dossieBase());
+    const { textos } = await gerar(undefined, { resumoExecutivo: { ...base, confirmacoesGestao: ['Fechar data com o Marzano.'] } });
+    expect(textos).toContain(titulo);
+    expect(textos).toContain('Fechar data com o Marzano.');
+    expect((await gerar(undefined, { resumoExecutivo: { ...base, confirmacoesGestao: [] } })).textos).not.toContain(titulo);
+    expect((await gerar(undefined, { resumoExecutivo: { ...base, ocultarConfirmacoesPdf: true } })).textos).not.toContain(titulo);
+  });
+
+  it('motivo da página 4 não repete a anotação crua da reunião', async () =>
+  {
+    const { textos } = await gerar((dossie) =>
+    {
+      for (const item of Object.values(dossie.itens)) item.notaDecisao = 'Anotação da gestão: "Douglas: DEV-045 (Vacinas) COLOCAR PARA FIM DE JANEIRO".';
+    });
+    const texto = textos.join(' ');
+    expect(texto).not.toMatch(/Anotação da gestão|COLOCAR PARA/);
+    expect(texto).toContain('conforme alinhamento da gestão');
   });
 
   it('lista cancelados e prorrogados com a situação', async () =>

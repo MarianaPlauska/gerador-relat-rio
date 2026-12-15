@@ -157,6 +157,7 @@ export interface ResumoExecutivoDossie
 {
   resumoDireto: string;
   confirmacoesGestao: string[];
+  ocultarConfirmacoesPdf?: boolean;
   regrasOperacao: { protecao: string[]; suporteAlinhamento: string[] };
   atualizadoManualmente: boolean;
 }

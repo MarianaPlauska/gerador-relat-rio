@@ -1,3 +1,4 @@
+import { ROTULOS_ONDA_EXECUTIVA, type OndaExecutiva } from './pdfVetorial/ondas.ts';
 import type { ItemDossie } from './typesDossie.ts';
 
 export function iconeConclusao(concluida: boolean): 'check' | 'undo'
@@ -31,6 +32,23 @@ export function motivoLimpoCard(motivo: string | undefined): string | undefined
   if (!motivo) return undefined;
   if (/\*\*|colocar para|meio de |fim de |anotação da gestão/i.test(motivo) || motivo.length > 48) return undefined;
   return motivo;
+}
+
+const DESTINO_POR_ONDA: Record<OndaExecutiva, string> = {
+  DEZ: 'Mantido na janela atual',
+  VIRADA: 'Realocado para a virada do ano',
+  MEIO_JAN: 'Realocado para janeiro',
+  Q1: 'Realocado para o 1º trimestre',
+};
+
+export function motivoDecisaoPdf(nota: string | undefined, onda: OndaExecutiva): string
+{
+  const texto = nota?.trim();
+  if (!texto) return `Planejada para ${ROTULOS_ONDA_EXECUTIVA[onda]}`;
+  const coladoDaReuniao = /anotação da gestão|diretriz da supervisão|\*\*/i.test(texto)
+    || /^[\p{L} ]+:\s*(?:DEV|SST)[-\s]?\d/u.test(texto)
+    || /\p{Lu}{4,}(?:\s+\p{Lu}{2,}){2,}/u.test(texto);
+  return coladoDaReuniao ? `${DESTINO_POR_ONDA[onda]} conforme alinhamento da gestão` : texto;
 }
 
 export function textoGuia(consulta: string, quantidade: number): string

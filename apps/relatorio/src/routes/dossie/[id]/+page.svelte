@@ -166,6 +166,7 @@
         dossie,
         parecer,
         resumoExibido: resumoDiretoria?.resumoDireto || resumoExibido,
+        ...(resumoDiretoria ? { resumoExecutivo: resumoDiretoria } : {}),
         itensOrdenados,
         profundidade: 'diretoria',
         secoes: $state.snapshot(secoesPdf),
@@ -1283,7 +1284,7 @@
         <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.kanban} /> Kanban por onda</label>
         <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.inativos} /> Cancelados e prorrogados ({itensInativos.length})</label>
         <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.diretrizes} /> Diretrizes</label>
-        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.tabela} /> Lista de demandas</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.tabela} /> Tabela completa</label>
         <Button size="compact" variant="primary" disabled={exportandoPdf} onclick={exportarPdf}>{exportandoPdf ? 'Baixando...' : 'Baixar PDF'}</Button>
       </div>
       <PreviaPdfDossie opcoes={opcoesPdf} />
