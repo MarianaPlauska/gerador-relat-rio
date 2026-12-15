@@ -152,7 +152,7 @@
         </thead>
         <tbody>
           {#each visiveis as dossie (dossie.id)}
-            <tr>
+            <tr class:em-off={dossie.situacao === 'fechado'}>
               <td class="cel-titulo">
                 <a class="link-dossie" href={`/dossie/${dossie.id}`}>{dossie.titulo}</a>
                 {#if dossie.rotuloVersaoAtual}
@@ -162,7 +162,7 @@
               <td>{dossie.projeto}</td>
               <td>{dossie.periodo}</td>
               <td class="cel-mono">{dossie.versaoAtual}</td>
-              <td class="cel-situacao" class:fechado={dossie.situacao === 'fechado'}>
+              <td class="cel-situacao">
                 {dossie.situacao === 'fechado' && dossie.fechadoEm ? `Fechado em ${new Date(dossie.fechadoEm).toLocaleDateString('pt-BR')}` : 'Aberto'}
               </td>
               <td class="cel-mono">{Object.keys(dossie.itens).length}</td>
@@ -343,9 +343,9 @@
     white-space: nowrap;
   }
 
-  .cel-situacao.fechado
+  .em-off
   {
-    color: var(--color-ok);
+    opacity: 0.55;
   }
 
   .tabela-container

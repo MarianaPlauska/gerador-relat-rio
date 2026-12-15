@@ -149,6 +149,7 @@
   });
 
   const dossie = $derived(storeDossie.estado.ativo);
+  const fechado = $derived(dossie?.situacao === 'fechado');
   const itensOrdenados = $derived(storeDossie.itensOrdenados);
   const itensPorOnda = $derived(storeDossie.itensPorOnda);
   const itensInativos = $derived(itensOrdenados.filter((item) => itemCanceladoOuProrrogado(item)));
@@ -295,7 +296,7 @@
 
   function atalhoTeclado(evento: KeyboardEvent): void
   {
-    if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
+    if (fechado || evento.ctrlKey || evento.metaKey || evento.altKey) return;
     if (evento.key.toLowerCase() !== 'e') return;
     const alvo = evento.target;
     if (alvo instanceof HTMLElement)
@@ -609,9 +610,12 @@
   async function alternarFechamento(): Promise<void>
   {
     menuAcoesAberto = false;
-    const fechado = dossie?.situacao === 'fechado';
-    const ok = fechado ? await storeDossie.reabrirDirecionamento() : await storeDossie.fecharDirecionamento();
-    if (ok) mostrarSalvo(fechado ? 'Direcionamento reaberto' : 'Direcionamento fechado e registrado');
+    editandoCabecalho = false;
+    busca = '';
+    avisoTopo = undefined;
+    const retomar = fechado;
+    const ok = retomar ? await storeDossie.reabrirDirecionamento() : await storeDossie.fecharDirecionamento();
+    if (ok) mostrarSalvo(retomar ? 'Diretrizes retomadas' : 'Direcionamento fechado e registrado');
   }
 
   async function restaurar(revisaoId: string): Promise<void>
@@ -708,7 +712,7 @@
   {:else}
     <!-- Topo discreto de navegacao e utilitarios (no maximo 1 botao primary em toda a tela) -->
     <header class="topo-documento">
-      <div class="identificacao-doc">
+      <div class="identificacao-doc" class:em-off={fechado}>
         <div class="trilha-doc sem-impressao">
           <a class="link-voltar" href="/dossie">Dossiês</a>
           <span class="separador">/</span>
@@ -738,6 +742,9 @@
       </div>
 
       <div class="acoes-utilitarias sem-impressao">
+        {#if fechado}
+          <Button variant="primary" onclick={alternarFechamento}>Retomar diretrizes</Button>
+        {:else}
         <label class="busca-guia">
           <span>Busca / guia</span>
           <input
@@ -755,7 +762,7 @@
           onchange={aoImportarArquivo}
         />
 
-        {#if storeDossie.estado.revisoes.length && dossie.situacao !== 'fechado'}
+        {#if storeDossie.estado.revisoes.length}
           <Button variant="ghost" onclick={alternarFechamento}>Fechar direcionamento</Button>
         {/if}
         <IconButton label="Auditoria matemática" size="compact" variant="ghost" onclick={() => (gavetaAuditoria = true)}>
@@ -774,11 +781,12 @@
                 Congelar revisão
               </button>
               <button type="button" role="menuitem" class="item-menu" onclick={alternarFechamento}>
-                {dossie.situacao === 'fechado' ? 'Reabrir direcionamento' : 'Fechar direcionamento'}
+                Fechar direcionamento
               </button>
             </div>
           {/if}
         </div>
+        {/if}
         <IconButton label="Prévia e exportação do PDF" size="compact" variant="ghost" onclick={() => (gavetaPdf = true)}>
           {#snippet icon()}<Icon name="pdf" />{/snippet}
         </IconButton>
@@ -793,6 +801,7 @@
       <p class="mensagem-erro sem-impressao" role="alert">{storeDossie.estado.erro}</p>
     {/if}
 
+    <div class="corpo-dossie" class:em-off={fechado} inert={fechado}>
     <div class="linha-parametros">
       <ParametrosDossie
         parametros={dossie.parametros}
@@ -1293,6 +1302,7 @@
         </div>
       </details>
     </div>
+    </div>
   {/if}
 </main>
 
@@ -1402,6 +1412,23 @@
     flex-direction: column;
     gap: var(--space-12);
     overflow-x: hidden;
+  }
+
+  .corpo-dossie
+  {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-12);
+    min-width: 0;
+  }
+
+  @media screen
+  {
+    .em-off
+    {
+      filter: grayscale(1);
+      opacity: 0.4;
+    }
   }
 
   .mes-janela
