@@ -217,3 +217,59 @@ export async function tratarPedidoSunfy(
   const lote = await enviarLoteParaSunFy(itens, config, buscar);
   return { status: 200, corpo: { ok: true, ...lote } };
 }
+
+export interface AmbienteSinalSunfy extends AmbienteSunfy
+{
+  SUNFY_SINAL_URL?: string | undefined;
+}
+
+export interface SinalSunfy
+{
+  semana: string;
+  semanaPesada: boolean;
+  motivos: string[];
+}
+
+export interface PayloadSinalSunfy
+{
+  user_id: string;
+  source: 'orbis';
+  type: 'semana_pesada';
+  week: string;
+  semanaPesada: boolean;
+  reasons: string[];
+}
+
+function sinalValido(entrada: unknown): SinalSunfy | undefined
+{
+  const s = entrada as Partial<SinalSunfy> | undefined;
+  if (!s || typeof s.semanaPesada !== 'boolean' || typeof s.semana !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s.semana)) return undefined;
+  const motivos = Array.isArray(s.motivos) ? s.motivos.filter((m): m is string => typeof m === 'string').slice(0, 10) : [];
+  return { semana: s.semana, semanaPesada: s.semanaPesada, motivos };
+}
+
+export function montarPayloadSinal(sinal: SinalSunfy, userId: string): PayloadSinalSunfy
+{
+  return { user_id: userId, source: 'orbis', type: 'semana_pesada', week: sinal.semana, semanaPesada: sinal.semanaPesada, reasons: sinal.motivos };
+}
+
+export async function tratarSinalSunfy(
+  entrada: unknown,
+  env: AmbienteSinalSunfy,
+  buscar: typeof fetch = fetch,
+): Promise<{ status: number; corpo: Record<string, unknown> }>
+{
+  const faltando = (['SUNFY_SINAL_URL', 'SUNFY_USER_ID', 'SUNFY_WEBHOOK_SECRET'] as const).filter((nome) => !env[nome]?.trim());
+  if (faltando.length) return { status: 503, corpo: { ok: false, erro: `SunFy não recebe o sinal ainda. Falta definir: ${faltando.join(', ')}.`, faltando } };
+  const sinal = sinalValido(entrada);
+  if (!sinal) return { status: 400, corpo: { ok: false, erro: 'Envie { semana: "AAAA-MM-DD", semanaPesada: true|false, motivos: [...] }.' } };
+  const segredo = env.SUNFY_WEBHOOK_SECRET!.trim();
+  const corpo = JSON.stringify(montarPayloadSinal(sinal, env.SUNFY_USER_ID!.trim()));
+  const resposta = await buscar(env.SUNFY_SINAL_URL!.trim(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${segredo}`, 'X-Webhook-Signature': assinar(corpo, segredo) },
+    body: corpo,
+  });
+  if (!resposta.ok) return { status: 502, corpo: { ok: false, erro: `SunFy respondeu ${resposta.status}.` } };
+  return { status: 200, corpo: { ok: true, semanaPesada: sinal.semanaPesada } };
+}

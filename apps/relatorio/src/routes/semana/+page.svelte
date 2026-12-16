@@ -35,6 +35,7 @@
   import GavetasSaida from './GavetasSaida.svelte';
   import Planejar from './Planejar.svelte';
   import Radar from './Radar.svelte';
+  import TermometroAcordos from './TermometroAcordos.svelte';
 
   let dados = $state<Dados>(carregar());
   $effect(() =>
@@ -434,6 +435,8 @@
   </section>
 
   <PulsoSemana analise={pulso} />
+
+  <TermometroAcordos {dados} {semana} cards={cardsComEtapas} {gov} {hoje} />
 
   <Tabs
     label="Etapas da semana"

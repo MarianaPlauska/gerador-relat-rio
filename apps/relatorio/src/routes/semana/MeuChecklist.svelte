@@ -5,6 +5,8 @@
   import { lerSessao } from '#lib/sessao.ts';
   import { dataCurta } from '#lib/semana.ts';
   import { slotsAtivos } from '#lib/semana/matrizSemana.ts';
+  import { avaliarSemanaPesada, ehCritico } from '#lib/semana/acordos.ts';
+  import { configDe } from '#lib/fluxo/motorFluxo.ts';
   import { Button, Icon, Input, MetricBar } from '#lib/ui/index.ts';
   import { horasDaDemanda, nomeDoDono } from '#lib/visao.ts';
 
@@ -163,6 +165,42 @@
     }
   }
 
+  const config = $derived(configDe(dados.fluxo));
+  const semanaPesada = $derived(avaliarSemanaPesada({
+    semana,
+    ocupacaoPct: capacidade > 0 ? (usado / capacidade) * 100 : 0,
+    horasSuporte: horasInter,
+    bufferSuporteH: Math.round(capacidade * ((pessoa ? config.bufferPorPessoa[pessoa.id] : undefined) ?? config.bufferPct)) / 100,
+    criticosAbertos: pendentes.filter(ehCritico).length,
+  }));
+  let avisoSinal = $state('');
+  let ultimaTentativa = '';
+
+  // só manda quando o estado muda; semana leve sem sinal anterior não precisa avisar
+  $effect(() =>
+  {
+    if (primeiroNome !== 'mariana') return;
+    const { semana: chaveSemana, pesada, motivos } = semanaPesada;
+    const chave = `orbis-sunfy-sinal:${chaveSemana}`;
+    const enviado = localStorage.getItem(chave);
+    const tentativa = `${chaveSemana}:${pesada}`;
+    if (enviado === String(pesada) || (enviado === null && !pesada) || ultimaTentativa === tentativa) return;
+    ultimaTentativa = tentativa;
+    fetch('/api/sunfy/sinal', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ semana: chaveSemana, semanaPesada: pesada, motivos }),
+    })
+      .then(async (resposta) =>
+      {
+        const corpo = await resposta.json().catch(() => ({})) as { erro?: string };
+        if (!resposta.ok) { avisoSinal = corpo.erro || `SunFy indisponível (${resposta.status}).`; return; }
+        localStorage.setItem(chave, String(pesada));
+        avisoSinal = pesada ? 'SunFy avisado: modo proteção.' : 'SunFy avisado: semana voltou ao normal.';
+      })
+      .catch(() => { avisoSinal = 'Sem conexão com o servidor do OrbisOS.'; });
+  });
+
   function remover(id: string)
   {
     const g = garantir();
@@ -185,6 +223,11 @@
     {/if}
   </header>
   <MetricBar label="Planejado + intercorrências / capacidade útil" used={usado} capacity={capacidade} />
+  {#if semanaPesada.pesada}
+    <p class="pesada" role="status">Semana pesada: {semanaPesada.motivos.join(', ')}.{#if primeiroNome === 'mariana' && avisoSinal} {avisoSinal}{/if}</p>
+  {:else if primeiroNome === 'mariana' && avisoSinal}
+    <p class="aviso" role="status">{avisoSinal}</p>
+  {/if}
 
   {#if acoesDoDia.length}
     <section class="dia" aria-label="Ação do dia">
@@ -284,6 +327,13 @@
   .aviso
   {
     color: var(--color-muted);
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .pesada
+  {
+    margin: 0;
+    color: var(--color-warn);
     font-size: var(--font-size-sm);
     font-variant-numeric: tabular-nums;
   }
