@@ -43,6 +43,9 @@
   } from '#lib/dossie/index.ts';
   import ReguaCargaBlocos from '#lib/dossie/ReguaCargaBlocos.svelte';
   import AuditoriaMatematica from '#lib/dossie/AuditoriaMatematica.svelte';
+  import RadarInteligencia from '#lib/inteligencia/RadarInteligencia.svelte';
+  import { segundaDaSemana } from '@supervisao/core';
+  import { carregar } from '#lib/armazenamento.ts';
   import CenaSvg from '#lib/dossie/CenaSvg.svelte';
   import PainelAnotacoesGestao from '#lib/dossie/PainelAnotacoesGestao.svelte';
   import { analisarAnotacoesGestao } from '#lib/inteligencia/parserAnotacoesGestao.ts';
@@ -1340,6 +1343,7 @@
 <SideDrawer bind:open={gavetaAuditoria} title="Auditoria matemática">
   {#if dossie}
     <AuditoriaMatematica {dossie} />
+    <RadarInteligencia dados={carregar()} projeto={dossie.projeto} semana={segundaDaSemana(dossie.dataReferencia)} hoje={dossie.dataReferencia} />
   {/if}
 </SideDrawer>
 

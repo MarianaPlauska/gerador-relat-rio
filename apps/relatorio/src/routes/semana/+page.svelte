@@ -13,6 +13,7 @@
   import { consolidarMemoriaProjeto, migrarMemoriaLocal } from '#lib/previsao/memoriaHistorica.ts';
   import { montarMotorProbabilistico } from '#lib/previsao/motorProbabilistico.ts';
   import PrevisaoOndas from '#lib/previsao/PrevisaoOndas.svelte';
+  import RadarInteligencia from '#lib/inteligencia/RadarInteligencia.svelte';
   import { retornosItens, retornosResumo, sincronizarRetornosComDados, type ItemRetornoSemana } from '#lib/retornosResumo.svelte.ts';
   import { dossieDaFila } from '#lib/dossie/dossieDaFila.ts';
   import { gerarParecerAgente } from '#lib/dossie/agenteDecisao.ts';
@@ -790,6 +791,7 @@
           />
         {/if}
       </section>
+      <RadarInteligencia {dados} {projeto} {semana} {hoje} />
     </section>
   {:else if aba === 'matriz'}
     <MatrizSemana {dados} {semana} {projeto} {cards} {pessoas} {hoje} {garantirGov} {publicarGov} {gravarAgora} />
