@@ -3,7 +3,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { organizar, proporMeta, redigirDiretoria } from '../../api/ia/nucleo.mjs';
-import { tratarPedidoSunfy } from './src/lib/server/sunfySync.ts';
+import { tratarPedidoSunfy } from '../../api/_lib/sunfySync.ts';
 
 const raizRepositorio = fileURLToPath(new URL('../..', import.meta.url));
 

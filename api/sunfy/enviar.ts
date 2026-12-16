@@ -1,4 +1,4 @@
-import { tratarPedidoSunfy } from '../../apps/relatorio/src/lib/server/sunfySync';
+import { tratarPedidoSunfy } from '../_lib/sunfySync';
 
 type Pedido =
 {

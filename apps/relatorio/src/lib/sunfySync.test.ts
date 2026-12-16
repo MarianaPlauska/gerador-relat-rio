@@ -9,7 +9,7 @@ import {
   montarPedido,
   tratarPedidoSunfy,
   vencimentoDe,
-} from './sunfySync.ts';
+} from '../../../../api/_lib/sunfySync.ts';
 
 const config = { url: SUNFY_INGEST_PADRAO, userId: 'usuario-1', segredo: 'segredo-teste' };
 
