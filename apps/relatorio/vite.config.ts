@@ -1,7 +1,18 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig, type Plugin } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { organizar, proporMeta, redigirDiretoria } from '../../api/ia/nucleo.mjs';
+import { tratarPedidoSunfy } from './src/lib/server/sunfySync.ts';
+
+const raizRepositorio = fileURLToPath(new URL('../..', import.meta.url));
+
+async function enviarSunfyDev(entrada: unknown): Promise<unknown>
+{
+  const { status, corpo } = await tratarPedidoSunfy(entrada, { ...process.env, ...loadEnv('development', raizRepositorio, 'SUNFY_') });
+  if (status !== 200) throw Object.assign(new Error(String(corpo.erro)), { status });
+  return corpo;
+}
 
 function ouvirIa(caminho: string, tratar: (entrada: unknown) => Promise<unknown>, falha: string): Plugin
 {
@@ -50,6 +61,7 @@ export default defineConfig({
     ouvirIa('/api/ia/organizar', organizar, 'Não consegui organizar o texto.'),
     ouvirIa('/api/ia/meta', proporMeta, 'Não consegui propor a meta.'),
     ouvirIa('/api/ia/diretoria', redigirDiretoria, 'Não consegui redigir a diretoria.'),
+    ouvirIa('/api/sunfy/enviar', enviarSunfyDev, 'Falha ao enviar para o SunFy.'),
     sveltekit({
       paths: { relative: false },
       adapter: adapter({ pages: 'build', assets: 'build', fallback: '200.html' }),

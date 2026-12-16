@@ -103,6 +103,47 @@
     horasTexto = '';
   }
 
+  const pendentes = $derived(tarefas.filter((card) => !gov.checklistFeito?.[card.codigo] && !estaConcluido(card)));
+  let enviando = $state(false);
+  let avisoSunfy = $state('');
+
+  async function enviarSunfy()
+  {
+    enviando = true;
+    avisoSunfy = '';
+    try
+    {
+      const itens = pendentes.map((card) => ({
+        codigo: card.codigo,
+        titulo: card.titulo || card.assunto || 'Sem título',
+        etapa: card.etapaAtual,
+        projeto,
+        dia: (gov.prazoAssumido?.[card.codigo] || card.vencimento || card.previsao || '').slice(0, 10) || undefined,
+        prioridade: card.prioridadeCard,
+      }));
+      const resposta = await fetch('/api/sunfy/enviar', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ itens }),
+      });
+      const corpo = await resposta.json().catch(() => ({})) as { erro?: string; total?: number; erros?: number };
+      if (!resposta.ok) avisoSunfy = corpo.erro || `SunFy indisponível (${resposta.status}).`;
+      else
+      {
+        const enviados = (corpo.total ?? 0) - (corpo.erros ?? 0);
+        avisoSunfy = `${enviados} ${enviados === 1 ? 'enviado' : 'enviados'} para o SunFy${corpo.erros ? `, ${corpo.erros} com erro` : ''}`;
+      }
+    }
+    catch
+    {
+      avisoSunfy = 'Sem conexão com o servidor do OrbisOS.';
+    }
+    finally
+    {
+      enviando = false;
+    }
+  }
+
   function remover(id: string)
   {
     const g = garantir();
@@ -115,6 +156,12 @@
   <header>
     <h2>Meu checklist</h2>
     <p>{NOME} · {dataCurta(semana)} a {dataCurta(sexta)}</p>
+    <div class="sunfy">
+      <Button type="button" variant="ghost" size="compact" disabled={enviando || !pendentes.length} onclick={enviarSunfy}>
+        {enviando ? 'Enviando' : 'Enviar para SunFy'}
+      </Button>
+      {#if avisoSunfy}<span class="aviso" role="status">{avisoSunfy}</span>{/if}
+    </div>
   </header>
   <MetricBar label="Planejado + intercorrências / capacidade útil" used={usado} capacity={capacidade} />
 
@@ -184,6 +231,19 @@
   {
     color: var(--color-muted);
     font-size: var(--font-size-sm);
+  }
+  .sunfy
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+  }
+  .aviso
+  {
+    color: var(--color-muted);
+    font-size: var(--font-size-sm);
+    font-variant-numeric: tabular-nums;
   }
   ul
   {
