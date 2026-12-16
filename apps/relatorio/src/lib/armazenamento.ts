@@ -140,6 +140,25 @@ export interface GovernancaSemana
   // checklist pessoal: código do card e o instante em que foi marcado concluído
   checklistFeito?: Record<string, string> | undefined;
   intercorrencias?: IntercorrenciaSemana[] | undefined;
+  // matriz pessoa x dia, por id do slot; remover vira estadoDia 'cancelada' para não voltar na mesclagem com a nuvem
+  slotsDia?: Record<string, SlotDiario> | undefined;
+}
+
+export interface SlotDiario
+{
+  id: string;
+  codigo: string;
+  titulo?: string | undefined;
+  pessoa: string;
+  dia: string;
+  origem: 'gestao' | 'autoincluido';
+  estadoDia: 'acao_do_dia' | 'feita' | 'nao_feita' | 'prorrogada' | 'cancelada';
+  janelaHorario?: string | undefined;
+  esforcoDiaH?: number | undefined;
+  feitoEm?: string | undefined;
+  // dia em que o item foi posto pela primeira vez; os dias sem fazer contam a partir dele
+  diaOriginal?: string | undefined;
+  atualizadoEm: string;
 }
 
 export interface IntercorrenciaSemana
@@ -470,6 +489,12 @@ export function mesclarDados(remoto: Dados, local: Dados): Dados
         fatiar: { ...nuvem.fatiar, ...navegador.fatiar },
         renegociacoes: { ...nuvem.renegociacoes, ...navegador.renegociacoes },
         fechamento: { ...nuvem.fechamento, ...navegador.fechamento },
+        slotsDia: Object.fromEntries([...new Set([...Object.keys(nuvem.slotsDia ?? {}), ...Object.keys(navegador.slotsDia ?? {})])].map((id) =>
+        {
+          const a = nuvem.slotsDia?.[id];
+          const b = navegador.slotsDia?.[id];
+          return [id, !a || (b && b.atualizadoEm >= a.atualizadoEm) ? b! : a];
+        })),
       }];
     })),
     anotacoesDemandas: unirMapa(r.anotacoesDemandas, l.anotacoesDemandas),

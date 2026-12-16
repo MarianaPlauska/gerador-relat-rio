@@ -27,6 +27,7 @@
   import { BarChart, Button, DataTable, Icon, Input, LineChart, MetricCard, SegmentedControl, Select, SideDrawer, Tabs } from '#lib/ui/index.ts';
   import { fotosDoProjeto, leituraParaPlanejar } from '#lib/visao.ts';
   import Fechar from './Fechar.svelte';
+  import MatrizSemana from './MatrizSemana.svelte';
   import MeuChecklist from './MeuChecklist.svelte';
   import PulsoSemana from './PulsoSemana.svelte';
   import { aplicarEtapas } from './etapas.ts';
@@ -63,8 +64,8 @@
   });
 
   const abaPedida = page.url.searchParams.get('aba');
-  let aba = $state<'visao' | 'planejar' | 'radar' | 'fechar' | 'checklist'>(
-    abaPedida === 'planejar' || abaPedida === 'radar' || abaPedida === 'fechar' || abaPedida === 'checklist' ? abaPedida : 'visao',
+  let aba = $state<'visao' | 'matriz' | 'planejar' | 'radar' | 'fechar' | 'checklist'>(
+    abaPedida === 'matriz' || abaPedida === 'planejar' || abaPedida === 'radar' || abaPedida === 'fechar' || abaPedida === 'checklist' ? abaPedida : 'visao',
   );
   let gavetaPdf = $state(false);
   let gavetaLinkVivo = $state(false);
@@ -439,6 +440,7 @@
     bind:value={aba}
     items={[
       { id: 'visao', label: 'Visão & Gráficos' },
+      { id: 'matriz', label: 'Matriz da semana' },
       { id: 'planejar', label: 'Planejar (Sex/Seg)' },
       { id: 'radar', label: 'Radar das 48h (Qua)' },
       { id: 'fechar', label: 'Fechar Semana (Sex)' },
@@ -786,6 +788,8 @@
         {/if}
       </section>
     </section>
+  {:else if aba === 'matriz'}
+    <MatrizSemana {dados} {semana} {projeto} {cards} {pessoas} {hoje} {garantirGov} {publicarGov} {gravarAgora} />
   {:else if aba === 'planejar'}
     <Planejar {dados} {semana} {projeto} {foto} {cards} {historico} metaPdi={metaDoMes(sexta)} {capacidadeTotal} {sle} {config} {hoje} {avisoLeitura} {garantirGov} {publicarGov} {gravarAgora} />
   {:else if aba === 'radar'}

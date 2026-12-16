@@ -24,7 +24,9 @@
     | 'more'
     | 'arrowLeft'
     | 'arrowRight'
-    | 'undo';
+    | 'undo'
+    | 'lock'
+    | 'plus';
 
   let { name, size = 16 }: { name: NomeIcone; size?: 16 | 20 } = $props();
 </script>
@@ -77,6 +79,11 @@
   {:else if name === 'undo'}
     <path d="M6.2 4.2 3.2 6.4 6.2 8.6" />
     <path d="M3.6 6.4h5.2a3.6 3.6 0 1 1 0 7.2H6" />
+  {:else if name === 'lock'}
+    <rect x="3.5" y="7" width="9" height="6.5" rx="1" />
+    <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+  {:else if name === 'plus'}
+    <path d="M8 3v10M3 8h10" />
   {:else if name === 'pdf'}
     <path d="M4 2.5h5l3 3V13.5H4z" />
     <path d="M9 2.5v3h3M6 9h4M6 11h3" />

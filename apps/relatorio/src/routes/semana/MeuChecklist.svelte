@@ -1,9 +1,11 @@
 <script lang="ts">
   import { agoraLocal, estaConcluido, somarDias, type CardSnapshot } from '@supervisao/core';
-  import type { Dados, GovernancaSemana, IntercorrenciaSemana } from '#lib/armazenamento.ts';
+  import type { Dados, GovernancaSemana, IntercorrenciaSemana, SlotDiario } from '#lib/armazenamento.ts';
   import { pessoaPeloNome } from '#lib/minhasDemandas.ts';
+  import { lerSessao } from '#lib/sessao.ts';
   import { dataCurta } from '#lib/semana.ts';
-  import { Button, Input, MetricBar } from '#lib/ui/index.ts';
+  import { slotsAtivos } from '#lib/semana/matrizSemana.ts';
+  import { Button, Icon, Input, MetricBar } from '#lib/ui/index.ts';
   import { horasDaDemanda, nomeDoDono } from '#lib/visao.ts';
 
   let {
@@ -18,10 +20,16 @@
     gravar: () => void;
   } = $props();
 
-  const NOME = 'Mariana Coutinho';
+  const nomeSessao = (lerSessao()?.nome ?? '').replace(/MPlauska/gi, 'Mariana Coutinho');
+  const hoje = agoraLocal().slice(0, 10);
   const sexta = $derived(somarDias(semana, 4));
   const gov = $derived<GovernancaSemana>(dados.governancaSemanal?.[semana] ?? {});
-  const pessoa = $derived(pessoaPeloNome(dados, NOME));
+  const pessoa = $derived(pessoaPeloNome(dados, nomeSessao));
+  const NOME = $derived(pessoa?.nome ?? (nomeSessao || 'Mariana Coutinho'));
+  const primeiroNome = $derived(NOME.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(' ')[0] ?? '');
+  const acoesDoDia = $derived(slotsAtivos(gov.slotsDia)
+    .filter((slot) => !!pessoa && slot.pessoa === pessoa.id && slot.dia === hoje)
+    .sort((a, b) => Number(b.origem === 'gestao') - Number(a.origem === 'gestao') || a.codigo.localeCompare(b.codigo)));
   const capacidade = $derived(pessoa?.capacidadeHorasSemana || 40);
 
   const foto = $derived(
@@ -31,14 +39,14 @@
       .at(-1),
   );
 
-  function daMariana(card: CardSnapshot): boolean
+  function daPessoa(card: CardSnapshot): boolean
   {
     if (pessoa && (card.responsavelEtapaAtual === pessoa.id || card.responsaveis?.includes(pessoa.id))) return true;
     const dono = (nomeDoDono(card, dados.pessoas) || card.responsavelEtapaAtual || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    return dono.includes('mariana');
+    return !!primeiroNome && dono.includes(primeiroNome);
   }
 
-  const tarefas = $derived((foto?.cards ?? []).filter((card) => daMariana(card) && !/cancel/.test((card.statusCard ?? '').toLowerCase())));
+  const tarefas = $derived((foto?.cards ?? []).filter((card) => daPessoa(card) && !/cancel/.test((card.statusCard ?? '').toLowerCase())));
   const intercorrencias = $derived((gov.intercorrencias ?? []).filter((item) => item.pessoa === NOME));
   const horasInter = $derived(intercorrencias.reduce((soma, item) => soma + (item.horas || 0), 0));
   const horasPlanejadas = $derived(tarefas
@@ -75,6 +83,17 @@
     if (feito[codigo]) delete feito[codigo];
     else feito[codigo] = agoraLocal();
     g.checklistFeito = feito;
+    publicar();
+  }
+
+  function alternarAcao(slot: SlotDiario)
+  {
+    const g = garantir();
+    const feita = slot.estadoDia === 'feita';
+    g.slotsDia = {
+      ...g.slotsDia,
+      [slot.id]: { ...slot, estadoDia: feita ? (slot.diaOriginal ? 'prorrogada' : 'acao_do_dia') : 'feita', feitoEm: feita ? undefined : agoraLocal(), atualizadoEm: agoraLocal() },
+    };
     publicar();
   }
 
@@ -152,18 +171,41 @@
   }
 </script>
 
-<section class="checklist" aria-label="Checklist de Mariana Coutinho">
+<section class="checklist" aria-label={`Checklist de ${NOME}`}>
   <header>
     <h2>Meu checklist</h2>
     <p>{NOME} · {dataCurta(semana)} a {dataCurta(sexta)}</p>
+    {#if primeiroNome === 'mariana'}
     <div class="sunfy">
       <Button type="button" variant="ghost" size="compact" disabled={enviando || !pendentes.length} onclick={enviarSunfy}>
         {enviando ? 'Enviando' : 'Enviar para SunFy'}
       </Button>
       {#if avisoSunfy}<span class="aviso" role="status">{avisoSunfy}</span>{/if}
     </div>
+    {/if}
   </header>
   <MetricBar label="Planejado + intercorrências / capacidade útil" used={usado} capacity={capacidade} />
+
+  {#if acoesDoDia.length}
+    <section class="dia" aria-label="Ação do dia">
+      <h3>Ação do dia</h3>
+      <ul>
+        {#each acoesDoDia as slot (slot.id)}
+          <li class:feita={slot.estadoDia === 'feita'}>
+            <label>
+              <input type="checkbox" checked={slot.estadoDia === 'feita'} onchange={() => alternarAcao(slot)} />
+              <span>
+                <strong>{slot.codigo}</strong>
+                {slot.titulo || 'Sem título'}
+              </span>
+              {#if slot.origem === 'gestao'}<span class="cadeado" role="img" aria-label="Travado pela gestão" title="Travado pela gestão"><Icon name="lock" /></span>{/if}
+            </label>
+            <span class="meta">{[slot.janelaHorario, slot.esforcoDiaH ? `${slot.esforcoDiaH.toLocaleString('pt-BR')} h` : ''].filter(Boolean).join(' · ')}</span>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 
   {#if tarefas.length}
     <ul>
@@ -245,6 +287,26 @@
     font-size: var(--font-size-sm);
     font-variant-numeric: tabular-nums;
   }
+  h3
+  {
+    margin: 0;
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: var(--font-size-ui);
+    font-weight: 600;
+  }
+  .dia
+  {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .dia li.feita span { color: var(--color-muted); text-decoration: line-through; }
+  .cadeado
+  {
+    display: inline-flex;
+    color: var(--color-muted);
+  }
+  .cadeado :global(svg) { width: 12px; height: 12px; }
   ul
   {
     display: grid;
