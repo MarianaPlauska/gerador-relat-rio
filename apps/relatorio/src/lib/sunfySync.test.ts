@@ -41,6 +41,15 @@ describe('payload', () =>
     expect(montarPayload({ codigo: 'orbis:DEV-406', titulo: 'Ajuste' }, 'u').external_ref).toBe('DEV-406');
   });
 
+  it('intercorrência vai com título legível e as horas no conteúdo', () =>
+  {
+    const p = montarPayload({ codigo: 'ic-1734', titulo: 'preparar manual do banco', dia: '2026-12-16', observacao: '2 h de intercorrência', tipo: 'intercorrencia' }, 'u');
+    expect(p.title).toBe('Intercorrência: preparar manual do banco');
+    expect(p.external_ref).toBe('ic-1734');
+    expect(p.content).toBe('2 h de intercorrência');
+    expect(p.due_at).toBe('2026-12-16');
+  });
+
   it('monta título, contexto e prioridade', () =>
   {
     const payload = montarPayload({ codigo: 'DEV-12', titulo: ' Cartão CNPJ ', etapa: 'Testes', projeto: 'DEV', horario: 'até 13:24', dia: '2026-12-18', prioridade: 'Crítica' }, 'u');

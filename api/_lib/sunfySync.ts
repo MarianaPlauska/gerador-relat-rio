@@ -26,6 +26,8 @@ export interface ItemSunfy
   dia?: string | undefined;
   horario?: string | undefined;
   prioridade?: string | undefined;
+  // intercorrência não tem código do AVANT: o título vai sem o id técnico
+  tipo?: 'intercorrencia' | undefined;
 }
 
 export type PrioridadeSunfy = 'alta' | 'media' | 'baixa';
@@ -119,7 +121,7 @@ export function montarPayload(item: ItemSunfy, userId: string): PayloadSunfy
     user_id: userId,
     source: 'orbis',
     external_ref: codigo,
-    title: `${codigo}: ${item.titulo.trim()}`,
+    title: item.tipo === 'intercorrencia' ? `Intercorrência: ${item.titulo.trim()}` : `${codigo}: ${item.titulo.trim()}`,
     content: contexto,
     ...(vencimento ? { due_at: vencimento } : {}),
     priority: prioridadeDe(item.prioridade),

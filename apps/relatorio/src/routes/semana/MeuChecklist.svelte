@@ -134,14 +134,24 @@
     avisoSunfy = '';
     try
     {
-      const itens = pendentes.map((card) => ({
-        codigo: card.codigo,
-        titulo: card.titulo || card.assunto || 'Sem título',
-        etapa: card.etapaAtual,
-        projeto,
-        dia: (gov.prazoAssumido?.[card.codigo] || card.vencimento || card.previsao || '').slice(0, 10) || undefined,
-        prioridade: card.prioridadeCard,
-      }));
+      const itens = [
+        ...pendentes.map((card) => ({
+          codigo: card.codigo,
+          titulo: card.titulo || card.assunto || 'Sem título',
+          etapa: card.etapaAtual,
+          projeto,
+          dia: (gov.prazoAssumido?.[card.codigo] || card.vencimento || card.previsao || '').slice(0, 10) || undefined,
+          prioridade: card.prioridadeCard,
+        })),
+        ...intercorrencias.map((item) => ({
+          codigo: item.id,
+          titulo: item.descricao,
+          projeto,
+          dia: item.em.slice(0, 10),
+          observacao: `${item.horas.toLocaleString('pt-BR')} h de intercorrência`,
+          tipo: 'intercorrencia',
+        })),
+      ];
       const resposta = await fetch('/api/sunfy/enviar', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -215,7 +225,7 @@
     <p>{NOME} · {dataCurta(semana)} a {dataCurta(sexta)}</p>
     {#if primeiroNome === 'mariana'}
     <div class="sunfy">
-      <Button type="button" variant="ghost" size="compact" disabled={enviando || !pendentes.length} onclick={enviarSunfy}>
+      <Button type="button" variant="ghost" size="compact" disabled={enviando || (!pendentes.length && !intercorrencias.length)} onclick={enviarSunfy}>
         {enviando ? 'Enviando' : 'Enviar para SunFy'}
       </Button>
       {#if avisoSunfy}<span class="aviso" role="status">{avisoSunfy}</span>{/if}
