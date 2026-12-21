@@ -181,7 +181,7 @@ const SISTEMA_DIRETORIA = [
   'Português, frases curtas, sem listar todas as demandas.',
 ].join(' ');
 
-function numerosDe(valor, conjunto)
+export function numerosDe(valor, conjunto)
 {
   if (typeof valor === 'number' && Number.isFinite(valor))
   {
@@ -196,7 +196,7 @@ function numerosDe(valor, conjunto)
   else if (valor && typeof valor === 'object') Object.values(valor).forEach((item) => numerosDe(item, conjunto));
 }
 
-function limparBloco(texto, permitidos)
+export function limparBloco(texto, permitidos)
 {
   const frases = String(texto ?? '')
     .replace(/[—–]/g, ':')

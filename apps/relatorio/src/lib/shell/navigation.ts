@@ -28,6 +28,7 @@ export const gruposMenu: GrupoMenu[] = [
     icone: 'rows',
     itens: [
       { href: '/painel', nome: 'Diário do painel', dica: 'Cole prints, comente cada um e guarde por pasta' },
+      { href: '/demandas', nome: 'Demandas', dica: 'Criar e editar cards com histórico de etapa' },
       { href: '/cards', nome: 'Cards', dica: 'Busca, filtros e detalhes das demandas lidas' },
     ],
   },

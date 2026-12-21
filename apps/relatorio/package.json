@@ -9,8 +9,8 @@
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "lint:css": "stylelint \"src/**/*.{css,svelte}\"",
-    "lint": "eslint \"src/lib/ui/**/*.svelte\" \"src/lib/dossie/**/*.svelte\" \"src/lib/brand-lab/**/*.svelte\" \"src/lib/shell/**/*.svelte\" \"src/routes/brand-lab/**/*.svelte\" \"src/routes/ui-kit/**/*.svelte\" \"src/routes/entrar/**/*.svelte\" \"src/routes/semana/**/*.svelte\" \"src/routes/ritual/**/*.svelte\" \"src/routes/consultor/**/*.svelte\" \"src/routes/relatorio/**/*.svelte\" \"src/routes/modelos/**/*.svelte\" \"src/routes/vivos/**/*.svelte\" \"src/routes/ler/**/*.svelte\" \"src/routes/dossie/**/*.svelte\"",
-    "test": "vitest run src/lib/sunfySync.test.ts src/lib/fluxo src/lib/dossie src/lib/inteligencia src/lib/semana/analiseSemanal.test.ts src/lib/semana/matrizSemana.test.ts src/lib/semana/acordos.test.ts src/lib/semana/interpretadorSemana.test.ts"
+    "lint": "eslint \"src/lib/ui/**/*.svelte\" \"src/lib/dossie/**/*.svelte\" \"src/lib/brand-lab/**/*.svelte\" \"src/lib/shell/**/*.svelte\" \"src/routes/brand-lab/**/*.svelte\" \"src/routes/ui-kit/**/*.svelte\" \"src/routes/entrar/**/*.svelte\" \"src/routes/semana/**/*.svelte\" \"src/routes/ritual/**/*.svelte\" \"src/routes/consultor/**/*.svelte\" \"src/routes/relatorio/**/*.svelte\" \"src/routes/modelos/**/*.svelte\" \"src/routes/vivos/**/*.svelte\" \"src/routes/ler/**/*.svelte\" \"src/routes/dossie/**/*.svelte\" \"src/lib/demandas/**/*.svelte\" \"src/routes/demandas/**/*.svelte\"",
+    "test": "vitest run src/lib/sunfySync.test.ts src/lib/fluxo src/lib/dossie src/lib/inteligencia src/lib/semana/analiseSemanal.test.ts src/lib/semana/matrizSemana.test.ts src/lib/semana/acordos.test.ts src/lib/semana/interpretadorSemana.test.ts src/lib/demandas"
   },
   "dependencies": {
     "@fontsource/courier-prime": "^5.3.0",
@@ -19,6 +19,7 @@
     "@fontsource/martian-mono": "^5.3.1",
     "@fontsource/schibsted-grotesk": "^5.3.1",
     "@fontsource/source-sans-3": "^5.3.2",
+    "@google/genai": "^3.12.0",
     "@internationalized/date": "^3.12.4",
     "@mlc-ai/web-llm": "0.2.88",
     "@supervisao/core": "*",

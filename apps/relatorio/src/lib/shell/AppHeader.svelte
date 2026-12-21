@@ -1,5 +1,6 @@
 <script lang="ts">
   import AccountMenu from './AccountMenu.svelte';
+  import CopilotoDrawer from '#lib/demandas/CopilotoDrawer.svelte';
   import Icon from '#lib/ui/Icon.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
   import OrbisMark from '#lib/ui/OrbisMark.svelte';
@@ -79,6 +80,8 @@
   </div>
 
   <div class="espaco"></div>
+
+  <CopilotoDrawer {projeto} />
 
   <IconButton
     label={escuro ? 'Alternar para modo claro' : 'Alternar para modo escuro'}
