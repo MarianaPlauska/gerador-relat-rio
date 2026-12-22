@@ -5,6 +5,7 @@
   import { hoje } from '#lib/semana.ts';
   import { lerContextoBarra } from '#lib/shell/contexto.ts';
   import { Button, SegmentedControl } from '#lib/ui/index.ts';
+  import RotinaHoje from '#lib/inicio/RotinaHoje.svelte';
   import MeuChecklist from './semana/MeuChecklist.svelte';
 
   const dados = $state<Dados>(carregar());
@@ -66,6 +67,7 @@
       <Button type="button" variant="secondary" onclick={() => goto('/dossie')}>Abrir Dossiê Executivo</Button>
       <Button type="button" variant="secondary" onclick={() => goto('/semana?aba=fechar')}>Gerar relatório em 3 cliques</Button>
     </nav>
+    <RotinaHoje {dados} projeto={projetoAtual} {semana} />
   {:else}
     <MeuChecklist {dados} {semana} projeto={projetoAtual} gravar={() => salvar($state.snapshot(dados))} />
   {/if}

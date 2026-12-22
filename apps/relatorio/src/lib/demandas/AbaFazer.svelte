@@ -4,28 +4,40 @@
   import { agoraLocal } from '@supervisao/core';
   import { carregar, salvar } from '#lib/armazenamento.ts';
   import { anonimizarTexto } from '#lib/correlacao/dossie.ts';
-  import { copiar } from '#lib/saidas.ts';
   import { lerSessao } from '#lib/sessao.ts';
   import Button from '#lib/ui/Button.svelte';
-  import Icon from '#lib/ui/Icon.svelte';
-  import IconButton from '#lib/ui/IconButton.svelte';
+  import Select from '#lib/ui/Select.svelte';
   import { snapshotCopiloto } from './assistente.ts';
-  import { aplicar, linkOutlook, linkTeams, preparar, type Acao, type AcaoCard, type Rascunho } from './comando.ts';
+  import { aplicar, preparar, type Acao, type AcaoCard, type Rascunho } from './comando.ts';
   import type { DadosOrbis } from './crudDemandas.ts';
+  import ListaRascunhos from './ListaRascunhos.svelte';
 
   let { projeto }: { projeto: string } = $props();
 
+  // o redator usa o mesmo caminho do comando: a IA só escreve sobre os números do painel
+  const modelos: Record<string, string> = {
+    diretoria: 'Escreva um e-mail para a diretoria com o estado da semana: o que foi entregue, o que está atrasado ou em risco com os códigos, e as decisões que preciso.',
+    tradeoff: 'Escreva um memorando de trade-off por e-mail para a diretoria: se for preciso priorizar, o que fica e o que sai da semana entre as demandas em risco, citando códigos e prazos.',
+    ata: 'Escreva por e-mail ao gestor a ata da semana: entregas, demandas atrasadas ou em risco com os códigos, combinados e próximos passos.',
+  };
+
+  let modelo = $state('');
   let pedido = $state('');
   let resumo = $state('');
   let cards = $state<AcaoCard[]>([]);
   let rascunhos = $state<Rascunho[]>([]);
-  let contatos = $state<Record<string, string>>({});
   let carregando = $state(false);
   let erro = $state('');
   let aviso = $state('');
 
   const uid = $props.id();
   const marcadas = $derived(cards.filter((c) => c.marcada));
+
+  function usarModelo(valor: string)
+  {
+    modelo = valor;
+    if (modelos[valor]) pedido = modelos[valor];
+  }
 
   async function montar()
   {
@@ -50,7 +62,6 @@
       {
         resumo = json.resumo;
         ({ cards, rascunhos } = preparar(dados, json.acoes as Acao[], projeto));
-        contatos = { ...dados.contatos };
         if (!cards.length && !rascunhos.length) erro = resumo || 'Não encontrei nada para fazer nesse pedido.';
       }
     }
@@ -74,27 +85,6 @@
     aviso = `Salvo: ${feitos.join(', ')}.`;
     if (!rascunhos.length && page.url.pathname !== '/demandas') void goto('/demandas');
   }
-
-  function guardarContato(chave: string, email: string)
-  {
-    const limpo = email.trim().toLowerCase();
-    contatos = { ...contatos, [chave]: limpo };
-    const dados = carregar() as DadosOrbis;
-    dados.contatos = { ...dados.contatos, [chave]: limpo };
-    salvar(dados);
-  }
-
-  async function copiarRascunho(r: Rascunho)
-  {
-    await copiar(r.assunto ? `${r.assunto}\n\n${r.texto}` : r.texto);
-    aviso = 'Copiado.';
-  }
-
-  const abrir = (r: Rascunho) =>
-  {
-    const email = contatos[r.chave] ?? '';
-    window.open(r.canal === 'teams' ? linkTeams(email, r.texto) : linkOutlook(email, r.assunto ?? '', r.texto), '_blank', 'noopener');
-  };
 </script>
 
 <form
@@ -105,6 +95,12 @@
     void montar();
   }}
 >
+  <Select
+    label="Começar de um modelo"
+    value={modelo}
+    aomudar={usarModelo}
+    options={[{ id: '', label: 'Pedido livre' }, { id: 'diretoria', label: 'E-mail para a diretoria' }, { id: 'tradeoff', label: 'Memorando de trade-off' }, { id: 'ata', label: 'Ata da semana' }]}
+  />
   <label for="{uid}-pedido">O que precisa ser feito</label>
   <textarea id="{uid}-pedido" rows="3" maxlength="2000" bind:value={pedido} placeholder="DEV-120 voltou do PR, avisa o Rodrigo e manda pro gestor que dezembro aperta"></textarea>
   <p class="nota">Nada é salvo nem enviado antes da sua aprovação.</p>
@@ -132,33 +128,7 @@
   </section>
 {/if}
 
-{#if rascunhos.length}
-  <section class="grupo" aria-label="Rascunhos de mensagem">
-    {#each rascunhos as r, i (i)}
-      <div class="item">
-        <div class="cabeca">
-          <b>{r.titulo}</b>
-          <span class="acoes">
-            <IconButton label={`Copiar ${r.titulo}`} size="compact" variant="ghost" onclick={() => copiarRascunho(r)}>
-              {#snippet icon()}<Icon name="copy" />{/snippet}
-            </IconButton>
-            <IconButton label={r.canal === 'teams' ? `Abrir no Teams: ${r.titulo}` : `Abrir no Outlook: ${r.titulo}`} size="compact" variant="ghost" onclick={() => abrir(r)}>
-              {#snippet icon()}<Icon name="external" />{/snippet}
-            </IconButton>
-          </span>
-        </div>
-        {#if !contatos[r.chave]}
-          <label class="contato">
-            E-mail de {r.nome}
-            <input type="email" placeholder="nome@empresa.com.br" onchange={(e) => guardarContato(r.chave, e.currentTarget.value)} />
-          </label>
-        {/if}
-        {#if r.assunto}<p class="assunto">Assunto: {r.assunto}</p>{/if}
-        <textarea rows={Math.min(12, r.texto.split('\n').length + 1)} bind:value={r.texto} aria-label={`Texto de ${r.titulo}`}></textarea>
-      </div>
-    {/each}
-  </section>
-{/if}
+{#if rascunhos.length}<ListaRascunhos bind:rascunhos />{/if}
 
 {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
 {#if aviso}<p class="ok" role="status">{aviso}</p>{/if}
@@ -173,8 +143,7 @@
   }
 
   label,
-  .nota,
-  .assunto
+  .nota
   {
     margin: 0;
     color: var(--color-muted);
@@ -182,15 +151,10 @@
     font-size: var(--font-size-label);
   }
 
-  .assunto
-  {
-    color: var(--color-ink);
-  }
-
-  textarea,
-  input
+  textarea
   {
     padding: var(--space-8);
+    resize: vertical;
     border: 1px solid var(--color-line-strong);
     border-radius: var(--radius-control);
     background: var(--color-field);
@@ -199,18 +163,7 @@
     font-size: var(--font-size-ui);
   }
 
-  textarea
-  {
-    resize: vertical;
-  }
-
-  input
-  {
-    height: var(--size-control);
-  }
-
-  textarea:focus-visible,
-  input:focus-visible
+  textarea:focus-visible
   {
     outline: none;
     box-shadow: var(--shadow-focus);
@@ -231,23 +184,6 @@
     border-top: 1px solid var(--color-line);
   }
 
-  .cabeca
-  {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-8);
-    color: var(--color-ink);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-ui);
-  }
-
-  .acoes
-  {
-    display: inline-flex;
-    gap: var(--space-4);
-  }
-
   .marca
   {
     display: flex;
@@ -256,13 +192,6 @@
     min-height: var(--size-control);
     color: var(--color-ink);
     font-size: var(--font-size-ui);
-  }
-
-  .contato
-  {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
   }
 
   table
