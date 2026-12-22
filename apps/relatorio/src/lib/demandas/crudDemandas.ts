@@ -13,6 +13,16 @@ export interface ExtrasDemanda
   prUrl?: string | undefined;
   criadaEm?: string | undefined;
   criadaPor?: string | undefined;
+  notas?: NotaDemanda[] | undefined;
+}
+
+export interface NotaDemanda
+{
+  texto: string;
+  em: string;
+  por: string;
+  // PR ou entrega que voltou: conta como retrabalho
+  retrabalho?: boolean | undefined;
 }
 
 export interface Transicao
@@ -29,6 +39,8 @@ export interface Transicao
 export type DadosOrbis = Dados & {
   demandasExtras?: Record<string, ExtrasDemanda>;
   transicoes?: Transicao[];
+  // e-mail por id da pessoa, e as chaves "gestor" e "diretoria", para abrir o rascunho no Teams ou no Outlook
+  contatos?: Record<string, string>;
 };
 
 export interface CamposDemanda
@@ -171,6 +183,14 @@ export function camposDe(card: CardSnapshot, extras?: ExtrasDemanda): CamposDema
     etapaAtual: card.etapaAtual,
     status: card.statusCard,
   };
+}
+
+export function comentarDemanda(dados: DadosOrbis, codigo: string, texto: string, por: string, em: string, retrabalho = false): NotaDemanda
+{
+  const nota: NotaDemanda = { texto: texto.trim(), em, por, ...(retrabalho ? { retrabalho } : {}) };
+  const atual = dados.demandasExtras?.[codigo] ?? {};
+  dados.demandasExtras = { ...dados.demandasExtras, [codigo]: { ...atual, notas: [...(atual.notas ?? []), nota] } };
+  return nota;
 }
 
 export const transicoesDe = (dados: DadosOrbis, codigo: string): Transicao[] =>

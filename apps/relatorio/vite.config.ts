@@ -3,10 +3,12 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { organizar, proporMeta, redigirDiretoria } from '../../api/ia/nucleo.mjs';
-import { estruturarDemanda, perguntarCopiloto } from '../../api/ia/genai.mjs';
+import { estruturarDemanda, executarComando, perguntarCopiloto } from '../../api/ia/genai.mjs';
 import { tratarPedidoSunfy, tratarSinalSunfy } from '../../api/_lib/sunfySync.ts';
 
 const raizRepositorio = fileURLToPath(new URL('../..', import.meta.url));
+// as rotas /api/ia do dev leem a chave do .env.local da raiz; o que já está no terminal vale mais
+Object.assign(process.env, { ...loadEnv('development', raizRepositorio, ['GEMINI_', 'GROQ_']), ...process.env });
 
 async function enviarSunfyDev(entrada: unknown): Promise<unknown>
 {
@@ -71,6 +73,7 @@ export default defineConfig({
     ouvirIa('/api/ia/diretoria', redigirDiretoria, 'Não consegui redigir a diretoria.'),
     ouvirIa('/api/ia/estruturar-demanda', (e) => estruturarDemanda(e), 'Não consegui estruturar o texto.'),
     ouvirIa('/api/ia/copiloto', (e) => perguntarCopiloto(e), 'Não consegui responder.'),
+    ouvirIa('/api/ia/comando', (e) => executarComando(e), 'Não consegui montar as ações.'),
     ouvirIa('/api/sunfy/enviar', enviarSunfyDev, 'Falha ao enviar para o SunFy.'),
     ouvirIa('/api/sunfy/sinal', sinalSunfyDev, 'Falha ao enviar o sinal para o SunFy.'),
     sveltekit({

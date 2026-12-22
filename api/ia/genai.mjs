@@ -104,6 +104,89 @@ export async function perguntarCopiloto(entrada, cliente)
   return validarCopiloto(bruto, entrada.snapshot);
 }
 
+const SISTEMA_COMANDO = [
+  'Você é o assistente de gestão de uma supervisora de desenvolvimento de software. Ela escreve um pedido curto e você devolve as ações que ela deve aprovar.',
+  'Responda só com JSON válido, sem markdown: {"resumo":"...","acoes":[...]}. No máximo 12 ações.',
+  'Tipos de ação e campos:',
+  '{"tipo":"atualizarCard","codigo","etapa","status","prazo","responsavel"} (só os campos que mudam);',
+  '{"tipo":"criarCard","titulo","modulo","prioridade","prazo","responsavel"};',
+  '{"tipo":"comentar","codigo","texto"};',
+  '{"tipo":"rascunhoTeams","para","texto"};',
+  '{"tipo":"rascunhoEmail","para","assunto","corpo"};',
+  '{"tipo":"cobranca","para","codigos","texto"}.',
+  'codigo e codigos só podem ser códigos que existem em demandas do JSON. responsavel e para são os apelidos P1, P2... do JSON, ou "gestor" ou "diretoria".',
+  'prazo é AAAA-MM-DD, calculado a partir de "hoje". prioridade é "Alta", "Média" ou "Baixa".',
+  'Os números do JSON já foram calculados. Nunca invente número, hora, percentual ou probabilidade. Use só os números do JSON ou do pedido.',
+  'Textos em português do Brasil, diretos, sem travessão, sem adjetivo vazio. E-mail termina com a assinatura "Mariana Coutinho". Mensagem de Teams tem no máximo 6 linhas.',
+  'Se o pedido não pede nada que você consiga fazer, devolva acoes vazia e explique no resumo.',
+].join(' ');
+
+const DESTINOS_FIXOS = ['gestor', 'diretoria'];
+
+// corta frase com número que não veio do snapshot nem do pedido, sem desmanchar as linhas do e-mail
+export function filtrarNumeros(texto, permitidos, maximo)
+{
+  const linhas = semTravessaoLinhas(texto).split('\n').map((linha) => linha
+    .split(/(?<=[.!?])\s+/)
+    .filter((frase) => (frase.match(/\d+(?:[.,]\d+)?/g) ?? []).every((n) => permitidos.has(n)))
+    .join(' ')
+    .trimEnd());
+  return linhas.join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, maximo);
+}
+
+const semTravessaoLinhas = (texto) => String(texto ?? '').replace(/[ \t]*[—–][ \t]*/g, ', ').replace(/\r/g, '');
+
+export function validarComando(json, snapshot, pedido)
+{
+  const permitidos = new Set();
+  numerosDe(snapshot, permitidos);
+  numerosDe(pedido, permitidos);
+  const codigos = new Set((Array.isArray(snapshot?.demandas) ? snapshot.demandas : []).map((d) => d?.codigo));
+  const apelidos = new Set((Array.isArray(snapshot?.pessoas) ? snapshot.pessoas : []).map((p) => p?.pessoa));
+  const pessoa = (v) => (typeof v === 'string' && apelidos.has(v.trim()) ? v.trim() : null);
+  const destino = (v) => pessoa(v) ?? (DESTINOS_FIXOS.includes(String(v ?? '').trim().toLowerCase()) ? String(v).trim().toLowerCase() : null);
+  const data = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+  const curto = (v, max) => (typeof v === 'string' && v.trim() ? cortarEmPalavra(semTravessao(v), max) : null);
+  const texto = (v, max) => filtrarNumeros(v, permitidos, max);
+
+  const acoes = [];
+  for (const a of Array.isArray(json?.acoes) ? json.acoes.slice(0, 12) : [])
+  {
+    const codigo = typeof a?.codigo === 'string' ? a.codigo.trim().toUpperCase() : '';
+    if (a?.tipo === 'atualizarCard' && codigos.has(codigo))
+    {
+      const campos = { etapa: curto(a.etapa, 60), status: curto(a.status, 40), prazo: data(a.prazo), responsavel: pessoa(a.responsavel) };
+      if (Object.values(campos).some((v) => v)) acoes.push({ tipo: 'atualizarCard', codigo, ...campos });
+    }
+    else if (a?.tipo === 'criarCard' && curto(a.titulo, 90))
+      acoes.push({ tipo: 'criarCard', titulo: curto(a.titulo, 90), modulo: curto(a.modulo, 40), prioridade: PRIORIDADES.includes(a.prioridade) ? a.prioridade : null, prazo: data(a.prazo), responsavel: pessoa(a.responsavel) });
+    else if (a?.tipo === 'comentar' && codigos.has(codigo) && texto(a.texto, 600))
+      acoes.push({ tipo: 'comentar', codigo, texto: texto(a.texto, 600) });
+    else if (a?.tipo === 'rascunhoTeams' && destino(a.para) && texto(a.texto, 1200))
+      acoes.push({ tipo: 'rascunhoTeams', para: destino(a.para), texto: texto(a.texto, 1200) });
+    else if (a?.tipo === 'rascunhoEmail' && destino(a.para) && texto(a.corpo, 4000))
+      acoes.push({ tipo: 'rascunhoEmail', para: destino(a.para), assunto: curto(a.assunto, 120) ?? 'Atualização', corpo: texto(a.corpo, 4000) });
+    else if (a?.tipo === 'cobranca' && pessoa(a.para) && texto(a.texto, 1200))
+    {
+      const lista = (Array.isArray(a.codigos) ? a.codigos : []).map((c) => String(c).trim().toUpperCase()).filter((c) => codigos.has(c));
+      acoes.push({ tipo: 'cobranca', para: pessoa(a.para), codigos: lista, texto: texto(a.texto, 1200) });
+    }
+  }
+  return { disponivel: true, resumo: curto(json?.resumo, 240) ?? '', acoes };
+}
+
+export async function executarComando(entrada, cliente)
+{
+  const pedido = String(entrada?.pedido ?? '').trim();
+  exigir(pedido.length >= 3 && pedido.length <= 2000, 400, 'Escreva um pedido de até 2 mil caracteres.');
+  exigir(entrada?.snapshot && typeof entrada.snapshot === 'object', 400, 'Envie o resumo calculado da semana.');
+  const json = JSON.stringify(entrada.snapshot);
+  exigir(json.length <= 60000, 400, 'Resumo da semana grande demais.');
+  if (!process.env.GEMINI_API_KEY) return { disponivel: false, mensagem: SEM_CHAVE, resumo: '', acoes: [] };
+  const bruto = await gerar(cliente ?? (await criarCliente()), SISTEMA_COMANDO, `Hoje: ${entrada?.hoje ?? ''}\n\n# Dados calculados\n${json}\n\n# Pedido\n${pedido}`);
+  return validarComando(bruto, entrada.snapshot, pedido);
+}
+
 export function handlerDe(tratar, falha)
 {
   return async function handler(req, res)

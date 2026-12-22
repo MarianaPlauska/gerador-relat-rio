@@ -81,6 +81,7 @@ export function camposDaSugestao(s: DemandaSugerida, base?: CamposDemanda): Camp
 const rotulos: [keyof CamposDemanda, string][] = [
   ['titulo', 'Título'], ['modulo', 'Módulo'], ['prioridade', 'Prioridade'], ['complexidade', 'Complexidade'],
   ['prazo', 'Prazo'], ['dependeDe', 'Depende de'], ['descricao', 'Descrição'],
+  ['responsavel', 'Responsável'], ['etapaAtual', 'Etapa'], ['status', 'Status'],
 ];
 
 const mostrar = (v: unknown) => (Array.isArray(v) ? v.join(', ') : v === undefined || v === null ? '' : String(v));

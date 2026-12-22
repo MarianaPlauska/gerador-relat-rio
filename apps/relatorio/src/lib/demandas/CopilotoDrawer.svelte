@@ -10,6 +10,7 @@
   import SideDrawer from '#lib/ui/SideDrawer.svelte';
   import Tabs from '#lib/ui/Tabs.svelte';
   import { lerSessao } from '#lib/sessao.ts';
+  import AbaFazer from './AbaFazer.svelte';
   import { camposAtuais, camposDaSugestao, mudancas, snapshotCopiloto, type DemandaSugerida, type Mudanca } from './assistente.ts';
   import { criarDemanda, editarDemanda, type CamposDemanda, type DadosOrbis } from './crudDemandas.ts';
 
@@ -25,7 +26,7 @@
   }
 
   let aberto = $state(false);
-  let aba = $state('perguntar');
+  let aba = $state('fazer');
   let pergunta = $state('');
   let resposta = $state('');
   let citados = $state<string[]>([]);
@@ -125,9 +126,11 @@
 
 <SideDrawer bind:open={aberto} title="Assistente Orbis" wide>
   <div class="corpo">
-    <Tabs label="Modo do assistente" bind:value={aba} items={[{ id: 'perguntar', label: 'Perguntar' }, { id: 'texto', label: 'Transformar texto em card' }]} />
+    <Tabs label="Modo do assistente" bind:value={aba} items={[{ id: 'fazer', label: 'Fazer' }, { id: 'perguntar', label: 'Perguntar' }, { id: 'texto', label: 'Transformar texto em card' }]} />
 
-    {#if aba === 'perguntar'}
+    {#if aba === 'fazer'}
+      <AbaFazer {projeto} />
+    {:else if aba === 'perguntar'}
       <form
         class="bloco"
         onsubmit={(e) =>

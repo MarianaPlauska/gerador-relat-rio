@@ -2,7 +2,7 @@
   import { page } from '$app/state';
   import { agoraLocal, estaConcluido, semAcento } from '@supervisao/core';
   import { aoSalvar, carregar, salvar } from '#lib/armazenamento.ts';
-  import { camposDe, criarDemanda, editarDemanda, transicoesDe, type DadosOrbis } from '#lib/demandas/crudDemandas.ts';
+  import { camposDe, comentarDemanda, criarDemanda, editarDemanda, transicoesDe, type DadosOrbis } from '#lib/demandas/crudDemandas.ts';
   import FormDemanda, { camposDoRascunho, rascunhoDe, type Rascunho } from '#lib/demandas/FormDemanda.svelte';
   import ToastSalvo from '#lib/dossie/ToastSalvo.svelte';
   import { fotoDoProjeto, projetoAtivo } from '#lib/minhasDemandas.ts';
@@ -20,6 +20,8 @@
   let rascunho = $state<Rascunho>(rascunhoDe());
   let erro = $state('');
   let aviso = $state('');
+  let novaNota = $state('');
+  let retrabalho = $state(false);
 
   $effect(() => aoSalvar((d) => (dados = d as DadosOrbis)));
   $effect(() =>
@@ -45,6 +47,7 @@
       .sort((a, b) => b.codigo.localeCompare(a.codigo, 'pt-BR', { numeric: true })),
   );
   const historico = $derived(editando ? transicoesDe(dados, editando) : []);
+  const notas = $derived(editando ? [...(dados.demandasExtras?.[editando]?.notas ?? [])].reverse() : []);
   const dataCurta = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}` : '');
   const horario = (iso: string) => `${dataCurta(iso)} ${iso.slice(11, 16)}`;
 
@@ -55,6 +58,15 @@
     const card = codigo ? cards.find((c) => c.codigo === codigo) : undefined;
     rascunho = rascunhoDe(card ? camposDe(card, dados.demandasExtras?.[card.codigo]) : undefined);
     gaveta = true;
+  }
+
+  function anotar()
+  {
+    if (!editando || !novaNota.trim()) return;
+    comentarDemanda(dados, editando, novaNota, nome(), agoraLocal(), retrabalho);
+    salvar($state.snapshot(dados));
+    novaNota = '';
+    retrabalho = false;
   }
 
   function gravar()
@@ -143,6 +155,18 @@
           <p><span class="quando">{horario(t.em)}</span> {t.campo === 'etapa' ? 'Etapa' : 'Status'}: {t.de || 'vazio'} para {t.para || 'vazio'}, por {t.por}</p>
         {:else}
           <p class="quando">Nenhuma mudança registrada no OrbisOS ainda.</p>
+        {/each}
+      </section>
+
+      <section class="historico" aria-label="Notas da demanda">
+        <h2>Notas</h2>
+        <div class="nova-nota">
+          <Input label="Nova nota" bind:value={novaNota} placeholder="O que aconteceu, link ou decisão" />
+          <label class="retrabalho"><input type="checkbox" bind:checked={retrabalho} /> Voltou do PR</label>
+          <Button disabled={!novaNota.trim()} onclick={anotar}>Anotar</Button>
+        </div>
+        {#each notas as n, i (i)}
+          <p><span class="quando">{horario(n.em)}, {n.por}{n.retrabalho ? ', retrabalho' : ''}</span><br />{n.texto}</p>
         {/each}
       </section>
     {/if}
@@ -306,6 +330,31 @@
   .historico p
   {
     margin: 0 0 var(--space-4);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
+  }
+
+  .nova-nota
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-8);
+    margin-bottom: var(--space-12);
+  }
+
+  .nova-nota > :global(:first-child)
+  {
+    flex: 1 1 200px;
+  }
+
+  .retrabalho
+  {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: var(--size-control);
     color: var(--color-ink);
     font-family: var(--font-ui);
     font-size: var(--font-size-ui);
