@@ -33,14 +33,14 @@ describe('criarDemanda e editarDemanda', () =>
 {
   it('cria na foto mais recente, em sequência, e registra o nascimento', () =>
   {
-    const d = dados([foto('2026-12-01', [card('DEV-009')]), foto('2026-12-15', [card('DEV-010')])]);
+    const d = dados([foto('2026-12-01', [card('DEV-009'), card('ORB-004')]), foto('2026-12-15', [card('DEV-010')])]);
     const a = criarDemanda(d, { titulo: ' Tela de login ', responsavel: 'ana', horasNominais: 8, complexidade: 2, prUrl: 'https://x/pr/1' }, 'Mariana', '2026-12-21T10:00');
     const b = criarDemanda(d, { titulo: 'Relatório' }, 'Mariana', '2026-12-21T10:01');
-    expect([a.codigo, b.codigo]).toEqual(['DEV-011', 'DEV-012']);
-    expect(d.fotos[1]!.cards.map((c) => c.codigo)).toEqual(['DEV-010', 'DEV-011', 'DEV-012']);
+    expect([a.codigo, b.codigo]).toEqual(['ORB-005', 'ORB-006']);
+    expect(d.fotos[1]!.cards.map((c) => c.codigo)).toEqual(['DEV-010', 'ORB-005', 'ORB-006']);
     expect(a).toMatchObject({ titulo: 'Tela de login', statusCard: 'Novo', responsavelEtapaAtual: 'ana', criticidade: 2, horasEstimadas: 8 });
-    expect(d.demandasExtras?.['DEV-011']).toMatchObject({ prUrl: 'https://x/pr/1', criadaPor: 'Mariana' });
-    expect(transicoesDe(d, 'DEV-011')).toEqual([{ codigo: 'DEV-011', campo: 'status', de: '', para: 'Novo', em: '2026-12-21T10:00', por: 'Mariana' }]);
+    expect(d.demandasExtras?.['ORB-005']).toMatchObject({ prUrl: 'https://x/pr/1', criadaPor: 'Mariana' });
+    expect(transicoesDe(d, 'ORB-005')).toEqual([{ codigo: 'ORB-005', campo: 'status', de: '', para: 'Novo', em: '2026-12-21T10:00', por: 'Mariana' }]);
   });
 
   it('cria a primeira foto quando o projeto não tem nenhuma', () =>

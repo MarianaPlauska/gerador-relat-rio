@@ -2,6 +2,7 @@ import { somarDias, type CardSnapshot, type Snapshot } from '@supervisao/core';
 import type { Dados, GovernancaSemana, NotasRelatorio } from '../armazenamento.ts';
 import { classificarDemanda } from '../governanca/classificacao.ts';
 import { ESTADOS_TRANSIENTES, compararFluxos, type ComparativoFluxo } from '../inteligencia/markovAbsorvente.ts';
+import { contagensDoLog, type MudancaStatus } from '../inteligencia/transicoesReais.ts';
 import { LIMIARES_LITTLE, auditarLeiDeLittle, type ResultadoAuditoriaLittle } from '../inteligencia/auditoriaLittle.ts';
 import
 {
@@ -357,12 +358,25 @@ function transicoesDiarias(dados: Dados, projeto: string): number[][] | undefine
   return contagens;
 }
 
+// as mudanças de status gravadas no Orbis valem mais que a comparação entre fotos, quando já são 30 ou mais
+function transicoesDoLog(dados: Dados, projeto: string): number[][] | undefined
+{
+  const log = (dados as Dados & { transicoes?: MudancaStatus[] }).transicoes ?? [];
+  if (!log.length) return undefined;
+  const alvo = projeto.trim().toUpperCase();
+  const codigos = new Set(dados.fotos
+    .filter((foto) => (foto.pasta ?? dados.prefixo ?? 'DEV').toUpperCase() === alvo)
+    .flatMap((foto) => (foto.cards ?? []).map((card) => card.codigo)));
+  const estado = (status: string) => estadoMarkov({ codigo: '', responsaveis: [], origens: [], statusCard: status });
+  return contagensDoLog(log.filter((t) => codigos.has(t.codigo)), estado, new Date().toISOString());
+}
+
 function fluxoMarkov(dados: Dados, projeto: string, abertas: CardSnapshot[]): AnaliseSemanal['markov']
 {
   let fluxo: ComparativoFluxo;
   try
   {
-    const transicoes = transicoesDiarias(dados, projeto);
+    const transicoes = transicoesDoLog(dados, projeto) ?? transicoesDiarias(dados, projeto);
     fluxo = transicoes ? compararFluxos({ transicoesDiarias: transicoes }) : compararFluxos();
   }
   catch

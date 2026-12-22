@@ -63,7 +63,7 @@
   function anotar()
   {
     if (!editando || !novaNota.trim()) return;
-    comentarDemanda(dados, editando, novaNota, nome(), agoraLocal(), retrabalho);
+    comentarDemanda(dados, editando, novaNota, nome(), agoraLocal(), retrabalho, projeto);
     salvar($state.snapshot(dados));
     novaNota = '';
     retrabalho = false;

@@ -13,7 +13,8 @@
   import '../app.css';
   import { page } from '$app/state';
   import { segundaDaSemana, somarDias } from '@supervisao/core';
-  import { aoSalvar, carregar, type Dados } from '#lib/armazenamento.ts';
+  import { aoSalvar, carregar, salvar, type Dados } from '#lib/armazenamento.ts';
+  import { garantirNativas, type DadosOrbis } from '#lib/demandas/crudDemandas.ts';
   import { iniciarMonitorRetornos, sincronizarRetornosComDados } from '#lib/retornosResumo.svelte.ts';
   import { sincronizarLinksVivosEmSegundoPlano } from '#lib/exportacao/linkVivo.ts';
   import AppShell from '#lib/shell/AppShell.svelte';
@@ -34,6 +35,12 @@
 
   $effect(() => aoSalvar((salvos) =>
   {
+    // importar o AVANT cria foto nova sem os cards do Orbis; eles voltam e a cópia é salva de novo
+    if (garantirNativas(salvos as DadosOrbis))
+    {
+      salvar(salvos);
+      return;
+    }
     sincronizarLinksVivosEmSegundoPlano(salvos);
     sincronizarRetornosComDados(salvos);
   }));

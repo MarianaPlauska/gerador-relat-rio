@@ -41,7 +41,14 @@ export type DadosOrbis = Dados & {
   transicoes?: Transicao[];
   // e-mail por id da pessoa, e as chaves "gestor" e "diretoria", para abrir o rascunho no Teams ou no Outlook
   contatos?: Record<string, string>;
+  // código de cada card criado no Orbis e a pasta dele; a importação do AVANT não pode apagá-los
+  nativas?: Record<string, string>;
 };
+
+// enquanto o AVANT for importado, card criado no Orbis usa ORB-001 para não colidir com o DEV-XXX dele.
+// Quando o AVANT sair, trocar para false: o código volta a seguir o prefixo do projeto.
+export const AVANT_EM_PARALELO = true;
+export const prefixoNativo = (pasta: string) => (AVANT_EM_PARALELO ? 'ORB' : pasta);
 
 export interface CamposDemanda
 {
@@ -142,8 +149,9 @@ function guardarExtras(dados: DadosOrbis, codigo: string, campos: CamposDemanda,
 export function criarDemanda(dados: DadosOrbis, campos: CamposDemanda, por: string, em: string, projeto?: string): CardSnapshot
 {
   const pasta = projetoDe(dados, projeto);
-  const codigo = proximoCodigo(dados, pasta);
+  const codigo = proximoCodigo(dados, prefixoNativo(pasta));
   const card = paraCard(codigo, { status: 'Novo', ...campos });
+  dados.nativas = { ...dados.nativas, [codigo]: pasta };
   const foto = fotoDoProjeto(dados, pasta) ?? dados.fotos.filter((f) => pastaDe(dados, f) === pasta).at(-1);
   if (foto) dados.fotos = dados.fotos.map((f) => (f === foto ? { ...f, cards: [...f.cards, card] } : f));
   else dados.fotos = [...dados.fotos, { ...fotoVazia(em.slice(0, 10)), pasta, cards: [card] }].sort((a, b) => a.data.localeCompare(b.data));
@@ -185,12 +193,37 @@ export function camposDe(card: CardSnapshot, extras?: ExtrasDemanda): CamposDema
   };
 }
 
-export function comentarDemanda(dados: DadosOrbis, codigo: string, texto: string, por: string, em: string, retrabalho = false): NotaDemanda
+// retrabalho marca o card como reaberto: é o que a taxa Beta-Binomial de retrabalho já conta
+export function comentarDemanda(dados: DadosOrbis, codigo: string, texto: string, por: string, em: string, retrabalho = false, projeto?: string): NotaDemanda
 {
   const nota: NotaDemanda = { texto: texto.trim(), em, por, ...(retrabalho ? { retrabalho } : {}) };
   const atual = dados.demandasExtras?.[codigo] ?? {};
   dados.demandasExtras = { ...dados.demandasExtras, [codigo]: { ...atual, notas: [...(atual.notas ?? []), nota] } };
+  const foto = retrabalho ? fotoDoProjeto(dados, projetoDe(dados, projeto)) : undefined;
+  if (foto?.cards.some((c) => c.codigo === codigo))
+    dados.fotos = dados.fotos.map((f) => (f === foto ? { ...f, cards: f.cards.map((c) => (c.codigo === codigo ? { ...c, reaberto: true } : c)) } : f));
   return nota;
+}
+
+// uma foto nova do AVANT não traz os cards do Orbis: copia a última versão de cada um para a foto mais recente da pasta.
+// Devolve true só se mudou algo, para quem chama salvar de novo sem entrar em laço.
+export function garantirNativas(dados: DadosOrbis): boolean
+{
+  let mudou = false;
+  for (const [codigo, pasta] of Object.entries(dados.nativas ?? {}))
+  {
+    const atual = fotoDoProjeto(dados, pasta);
+    if (!atual || atual.cards.some((c) => c.codigo === codigo)) continue;
+    const ultima = dados.fotos
+      .filter((f) => f !== atual && pastaDe(dados, f) === pasta && f.data <= atual.data)
+      .sort((a, b) => a.data.localeCompare(b.data))
+      .reverse()
+      .flatMap((f) => f.cards.filter((c) => c.codigo === codigo))[0];
+    if (!ultima) continue;
+    dados.fotos = dados.fotos.map((f) => (f === atual ? { ...f, cards: [...f.cards, ultima] } : f));
+    mudou = true;
+  }
+  return mudou;
 }
 
 export const transicoesDe = (dados: DadosOrbis, codigo: string): Transicao[] =>
