@@ -1,6 +1,6 @@
 import
 {
-  estaConcluido, fluxoDaFila, historicoDaFila, somarDias, segundaDaSemana,
+  estaConcluido, fluxoDaFila, historicoDaFila, prazoDaFoto, somarDias, segundaDaSemana,
   type CardSnapshot, type LinhaHistorico, type Pessoa, type Snapshot,
 } from '@supervisao/core';
 import type { Dados } from '#lib/armazenamento.ts';
@@ -41,7 +41,7 @@ export function comLeitura(historico: LinhaHistorico[], foto: Snapshot | undefin
       entradas: linha?.entradas ?? 0,
       saidas: linha?.saidas ?? foto.totais.concluidasNoPeriodo ?? 0,
       backlog: linha?.backlog ?? foto.totais.emAbertoAgora ?? foto.totais.demandasEmAndamento ?? abertas,
-      prazoPct: linha?.prazoPct ?? foto.totais.dentroDoPrazoPct ?? 0,
+      prazoPct: linha?.prazoPct ?? prazoDaFoto(foto).pct,
       qualidadePct: linha?.qualidadePct ?? foto.totais.qualidadePct ?? foto.totais.eficienciaQualidade,
     },
   ]);
@@ -85,7 +85,7 @@ export function historicoDoBacklog(dados: Dados, ate: string, projeto: string, q
       entradas: fluxo?.entradas,
       saidas: fluxo?.saidas ?? atual?.totais.concluidasNoPeriodo,
       backlog: atual?.totais.emAbertoAgora ?? atual?.totais.demandasEmAndamento,
-      prazoPct: atual?.totais.dentroDoPrazoPct,
+      prazoPct: prazoDaFoto(atual).pct,
       qualidadePct: atual?.totais.qualidadePct ?? atual?.totais.eficienciaQualidade,
     };
   }));

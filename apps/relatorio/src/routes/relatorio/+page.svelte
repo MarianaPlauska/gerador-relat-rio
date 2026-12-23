@@ -12,7 +12,7 @@
   import { baixarTexto, copiar, textoPacote, textoTeams } from '#lib/saidas.ts';
   import { contextoDoRelatorio, dataCurta, dataMedia, hoje, periodoDaSemana, semaforoDoRelatorio, semanasDisponiveis, type Periodo } from '#lib/semana.ts';
   import { analisarSemanaPorCategoria, fotoAnteriorDoProjeto } from '#lib/governanca/classificacao.ts';
-  import { analisarSemana, aplicarPulso, pulsoDe, redigirResumoSegunda, type PulsoEditavel } from '#lib/semana/analiseSemanal.ts';
+  import { analisarSemana, aplicarPulso, bloqueiosEmTextoCorrido, pulsoDe, redigirResumoSegunda, type PulsoEditavel } from '#lib/semana/analiseSemanal.ts';
   import { consolidarMemoriaProjeto } from '#lib/previsao/memoriaHistorica.ts';
   import { chaveLinkVivo, desativarLinkVivo, publicarOuAtualizarLinkVivo } from '#lib/exportacao/linkVivo.ts';
   import { baixarXlsxSemana } from '#lib/exportacao/xlsxSemana.ts';
@@ -43,6 +43,8 @@
   let previa = $state('');
   let gerando = $state(false);
   let erro = $state('');
+  let buscaPdf = $state('');
+  let cardPdfAberto = $state('');
   let copiado = $state('');
 
   async function copiarSaida(nome: string, texto: string)
@@ -348,7 +350,10 @@
   $effect(() =>
   {
     const calculado = pulsoCalculado;
-    if (!calculado || dados.relatorios[chave]?.pulso) return;
+    if (!calculado) return;
+    const salvas = dados.relatorios[chave];
+    if (salvas?.pulso && !bloqueiosEmTextoCorrido(salvas.pulso.bloqueios) && !bloqueiosEmTextoCorrido(salvas.decisoes)) return;
+    if (salvas && bloqueiosEmTextoCorrido(salvas.decisoes)) salvas.decisoes = undefined;
     dados.relatorios[chave] = aplicarPulso(dados.relatorios[chave], pulsoDe(calculado));
   });
   const semanaRef = $derived(periodo.livre ? segundaDaSemana(periodo.fim) : semana);
@@ -745,22 +750,34 @@
     {#if executivo && demandasPdf.length}
       <div class="bloco">
         <h2>Demandas neste PDF</h2>
-        <p class="dica">Desmarque para tirar do documento. O título e o porquê podem ser reescritos antes de baixar.</p>
-        {#each demandasPdf as card (card.codigo)}
-          {@const revisao = notas.revisoes?.[card.codigo]}
-          <label class="marcavel">
-            <input type="checkbox" checked={!revisao?.fora} onchange={() => anotar('revisoes', { ...notas.revisoes, [card.codigo]: { ...revisao, fora: !revisao?.fora } })} />
-            <span class="maquina">{card.codigo}</span>
-          </label>
-          {#if !revisao?.fora}
-            <label>Título
-              <input value={revisao?.titulo ?? card.titulo ?? ''} oninput={(e) => anotar('revisoes', { ...notas.revisoes, [card.codigo]: { ...revisao, titulo: e.currentTarget.value } })} />
-            </label>
-            <label>Por quê
-              <textarea rows="2" value={revisao?.porque ?? card.porque ?? ''} oninput={(e) => anotar('revisoes', { ...notas.revisoes, [card.codigo]: { ...revisao, porque: e.currentTarget.value } })}></textarea>
-            </label>
-          {/if}
-        {/each}
+        <p class="dica">{demandasPdf.filter((c) => !notas.revisoes?.[c.codigo]?.fora).length} de {demandasPdf.length} no documento. Desmarque para tirar; toque na demanda para reescrever o texto.</p>
+        <input class="busca-pdf" type="search" aria-label="Buscar demanda do PDF" placeholder="Buscar por código ou título" bind:value={buscaPdf} />
+        <ul class="demandas-pdf">
+          {#each demandasPdf as card (card.codigo)}
+            {@const revisao = notas.revisoes?.[card.codigo]}
+            {@const tituloCard = revisao?.titulo ?? card.titulo ?? ''}
+            {@const aberta = cardPdfAberto === card.codigo}
+            {#if `${card.codigo} ${tituloCard}`.toLowerCase().includes(buscaPdf.trim().toLowerCase())}
+              <li class:fora={revisao?.fora}>
+                <input type="checkbox" aria-label={`Incluir ${card.codigo} no PDF`} checked={!revisao?.fora} onchange={() => anotar('revisoes', { ...notas.revisoes, [card.codigo]: { ...revisao, fora: !revisao?.fora } })} />
+                <button type="button" aria-expanded={aberta} onclick={() => (cardPdfAberto = aberta ? '' : card.codigo)}>
+                  <span class="maquina">{card.codigo}</span>
+                  <span class:cortado={!aberta}>{tituloCard || 'Sem título'}</span>
+                </button>
+                {#if aberta}
+                  <div class="revisao">
+                    <label>Título
+                      <input value={tituloCard} oninput={(e) => anotar('revisoes', { ...notas.revisoes, [card.codigo]: { ...revisao, titulo: e.currentTarget.value } })} />
+                    </label>
+                    <label>Por quê
+                      <textarea rows="3" value={revisao?.porque ?? card.porque ?? ''} oninput={(e) => anotar('revisoes', { ...notas.revisoes, [card.codigo]: { ...revisao, porque: e.currentTarget.value } })}></textarea>
+                    </label>
+                  </div>
+                {/if}
+              </li>
+            {/if}
+          {/each}
+        </ul>
       </div>
     {/if}
 
@@ -1014,6 +1031,7 @@
     font-size: var(--font-size-md);
     font-weight: 600;
   }
+  .saidas { justify-items: start; }
   .grupo, .bloco, .previa, .saidas
   {
     display: grid;
@@ -1101,6 +1119,64 @@
   }
   .marcavel.atencao { box-shadow: var(--shadow-deviation); }
   .marcavel input { accent-color: var(--color-accent); }
+  .busca-pdf, .revisao input
+  {
+    width: 100%;
+    min-height: 40px;
+    box-sizing: border-box;
+    padding: 0 var(--space-8);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-label);
+  }
+  .demandas-pdf
+  {
+    max-height: 420px;
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+    border-block: 1px solid var(--color-line);
+    list-style: none;
+    scrollbar-gutter: stable;
+  }
+  .demandas-pdf li
+  {
+    display: grid;
+    grid-template-columns: var(--space-24) minmax(0, 1fr);
+    align-items: center;
+  }
+  .demandas-pdf li + li { border-top: 1px solid var(--color-line); }
+  .demandas-pdf li > input { margin: 0; accent-color: var(--color-accent); }
+  .demandas-pdf button
+  {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-8);
+    min-height: 40px;
+    padding: var(--space-8) 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-label);
+    text-align: left;
+    cursor: pointer;
+  }
+  .demandas-pdf button:hover { color: var(--color-accent); }
+  .demandas-pdf .cortado { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .demandas-pdf .fora button { color: var(--color-faint); text-decoration: line-through; }
+  .revisao
+  {
+    grid-column: 2;
+    display: grid;
+    gap: var(--space-8);
+    padding-bottom: var(--space-12);
+  }
+  .revisao input, .revisao textarea { font-weight: 400; }
   .datas
   {
     display: grid;

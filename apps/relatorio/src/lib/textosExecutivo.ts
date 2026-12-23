@@ -1,10 +1,9 @@
 import
 {
-  analisarTimeNoProjeto, definicoesPadrao, estaConcluido, vencendoEm48h,
+  analisarTimeNoProjeto, definicoesPadrao, estaConcluido, prazoDaFoto, vencendoEm48h,
   type CardSnapshot,
 } from '@supervisao/core';
 import type { Dados } from './armazenamento.ts';
-import { prazoPelasDatas } from './triagem.ts';
 import { historicoDasSemanas, metaDoMes } from './governanca.ts';
 import type { Contexto } from './semana.ts';
 
@@ -174,7 +173,7 @@ export function painelExecutivo(dados: Dados, ctx: Contexto, qualidadeInformada?
   const capacidade = [...donos].reduce((soma, id) => soma + (dados.pessoas.find((p) => p.id === id)?.capacidadeHorasSemana ?? 40), 0);
   const totais = ctx.atual.foto?.totais;
   const qualidade = qualidadeInformada ?? gov?.qualidadeManualPct ?? totais?.qualidadePct ?? totais?.eficienciaQualidade;
-  const pelasDatas = prazoPelasDatas(cards, ctx.fim);
+  const pelasDatas = prazoDaFoto(ctx.atual.foto && { ...ctx.atual.foto, cards });
   const prazo = pelasDatas.pct;
   const meta = metaDoMes(ctx.fim);
   const extrato = gov?.extrato?.linhas ?? [];

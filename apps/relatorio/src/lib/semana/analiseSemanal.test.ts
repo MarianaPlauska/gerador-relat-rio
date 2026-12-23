@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CardSnapshot, Snapshot } from '@supervisao/core';
 import type { Dados, GovernancaSemana } from '../armazenamento.ts';
-import { analisarSemana } from './analiseSemanal.ts';
+import { analisarSemana, bloqueiosEmTextoCorrido, semListaImportada } from './analiseSemanal.ts';
 
 function card(parcial: Partial<CardSnapshot> & { codigo: string }): CardSnapshot
 {
@@ -143,6 +143,22 @@ describe('analisarSemana', () =>
 
     expect(resultado.itens[0]?.sinal).toBe('estagnacao');
     expect(resultado.itens[0]?.motivo).toMatch(/acima do P85/);
+  });
+
+  it('não cobra idade de demanda concluída e resume a lista de fechadas', () =>
+  {
+    const concluida = (codigo: string): CardSnapshot => card({ codigo, situacao: 'concluido', statusCard: 'Resolvido', abertura: '2026-10-01', horasAteConcluir: 24 });
+    const codigos = Array.from({ length: 12 }, (_, i) => `DEV-${i + 1}`);
+    const resultado = analisar(codigos.map(concluida), {}, { fotos: [foto('2026-11-01', codigos.map(concluida))] });
+    expect(resultado.textos.bloqueios).toMatch(/^Nenhum bloqueio/);
+    expect(resultado.textos.oQueAndou).toMatch(/^12 demandas fecharam no prazo/);
+  });
+
+  it('limpa textos antigos do diário e reconhece bloqueios em texto corrido', () =>
+  {
+    expect(semListaImportada('Ajuste combinado.\n\n1) Planilha do painel - lista de demandas (129 demandas)\n- Ana: DEV-1; DEV-2\n- Comentário: Priorizar suporte')).toBe('Ajuste combinado.\n\nPriorizar suporte');
+    expect(bloqueiosEmTextoCorrido('DEV-1 Idade aberta de 9 d.u.. DEV-2 Idade aberta de 8 d.u..')).toBe(true);
+    expect(bloqueiosEmTextoCorrido('- DEV-1: Bloqueio externo\n- DEV-2: Parado')).toBe(false);
   });
 
   it('não divide por zero com base vazia nem com a semana já encerrada', () =>

@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { semAcento, type CardSnapshot, type Pessoa } from '@supervisao/core';
 import { firebaseConfig } from '../firebaseConfig.ts';
 import {
@@ -610,6 +611,8 @@ class StoreDossieVivo
   async conectarDossie(dossieId: string): Promise<() => void>
   {
     this.desconectarDossie();
+    // untrack: quem conecta é um $effect, e ler o dossiê aqui faria a tela reconectar a cada edição
+    if (untrack(() => this.estado.ativo?.id) !== dossieId) this.estado.possuiMudancasPendentes = false;
     this.conectadoId = dossieId;
     this.estado.carregando = true;
     this.estado.erro = undefined;
@@ -648,7 +651,10 @@ class StoreDossieVivo
           const remoto = snapshot.data() as DossieVivo;
           const ativoAtual = this.estado.ativo;
 
-          if (ativoAtual && ativoAtual.id === dossieId && (this.camposEmFoco.size > 0 || this.timerAutosave !== undefined))
+          // Edição local ainda não gravada prevalece: aplicar o servidor aqui devolveria o card ao lugar antigo
+          if (ativoAtual?.id === dossieId && (this.estado.possuiMudancasPendentes || this.estado.salvando)) return;
+
+          if (ativoAtual?.id === dossieId && this.camposEmFoco.size > 0)
           {
             const mesclado = mesclarCamposEmFoco(remoto, ativoAtual, this.camposEmFoco);
             this.estado.ativo = mesclado;
@@ -766,7 +772,8 @@ class StoreDossieVivo
       }
       await lote.commit();
       this.estado.sincronizadoNuvem = true;
-      this.estado.possuiMudancasPendentes = false;
+      // Se houve nova edição durante o envio, o próximo autosave ainda está agendado
+      this.estado.possuiMudancasPendentes = this.timerAutosave !== undefined;
       this.estado.ultimoSalvamento = new Date().toISOString();
     }
     catch (e)

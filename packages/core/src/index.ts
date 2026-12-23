@@ -27,6 +27,7 @@ export * from './leitor/gantt';
 export * from './leitor/lote';
 export * from './modelo';
 export * from './fluxo';
+export * from './prazo';
 export * from './checklist';
 export * from './fluxograma';
 export * from './interativo';

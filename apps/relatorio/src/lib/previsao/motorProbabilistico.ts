@@ -227,6 +227,11 @@ export function criarRng(semente: number): () => number
   };
 }
 
+type ResultadoMonteCarlo = { p90: number; p85: number; p50: number; p15: number; chanceEscopoPct: number };
+
+// Mesma semente e mesmos argumentos dão sempre o mesmo resultado, então a simulação roda uma vez só
+const memoMonteCarlo = new Map<string, ResultadoMonteCarlo>();
+
 export function simularMonteCarlo(
   diasUteis: number,
   vazaoSemanalAmostras: number[],
@@ -236,7 +241,7 @@ export function simularMonteCarlo(
     semente?: number;
     escopoAlvo?: number;
   } = {},
-): { p90: number; p85: number; p50: number; p15: number; chanceEscopoPct: number }
+): ResultadoMonteCarlo
 {
   if (diasUteis <= 0) return { p90: 0, p85: 0, p50: 0, p15: 0, chanceEscopoPct: 0 };
   const amostras = vazaoSemanalAmostras.length ? vazaoSemanalAmostras : [2, 3, 4, 5, 6, 7];
@@ -244,6 +249,9 @@ export function simularMonteCarlo(
   const fator = opcoes.fatorRitmo ?? 1;
   const alvo = opcoes.escopoAlvo ?? 0;
   const rand = criarRng(opcoes.semente ?? (20261208 + diasUteis * 97));
+  const chave = [diasUteis, iteracoes, fator, alvo, opcoes.semente, amostras.join(',')].join('|');
+  const pronto = memoMonteCarlo.get(chave);
+  if (pronto) return { ...pronto };
   const resultados = new Int32Array(iteracoes);
   let atingiuAlvo = 0;
 
@@ -263,13 +271,16 @@ export function simularMonteCarlo(
   }
 
   resultados.sort();
-  return {
+  const resultado: ResultadoMonteCarlo = {
     p90: resultados[Math.floor(iteracoes * 0.10)] ?? 0,
     p85: resultados[Math.floor(iteracoes * 0.15)] ?? 0,
     p50: resultados[Math.floor(iteracoes * 0.50)] ?? 0,
     p15: resultados[Math.floor(iteracoes * 0.85)] ?? 0,
     chanceEscopoPct: alvo > 0 ? Math.round((atingiuAlvo / iteracoes) * 100) : 0,
   };
+  if (memoMonteCarlo.size >= 300) memoMonteCarlo.clear();
+  memoMonteCarlo.set(chave, resultado);
+  return { ...resultado };
 }
 
 function amostrasVazaoSistema(

@@ -34,7 +34,9 @@ export function lerSinaisDaDescricao(texto: string, tipo = ''): SinaisDescricao
   if (fixada) { prazo = iso(fixada[1]!, fixada[2]!, fixada[3]!); dataFixada = true; }
   else
   {
-    const datas = [...texto.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/g)];
+    // só vale data anunciada como prazo; data com hora é carimbo da triagem
+    const datas = [...texto.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b(?!\s+\d{1,2}:\d{2})/g)]
+      .filter((m) => /prazo|at[eé]\b|entreg|previs|venc|fixad|limite|dispon[ií]v|come[cç]a|compromisso/i.test(texto.slice(Math.max(0, m.index - 40), m.index)));
     const ultima = datas.at(-1);
     if (ultima) prazo = iso(ultima[1]!, ultima[2]!, ultima[3]!);
     else

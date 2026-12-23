@@ -3,7 +3,7 @@ import type { Content, CustomTableLayout, TableCell, TDocumentDefinitions } from
 import
 {
   aplicarControle, diarioDoPeriodo, estaConcluido, estatisticasDoPlano, filtrarRegistros, itensDaFase, kpisDosItens, ordenarCardsResumidos, pendenciasPorEtapa, progressoDosItens, situacaoDaFase, lerDicionario, mapaDeDores, mapaDeFrentes, nomesSecoes, nomesTotais, posicaoNaFaixa,
-  resumirSerie, resumoDoFluxo, ritmoPorPessoa, segundaDaSemana, semanaDoAno, serieSemanal, somarDias, textoProjecao,
+  prazoDaFoto, resumirSerie, resumoDoFluxo, ritmoPorPessoa, segundaDaSemana, semanaDoAno, serieSemanal, somarDias, textoProjecao,
   type Bloco, type CardSnapshot, type CorSemaforo, type CriterioOrdenacaoCards, type ItemPlano, type Modelo, type ResumoSerie, type Ritmo, type SecaoPadrao, type Tendencia, type TotaisPainel,
 } from '@supervisao/core';
 import mono400 from '@fontsource/martian-mono/files/martian-mono-latin-400-normal.woff?url';
@@ -27,12 +27,11 @@ import { MODELOS_EXECUTIVOS, painelExecutivo } from './textosExecutivo.ts';
 import { higienizarDocumentoPdf, higienizarTextoPdf, normalizarAutorPdf } from './pdfHigiene.ts';
 import { consolidarMemoriaProjeto } from './previsao/memoriaHistorica.ts';
 import { montarMotorProbabilistico } from './previsao/motorProbabilistico.ts';
-import { analisarSemana, type TextosSemana } from './semana/analiseSemanal.ts';
+import { analisarSemana, arrumarNumeros, bloqueiosEmTextoCorrido, encurtarFechadas, semListaImportada, type TextosSemana } from './semana/analiseSemanal.ts';
 import { analisarConsumoTempo, analisarExcedente, calcularProbabilidadePdi } from './semana/analiseTempo.ts';
 import { analisarSemanaPorCategoria, classificarDemanda, fotoAnteriorDoProjeto } from './semana/classificacao.ts';
 import { dependenciaExplicita, montarCadeiasDependencia, montarExcedentesImpacto, montarQuadroPessoas, resolverMotivoAtraso, svgMapaDependencias } from './semana/impactoSemana.ts';
 
-const LARGURA = 515;
 const corTendencia: Record<Tendencia, string> = { melhorou: cores.verde, piorou: cores.vermelho, igual: cores.suave, neutra: cores.suave };
 const nomesSemaforo: Record<CorSemaforo, string> = { verde: 'No caminho', amarelo: 'Atenção', vermelho: 'Em risco' };
 
@@ -177,6 +176,9 @@ export function numeroDoRelatorio(prefixo: string, modelo: Modelo, ctx: Contexto
 export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: EntradaPdf): TDocumentDefinitions
 {
   const { atual, anterior, comp, livre } = ctx;
+  const abnt = modelo.id === 'diretoria';
+  // largura útil da folha: a margem ABNT é maior
+  const LARGURA = abnt ? 453 : 515;
   const t: TotaisPainel = atual.foto?.totais ?? {};
   const ta: TotaisPainel = anterior?.foto?.totais ?? {};
   const revisoes = notas.revisoes ?? {};
@@ -258,7 +260,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   let pulsoImpresso = false;
   const textosPulso = (): TextosSemana =>
   {
-    if (notas.pulso) return notas.pulso;
+    if (notas.pulso && !bloqueiosEmTextoCorrido(notas.pulso.bloqueios)) return notas.pulso;
     const projetoPdf = atual.foto?.pasta ?? dados.prefixo ?? 'DEV';
     return analisarSemana({
       dados,
@@ -271,17 +273,37 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       hoje: /^\d{4}-\d{2}-\d{2}/.test(notas.capa?.emissao ?? '') ? notas.capa!.emissao!.slice(0, 10) : hoje(),
     }).textos;
   };
+  // cada texto entra uma vez só no documento; linhas com "- " viram lista
+  const jaEscritos = new Set<string>();
+  const escreverTexto = (texto: string) =>
+  {
+    const limpo = arrumarNumeros(encurtarFechadas(texto.trim()));
+    if (!limpo || jaEscritos.has(limpo)) return;
+    jaEscritos.add(limpo);
+    let lista: string[] = [];
+    const fechar = () =>
+    {
+      if (lista.length) conteudo.push({ ul: lista, style: 'p' });
+      lista = [];
+    };
+    for (const linha of limpo.split('\n').map((l) => l.trim()).filter(Boolean))
+    {
+      if (/^[-*]\s+/.test(linha)) lista.push(linha.replace(/^[-*]\s+/, ''));
+      else
+      {
+        fechar();
+        conteudo.push(p(linha));
+      }
+    }
+    fechar();
+  };
   const escreverPulso = () =>
   {
     if (pulsoImpresso) return;
     pulsoImpresso = true;
     const textos = textosPulso();
-    const manual = limparTextoGestao(notas.resumo ?? '');
-    if (manual && manual !== textos.resumo.trim()) conteudo.push(p(manual));
-    conteudo.push(p(textos.resumo));
-    if (textos.oQueAndou.trim()) conteudo.push(p(textos.oQueAndou));
-    if (textos.bloqueios.trim()) conteudo.push(p(textos.bloqueios));
-    if (textos.chance.trim()) conteudo.push(p(textos.chance));
+    const chance = textos.chance.startsWith(textos.resumo) ? textos.chance.slice(textos.resumo.length) : textos.chance;
+    for (const texto of [limparTextoGestao(semListaImportada(notas.resumo)), textos.resumo, textos.oQueAndou, textos.bloqueios, chance]) escreverTexto(texto);
   };
   let explicouSituacao = false;
   const desenharPorque = () =>
@@ -305,16 +327,17 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   function tabela(legenda: string, cabecalho: string[], linhas: TableCell[][], larguras: (number | string)[], origem?: string): Content
   {
     return {
-      unbreakable: linhas.length <= 4,
+      unbreakable: linhas.length <= 6,
+      ...(abnt ? { lineHeight: 1.2 } : {}),
       stack: [
-        legendaTabela(legenda, linhas.length > 4),
+        legendaTabela(legenda, linhas.length > 6),
         {
           table: {
             headerRows: 1,
             keepWithHeaderRows: 1,
             dontBreakRows: true,
             widths: larguras,
-            body: [cabecalho.map((h, i) => ({ text: h, style: 'th', alignment: i === 0 ? 'left' : 'center', noWrap: typeof larguras[i] === 'number' })), ...linhas.map((l) => l.map(semVazios))],
+            body: [cabecalho.map((h, i) => ({ text: h, style: 'th', alignment: i === 0 ? 'left' : 'center', noWrap: !abnt && typeof larguras[i] === 'number' })), ...linhas.map((l) => l.map(semVazios))],
           },
           layout: layoutOficial,
           margin: [0, 0, 0, 6],
@@ -486,7 +509,10 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
   };
 
   const kpis = (itens: { rotulo: string; valor: string; detalhe: string; cor?: string }[]): Content => ({
-    table: {
+    unbreakable: true,
+    margin: [0, 2, 0, 10],
+    ...(abnt ? { lineHeight: 1.2 } : {}),
+    stack: [{ table: {
       widths: itens.map(() => '*'),
       body: [itens.map((item) => ({
         stack: [
@@ -503,8 +529,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       hLineColor: () => cores.grade,
       vLineColor: () => cores.grade,
       fillColor: () => cores.papel,
-    },
-    margin: [0, 2, 0, 10],
+    } }],
   });
 
   const desenhar: Record<SecaoPadrao, () => void> = {
@@ -569,7 +594,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     const gov = dados.governancaSemanal?.[atual.inicio] ?? {};
     const mes = Number(ctx.fim.slice(5, 7));
     const metaPrazo = mes === 11 ? 75 : mes === 12 ? 80 : 85;
-    const prazo = t.dentroDoPrazoPct;
+    const prazo = prazoDaFoto(atual.foto).pct;
     const qualidade = t.qualidadePct ?? t.eficienciaQualidade ?? gov.qualidadeManualPct;
     conteudo.push(h1(titulo('extrato')));
     conteudo.push(p(`Para a reunião de segunda: o que entra na semana, quem fica com o quê, as prioridades e os riscos de prazo. Meta do mês: entregas no prazo de pelo menos ${metaPrazo}% (atual: ${prazo !== undefined ? `${prazo}%` : 'sem leitura'}) e qualidade de pelo menos 95% (atual: ${qualidade !== undefined ? `${qualidade}%` : 'sem leitura'}).`));
@@ -712,13 +737,13 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       return titulo ? `${codigo}: ${titulo}` : codigo;
     };
     const branco = { text: '', fontSize: 8 };
-    const sintese = tx(notas.redacao?.contexto || notas.visao || notas.resumo || '');
+    const sintese = tx(notas.redacao?.contexto || notas.visao || semListaImportada(notas.resumo));
     const abertura = paragrafos(notas.abertura);
     const citadas = notas.citadas ?? [];
     if (sintese || abertura.length || notas.metaAprovada?.trim() || citadas.length)
     {
       conteudo.push(h1('Abertura e síntese'));
-      if (sintese) conteudo.push(p(sintese));
+      escreverTexto(sintese);
       for (const linha of abertura) conteudo.push(p(linha));
       if (citadas.length)
       {
@@ -789,13 +814,12 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
         if (prioritario) return prioritario;
         if (item.causa) return ROTULO_CAUSA[item.causa];
         const card = porCodigo.get(item.codigo);
-        if (item.dependencia?.trim()) return tx(item.dependencia.replace(/^depende de\s+/i, 'Aguardando '));
         if (card && classificarDemanda(card) === 'suporte') return 'Demanda de suporte';
         if (atrasoCalc > 0 || card?.situacao === 'atrasado' || card?.ritmoPainel === 'atrasado') return 'Acima do prazo previsto';
         if (card?.etapaAtualStatus === 'parada_na_fila' || /parad|bloquead|aguard/i.test(card?.statusCard ?? '')) return 'Parada na fila';
         return '';
       };
-      conteudo.push(tabela('Compromissos com prazo ou dependência', ['Demanda', 'Início', 'Prazo estimado', 'Dependência', 'Motivo do atraso / causa', 'Situação / Atraso'], auditoria.compromissos.map((item) =>
+      conteudo.push(tabela('Compromissos com prazo ou dependência', ['Demanda', 'Responsável', 'Prazo', 'Situação', 'O que segura'], auditoria.compromissos.map((item) =>
       {
         const card = porCodigo.get(item.codigo);
         const inicioIso = (card?.inicio || card?.abertura || '').slice(0, 10);
@@ -803,6 +827,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
         const atrasoCalc = item.atrasoDias ?? (prazoIso && !(card && estaConcluido(card)) ? Math.max(0, diasEntre(prazoIso, corte)) : 0);
         const causa = causaDeItem(item, atrasoCalc);
         const dep = dependenciaExplicita(item.codigo, cards, govSemana) || item.dependencia?.trim() || '';
+        const segura = [dep && !/^Travada por/.test(causa) ? `${dep.charAt(0).toUpperCase()}${dep.slice(1)}` : '', causa === 'Acima do prazo previsto' ? '' : causa].filter(Boolean);
         let sit = 'Sem prazo';
         if (card && estaConcluido(card)) sit = 'Concluída';
         else if (atrasoCalc > 0) sit = `Atrasada (${atrasoCalc} ${atrasoCalc === 1 ? 'dia' : 'dias'})`;
@@ -823,14 +848,15 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
               ? cores.verde
               : cores.tinta;
         return [
-          { text: item.titulo ? `${item.codigo}: ${tx(item.titulo)}` : item.codigo, fontSize: 7.5 },
-          inicioIso ? { text: dataCurta(inicioIso), font: 'Maquina', fontSize: 7.5, alignment: 'center' as const } : traco,
-          prazoIso ? { text: dataCurta(prazoIso), font: 'Maquina', fontSize: 7.5, alignment: 'center' as const } : traco,
-          dep ? { text: tx(dep), fontSize: 7.5 } : traco,
-          causa ? { text: tx(causa), fontSize: 7.5 } : traco,
-          { text: sit, fontSize: 7.5, bold: sit.startsWith('Atrasada') || sit.startsWith('Em risco'), color: corSitLinha, alignment: 'center' as const },
+          { stack: [{ text: item.codigo, font: 'Maquina', bold: true, fontSize: 8 }, ...(item.titulo ? [{ text: tx(item.titulo), fontSize: 9 }] : [])] },
+          { text: item.dono.split(' ')[0] || 'Sem dono', fontSize: 8.5 },
+          prazoIso || inicioIso
+            ? { stack: [{ text: prazoIso ? dataCurta(prazoIso) : '-', fontSize: 8.5, bold: true }, ...(inicioIso ? [{ text: `início ${dataCurta(inicioIso)}`, fontSize: 7.5, color: cores.suave }] : [])], alignment: 'center' as const }
+            : traco,
+          { text: sit, fontSize: 8.5, bold: sit.startsWith('Atrasada') || sit.startsWith('Em risco'), color: corSitLinha, alignment: 'center' as const },
+          segura.length ? { stack: segura.map((texto) => ({ text: tx(texto), fontSize: 8.5 })) } : traco,
         ];
-      }), ['*', 42, 48, 70, 82, 68], 'descrição da demanda e governança da semana'));
+      }), ['*', 50, 46, 60, 84], 'descrição da demanda e governança da semana'));
     }
     if (excedentesImpactoPdf.length)
     {
@@ -861,6 +887,11 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     }
     if (quadroPessoasPdf.length)
     {
+      const resumirAtrasos = (texto: string) =>
+      {
+        const partes = texto.split(' · ');
+        return partes.length > 3 ? `${partes.slice(0, 3).join(' · ')} e mais ${partes.length - 3}` : texto;
+      };
       conteudo.push(h1('Números por pessoa'));
       conteudo.push(tabela(
         'Quadro individual de entregas, excedentes, atrasos e ocupação na semana',
@@ -870,8 +901,8 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
           direita(`${p.planejadoQtd} (${casa(p.planejadoHoras)}h)`, { font: 'Maquina', fontSize: 7.5 }),
           direita(p.excedenteQtd ? `${p.excedenteQtd} (${casa(p.excedenteHoras)}h)` : '—', { font: 'Maquina', fontSize: 7.5 }),
           direita(String(p.concluidas), { font: 'Maquina', fontSize: 7.5 }),
-          { text: p.emAtraso ? tx(`${p.emAtraso}${p.resumoAtrasos ? ` · ${p.resumoAtrasos}` : ''}`) : '0', fontSize: 7.5, color: p.emAtraso ? cores.vermelho : cores.suave },
-          direita(p.pctNoPrazo === null ? '—' : `${p.pctNoPrazo}%`, { font: 'Maquina', fontSize: 7.5 }),
+          { text: p.emAtraso ? tx(`${p.emAtraso}${p.resumoAtrasos ? ` · ${resumirAtrasos(p.resumoAtrasos)}` : ''}`) : '0', fontSize: 7.5, color: p.emAtraso ? cores.vermelho : cores.suave },
+          direita(p.pctNoPrazo === null ? '-' : `${p.pctNoPrazo}%`, { font: 'Maquina', fontSize: 7.5 }),
           direita(p.capacidadeHoras > 0 ? `${casa(p.cargaHoras)}h / ${casa(p.capacidadeHoras)}h · ${p.ocupacaoPct}%` : `${casa(p.cargaHoras)}h`, { font: 'Maquina', fontSize: 7.5, color: p.ocupacaoPct > 100 ? cores.vermelho : cores.tinta }),
         ]),
         [68, 52, 52, 30, '*', 36, 78],
@@ -958,31 +989,36 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       {
         conteudo.push(tabela(
           `Inclusões (${analiseCategorias.inclusoes.length}) e exclusões/saídas (${analiseCategorias.exclusoes.length}) da semana`,
-          ['Tipo', 'Card', 'Demanda', 'Categoria', 'Responsável', 'Detalhe'],
-          analiseCategorias.movimentacoes.map((m) => [
-            { text: m.tipoLabel, fontSize: 8, bold: true, color: m.tipo === 'inclusao' ? cores.verde : cores.suave },
-            { text: m.codigo, font: 'Maquina', bold: true, fontSize: 8 },
-            { text: tx(m.titulo), fontSize: 8 },
-            { text: m.categoriaLabel, fontSize: 8 },
-            { text: m.responsavel.split(' ')[0] ?? m.responsavel, fontSize: 8 },
-            { text: m.detalhe, fontSize: 8 },
-          ]),
-          [66, 54, '*', 50, 62, 66],
+          ['Card', 'Demanda', 'Categoria'],
+          analiseCategorias.movimentacoes.flatMap((m, i, todas): TableCell[][] =>
+          {
+            const grupo = (x: typeof m) => `${x.detalhe} · ${x.responsavel}`;
+            const linha: TableCell[] = [
+              { text: m.codigo, font: 'Maquina', fontSize: 8 },
+              { text: tx(m.titulo), fontSize: 8.5 },
+              { text: m.categoriaLabel, fontSize: 8, color: cores.suave },
+            ];
+            const anteriorDaLista = todas[i - 1];
+            if (anteriorDaLista && grupo(anteriorDaLista) === grupo(m)) return [linha];
+            const qtd = todas.filter((x) => grupo(x) === grupo(m)).length;
+            return [[{ text: `${grupo(m)} (${qtd})`, colSpan: 3, bold: true, fontSize: 9, color: m.tipo === 'inclusao' ? cores.verde : cores.tinta }, '', ''], linha];
+          }),
+          [54, '*', 54],
           'comparativo entre leituras',
         ));
       }
     }
-    const destaquesTexto = notas.destaques?.trim() || notas.proximosPassos?.trim() || '';
+    const destaquesTexto = encurtarFechadas(notas.destaques?.trim() || notas.proximosPassos?.trim() || '');
     if (destaquesTexto)
     {
       conteudo.push(h1('Destaques e próximos passos'));
       const linhasDestaque = destaquesTexto.split('\n').map((l) => l.trim()).filter(Boolean);
       const todosBullets = linhasDestaque.length > 0 && linhasDestaque.every((l) => /^[-*]\s+/.test(l));
       if (todosBullets) conteudo.push({ ul: linhasDestaque.map((l) => tx(l.replace(/^[-*]\s+/, ''))), style: 'p', margin: [0, 0, 0, 6] });
-      else for (const linha of linhasDestaque) conteudo.push(p(tx(linha.replace(/^[-*]\s+/, ''))));
+      else for (const linha of linhasDestaque) escreverTexto(tx(linha.replace(/^[-*]\s+/, '')));
     }
     const plano = tx(notas.redacao?.plano || textoDoPlano(notas));
-    const decisoes = tx(notas.decisoes ?? '');
+    const decisoes = tx((bloqueiosEmTextoCorrido(notas.decisoes) ? textosPulso().bloqueios : notas.decisoes) ?? '');
     if (plano || (decisoes && !notas.redacao?.plano))
     {
       conteudo.push(h1('Plano'));
@@ -990,7 +1026,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       if (decisoes && !notas.redacao?.plano)
       {
         conteudo.push(h2('Decisões e apoio da diretoria'));
-        conteudo.push(p(decisoes));
+        escreverTexto(decisoes);
       }
     }
     const filaDesenho = fila.map((linha) => ({ ...linha }));
@@ -1009,7 +1045,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       if (linha.entradas === undefined) linha.entradas = 0;
       if (linha.saidas === undefined) linha.saidas = atual.foto.totais.concluidasNoPeriodo ?? 0;
       if (linha.backlog === undefined) linha.backlog = atual.foto.totais.emAbertoAgora ?? atual.foto.totais.demandasEmAndamento ?? abertasNaFoto;
-      if (linha.prazoPct === undefined) linha.prazoPct = atual.foto.totais.dentroDoPrazoPct ?? 0;
+      if (linha.prazoPct === undefined) linha.prazoPct = prazoDaFoto(atual.foto).pct;
     }
     const temLeitura = !!atual.foto || filaDesenho.length > 0 || semanasComLeitura(dados.fotos, ctx.fim) >= 1;
     if ((notas.incluir?.telemetria ?? true) && temLeitura && (comCapacidade || comGraficos))
@@ -1020,7 +1056,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       if (comCapacidade) conteudo.push(kpis([
         { rotulo: 'Carga da equipe', valor: `${Math.round((horas / capacidade) * 100)}%`, detalhe: `${horas}h de ${painel.capacidade}h`, cor: horas > capacidade ? cores.vermelho : cores.tinta },
         { rotulo: 'Desvios reais', valor: String(painel.riscos.length), detalhe: 'Em risco ou com flag de atenção', cor: painel.riscos.length ? cores.amarelo : cores.verde },
-        { rotulo: 'Prazo no mês', valor: painel.prazo !== undefined ? `${painel.prazo}%` : 'Sem base', detalhe: painel.vencidas ? `${painel.vencidas} com data anterior à emissão` : `Meta ${painel.meta}%` },
+        { rotulo: 'Prazo no mês', valor: painel.prazo !== undefined ? `${painel.prazo}%` : 'Sem base', detalhe: painel.vencidas ? `${painel.vencidas} ${painel.vencidas === 1 ? 'aberta vencida' : 'abertas vencidas'}. Meta ${painel.meta}%` : painel.prazo === undefined ? 'Nenhuma entrega do mês tem prazo registrado' : `Meta ${painel.meta}%` },
         { rotulo: 'Qualidade', valor: painel.qualidade !== undefined ? `${painel.qualidade}%` : 'Sem base', detalhe: painel.qualidade !== undefined ? 'Sem retrabalho, ou o valor do painel' : 'Nenhuma entrega concluída para medir' },
       ]));
       const carga = painel.grupos.length
@@ -1100,12 +1136,14 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       conteudo.push(figura('Entradas e saídas do backlog', svgBarrasComparadas(barrasFluxo, { largura: 450, fonte: 'Texto', max: Math.max(1, ...barrasFluxo.map((h) => Math.max(h.antes, h.agora))), sufixo: '', legendaAntes: 'entradas', legendaAgora: 'saídas' }), 450, 'governança semanal'));
       conteudo.push(p('Quantidade de demandas que entraram na fila em comparação com as concluídas em cada semana.'));
       const comPrazo = filaDesenho.filter((h) => h.prazoPct !== undefined);
-      const prazoDesenho = comPrazo.length ? comPrazo : [{ semana: atual.inicio, prazoPct: atual.foto?.totais.dentroDoPrazoPct ?? 0 }];
-      conteudo.push(figura('Evolução do percentual no prazo contra a meta do mês', svgLinhas(prazoDesenho.map((h) => dataCurta(h.semana)), [
-        { nome: 'No prazo', valores: prazoDesenho.map((h) => h.prazoPct ?? 0), cor: cores.marca },
-        { nome: 'Meta', valores: prazoDesenho.map(() => metaDoMes(ctx.fim)), cor: cores.tinta, tracejado: true },
-      ], { largura: 450, fonte: 'Texto', sufixo: '%', max: 100 }), 450, 'fotos do painel'));
-      conteudo.push(p('Percentual de entregas feitas dentro do prazo combinado frente à meta mensal da área.'));
+      if (comPrazo.length)
+      {
+        conteudo.push(figura('Evolução do percentual no prazo contra a meta do mês', svgLinhas(comPrazo.map((h) => dataCurta(h.semana)), [
+          { nome: 'No prazo', valores: comPrazo.map((h) => h.prazoPct ?? 0), cor: cores.marca },
+          { nome: 'Meta', valores: comPrazo.map(() => metaDoMes(ctx.fim)), cor: cores.tinta, tracejado: true },
+        ], { largura: 450, fonte: 'Texto', sufixo: '%', max: 100 }), 450, 'fotos do painel'));
+        conteudo.push(p('Percentual de entregas feitas dentro do prazo combinado frente à meta mensal da área.'));
+      }
       const comBacklog = filaDesenho.filter((h) => h.backlog !== undefined);
       const backlogDesenho = comBacklog.length ? comBacklog : [{ semana: atual.inicio, backlog: (atual.foto?.cards ?? []).filter((card) => !estaConcluido(card)).length }];
       conteudo.push(figura('Evolução do backlog', svgLinhas(backlogDesenho.map((h) => dataCurta(h.semana)), [
@@ -1125,7 +1163,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
       const pctTexto = (v?: number) => (v !== undefined ? `${v}%` : '-');
       conteudo.push(h1('Governança de fluxo e acompanhamento de PDI'));
       conteudo.push(kpis([
-        { rotulo: 'Prazo x meta do mês', valor: pctTexto(k.prazoPct), detalhe: `Meta ${k.meta}%. ${k.renegociacoes} ${k.renegociacoes === 1 ? 'renegociada' : 'renegociadas'} com 48h`, cor: k.prazoPct === undefined ? cores.tinta : k.prazoPct >= k.meta ? cores.verde : cores.vermelho },
+        { rotulo: 'Prazo do plano da semana', valor: pctTexto(k.prazoPct), detalhe: `Meta ${k.meta}%. ${k.renegociacoes} ${k.renegociacoes === 1 ? 'renegociada' : 'renegociadas'} com 48h`, cor: k.prazoPct === undefined ? cores.tinta : k.prazoPct >= k.meta ? cores.verde : cores.vermelho },
         { rotulo: 'Qualidade painel x real', valor: `${pctTexto(k.qualidadeAparente)} / ${pctTexto(k.qualidadeReal)}`, detalhe: 'A real desconta o que voltou em outro PR. Meta 95%', cor: k.qualidadeReal === undefined ? cores.tinta : k.qualidadeReal >= 95 ? cores.verde : cores.vermelho },
         { rotulo: 'WIP médio', valor: casa(wipMedio), detalhe: `Em andamento por pessoa. Limite ${config.wipMax}`, cor: wipMedio > config.wipMax ? cores.vermelho : cores.tinta },
         { rotulo: 'SLE P85', valor: `${sle.suporte.p85Dias}d / ${sle.sistema.p85Dias}d`, detalhe: `Suporte / Sistema em dias úteis${sle.sistema.fonte === 'padrao' || sle.suporte.fonte === 'padrao' ? ', com padrão onde falta histórico' : ''}` },
@@ -2047,7 +2085,6 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
 
   if (notas.anexarPrints) desenharAnotacao({ tipo: 'anotacao', comImagens: true, titulo: 'Anexo: prints do período' });
 
-  const abnt = modelo.id === 'diretoria';
   const margemEsquerda = abnt ? 85 : 40;
   const margemDireita = abnt ? 57 : 40;
   const larguraLinha = 595.28 - margemEsquerda - margemDireita;
@@ -2057,7 +2094,7 @@ export function montarDocumento({ dados, ctx, notas, resumo, modelo, blocos }: E
     info: { title: `Relatório ${numero}`, author: ident.elaboradoPor || ident.cargo, subject: `${tituloDoc} ${periodo}` },
     defaultStyle: { font: 'Texto', fontSize: abnt ? 12 : 9, color: cores.tinta, lineHeight: abnt ? 1.5 : 1.2 },
     styles: {
-      th: { font: 'Texto', bold: true, fontSize: abnt ? 11 : 7.5, color: cores.tinta },
+      th: { font: 'Texto', bold: true, fontSize: abnt ? 8.5 : 7.5, color: cores.tinta },
       h1: { font: 'Display', bold: true, fontSize: abnt ? 14 : 16, color: cores.tinta },
       h2: { font: 'Display', bold: true, fontSize: 12, color: cores.tinta, margin: [0, abnt ? 12 : 10, 0, abnt ? 6 : 5] },
       h3: { bold: true, fontSize: abnt ? 12 : 9.5, margin: [0, 6, 0, 3] },

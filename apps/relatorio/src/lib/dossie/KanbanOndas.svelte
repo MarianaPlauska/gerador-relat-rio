@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { resumirOndas, ROTULOS_ONDA_EXECUTIVA, ORDEM_ONDAS_EXECUTIVAS, type OndaExecutiva } from './pdfVetorial/ondas.ts';
+  import { resumirOndas, ROTULOS_ONDA_EXECUTIVA, type OndaExecutiva } from './pdfVetorial/ondas.ts';
   import CardOnda from './CardOnda.svelte';
   import type { DossieVivo, ItemDossie, NivelComplexidade, NivelPrioridade, SituacaoItemDossie } from './typesDossie.ts';
 
@@ -25,15 +25,31 @@
     consulta?: string;
   } = $props();
 
-  const resumo = $derived(resumirOndas(dossie));
+  const resumo = $derived(resumirOndas($state.snapshot(dossie) as DossieVivo));
   const termo = $derived(consulta.trim().toLocaleLowerCase('pt-BR'));
+  let arrastando = $state<ItemDossie | undefined>();
+  let sobre = $state<OndaExecutiva | undefined>();
+
+  function soltar(onda: OndaExecutiva, origem: OndaExecutiva | undefined): void
+  {
+    if (arrastando && origem !== onda) aoMover(arrastando, onda);
+    arrastando = undefined;
+    sobre = undefined;
+  }
+
+  const ondaDe = (codigo?: string) => resumo.find((c) => c.itens.some((i) => i.codigo === codigo))?.onda;
   const visivel = (item: ItemDossie): boolean => !termo || `${item.codigo} ${item.titulo} ${item.modulo} ${item.notaDecisao ?? ''}`.toLocaleLowerCase('pt-BR').includes(termo);
 </script>
 
 <section class="kanban-ondas" aria-label="Alocação por janela de entrega">
   {#each resumo as coluna (coluna.onda)}
-    {@const idx = ORDEM_ONDAS_EXECUTIVAS.indexOf(coluna.onda)}
-    <section class="coluna-onda" aria-label={ROTULOS_ONDA_EXECUTIVA[coluna.onda]}>
+    <section
+      class="coluna-onda"
+      class:alvo={arrastando && sobre === coluna.onda}
+      aria-label={ROTULOS_ONDA_EXECUTIVA[coluna.onda]}
+      ondragover={(e) => { if (arrastando) { e.preventDefault(); sobre = coluna.onda; } }}
+      ondrop={(e) => { e.preventDefault(); soltar(coluna.onda, ondaDe(arrastando?.codigo)); }}
+    >
       <header class="cabecalho-onda">
         <h2>{ROTULOS_ONDA_EXECUTIVA[coluna.onda]}</h2>
         <p>{coluna.janela.diasUteis} d.u. · {coluna.ocupacaoPct}% · teto {coluna.tetoSeguro}</p>
@@ -42,7 +58,8 @@
         {#each coluna.itens.filter(visivel) as item (item.codigo)}
           <CardOnda
             {item}
-            {idx}
+            onda={coluna.onda}
+            aoArrastar={(alvo) => { arrastando = alvo; if (!alvo) sobre = undefined; }}
             fatorMargem={dossie.parametros.fatorMargem}
             {responsaveis}
             {aoMover}
@@ -73,6 +90,13 @@
   .coluna-onda
   {
     min-width: 0;
+    border-radius: var(--radius-control);
+  }
+
+  .coluna-onda.alvo
+  {
+    background: var(--color-hover);
+    outline: 1px solid var(--color-accent);
   }
 
   .cabecalho-onda
@@ -104,9 +128,8 @@
   {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
     margin: 0;
-    padding: var(--space-4) 0;
+    padding: 0;
     list-style: none;
   }
 

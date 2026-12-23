@@ -51,14 +51,6 @@ export function separarTriagem(cards: CardSnapshot[], hoje: string)
   return { precisam, prontas };
 }
 
-export function prazoPelasDatas(cards: CardSnapshot[], hoje: string): { pct?: number; vencidas: number }
-{
-  const comData = cards.filter((c) => !estaConcluido(c) && (c.vencimento || c.previsao));
-  if (!comData.length) return { vencidas: 0 };
-  const vencidas = comData.filter((c) => vencida(c, hoje)).length;
-  return { pct: Math.round(((comData.length - vencidas) / comData.length) * 100), vencidas };
-}
-
 export function montarPedidoIa(cards: CardSnapshot[], hoje: string, notas: Record<string, AnotacaoDemanda>, semana: string)
 {
   return {

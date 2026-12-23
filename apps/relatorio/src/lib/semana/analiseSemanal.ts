@@ -245,13 +245,13 @@ function motivosEstagnacao(
 ): string[]
 {
   const motivos: string[] = [];
-  const aberta = idadeAberta(card, hoje);
+  const aberta = resolvido(card) ? undefined : idadeAberta(card, hoje);
   if (aberta !== undefined && idade.p85 !== undefined && idade.p85 > 0 && aberta > idade.p85)
   {
-    motivos.push(`Idade aberta de ${aberta} d.u., acima do P85 de ${arred1(idade.p85)} d.u.`);
+    motivos.push(`Idade aberta de ${aberta} d.u., acima do P85 de ${arred1(idade.p85).toLocaleString('pt-BR')} d.u.`);
   }
   const parado = diasParado(card, anterior, fotoAtual, fotoAnterior);
-  if (parado > 0 && anterior && mesmaEtapa(anterior, card))
+  if (!resolvido(card) && parado > 0 && anterior && mesmaEtapa(anterior, card))
   {
     motivos.push(`Parado há ${parado} d.u. na mesma etapa`);
   }
@@ -420,18 +420,23 @@ function coberturaDe(auditoria: ResultadoAuditoriaLittle, semanas: number, idade
   };
 }
 
+const LIMITE_PROBLEMAS_TEXTO = 8;
+
 function textosDe(analise: Omit<AnaliseSemanal, 'textos'>): TextosSemana
 {
   const fechou = analise.itens.filter((item) => item.sinal === 'no_trilho' && item.motivo === 'Fechou no prazo');
-  const problemas = analise.itens.filter((item) => item.sinal === 'travado' || item.sinal === 'estagnacao');
+  const problemas = analise.itens.filter((item) => (item.sinal === 'travado' || item.sinal === 'estagnacao') && !item.motivo.includes('Concluída depois do prazo'));
   const resumo = analise.entregasAbertas === 0
     ? `Nenhuma entrega aberta nesta semana. ${analise.cobertura.detalhe}`
     : `${analise.chanceFecharPct}% de chance de fechar a semana. Restam ${analise.entregasAbertas} ${analise.entregasAbertas === 1 ? 'entrega' : 'entregas'} em ${analise.diasUteisRestantes} d.u.`;
   const oQueAndou = fechou.length
-    ? `Fechou no prazo: ${fechou.map((item) => item.codigo).join(', ')}.`
+    ? encurtarFechadas(`Fechou no prazo: ${fechou.map((item) => item.codigo).join(', ')}.`)
     : 'Nenhuma entrega fechou no prazo nesta foto.';
   const bloqueios = problemas.length
-    ? problemas.map((item) => `${item.codigo} ${item.motivo}`).join('. ') + '.'
+    ? [
+        ...problemas.slice(0, LIMITE_PROBLEMAS_TEXTO).map((item) => `- ${item.codigo}: ${item.motivo}`),
+        ...(problemas.length > LIMITE_PROBLEMAS_TEXTO ? [`- Mais ${problemas.length - LIMITE_PROBLEMAS_TEXTO}: ${problemas.slice(LIMITE_PROBLEMAS_TEXTO).map((item) => item.codigo).join(', ')}`] : []),
+      ].join('\n')
     : 'Nenhum bloqueio externo nem alerta de estagnação nesta foto.';
   const retorno = analise.qualidade.amostraEntregas + analise.qualidade.amostraRetornos === 0
     ? 'Retorno sem amostra nesta foto.'
@@ -443,7 +448,7 @@ function textosDe(analise: Omit<AnaliseSemanal, 'textos'>): TextosSemana
     analise.markov.texto,
     analise.entregasAbertas > 0 ? analise.cobertura.detalhe : '',
   ].filter(Boolean).join(' ');
-  return { resumo, oQueAndou, bloqueios, chance };
+  return { resumo, oQueAndou, bloqueios, chance: arrumarNumeros(chance) };
 }
 
 export function analisarSemana(entrada: EntradaAnaliseSemanal): AnaliseSemanal
@@ -582,6 +587,38 @@ export function aplicarPulso(notas: NotasRelatorio | undefined, pulso: PulsoEdit
     destaques: notas?.destaques?.trim() ? notas.destaques : pulso.oQueAndou,
     decisoes: notas?.decisoes?.trim() ? notas.decisoes : pulso.bloqueios,
   };
+}
+
+// 13.5h vira 13,5h e "d.u.." vira "d.u."
+export const arrumarNumeros = (texto: string): string =>
+  texto.replace(/(\d)\.(\d)(?!\d)/g, '$1,$2').replace(/([^.])\.\.(?!\.)/g, '$1.');
+
+// Lista longa de códigos não se lê: mostra a quantidade e os primeiros
+export function encurtarFechadas(texto: string): string
+{
+  return texto.replace(/Fechou no prazo: ([A-Z][A-Z0-9]*-\d+(?:, [A-Z][A-Z0-9]*-\d+)*)\./g, (original, lista: string) =>
+  {
+    const codigos = lista.split(', ');
+    return codigos.length > 8 ? `${codigos.length} demandas fecharam no prazo, entre elas ${codigos.slice(0, 5).join(', ')}.` : original;
+  });
+}
+
+// Notas gravadas antes guardavam os bloqueios num parágrafo só, inclusive de demandas já concluídas
+export function bloqueiosEmTextoCorrido(texto: string | undefined): boolean
+{
+  return !!texto && !texto.includes('\n') && (texto.match(/[A-Z][A-Z0-9]*-\d+ (?:Idade aberta de|Parado há)/g)?.length ?? 0) >= 2;
+}
+
+// Tira do texto do diário a lista automática da importação e mantém só o que a pessoa escreveu
+export function semListaImportada(texto: string | undefined): string
+{
+  return (texto ?? '').split(/\n{2,}/).flatMap((bloco) =>
+  {
+    const linhas = bloco.split('\n');
+    if (!/^\d+\)\s.+\s-\s/.test(linhas[0]?.trim() ?? '')) return [bloco.trim()];
+    const escritas = linhas.flatMap((linha) => linha.match(/^- (?:Comentário|O que vai fazer|Por quê): (.+)$/)?.[1] ?? []);
+    return escritas.length ? [escritas.join('\n')] : [];
+  }).filter(Boolean).join('\n\n');
 }
 
 export async function redigirResumoSegunda(analise: AnaliseSemanal): Promise<TextosSemana>

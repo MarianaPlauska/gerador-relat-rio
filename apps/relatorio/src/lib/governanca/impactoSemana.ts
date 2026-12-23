@@ -111,13 +111,14 @@ function mapaBloqueadores(cards: CardSnapshot[], gov: GovernancaSemana): Map<str
   for (const card of cards)
   {
     const cardNorm = normCodigo(card.codigo);
-    if (bloqueadorDe.has(cardNorm)) continue;
+    if (bloqueadorDe.has(cardNorm) || estaConcluido(card)) continue;
     const rel = (card.cardsRelacionados ?? [])
       .map((c) => c.trim().toUpperCase())
       .find((c) =>
       {
         const relNorm = normCodigo(c);
-        return relNorm !== cardNorm && porNorm.has(relNorm) && !alcancaNoMapa(relNorm, cardNorm, bloqueadorDe);
+        const relacionado = porNorm.get(relNorm);
+        return relNorm !== cardNorm && !!relacionado && !estaConcluido(relacionado) && !alcancaNoMapa(relNorm, cardNorm, bloqueadorDe);
       });
     if (rel) bloqueadorDe.set(cardNorm, rel);
   }
@@ -356,6 +357,7 @@ export function montarQuadroPessoas(
     concluidas: number;
     emAtraso: number;
     totalAvaliadas: number;
+    entregasTardias: number;
     atrasosDetalhe: string[];
   };
 
@@ -373,6 +375,7 @@ export function montarQuadroPessoas(
       concluidas: 0,
       emAtraso: 0,
       totalAvaliadas: 0,
+      entregasTardias: 0,
       atrasosDetalhe: [],
     });
   }
@@ -396,6 +399,7 @@ export function montarQuadroPessoas(
         concluidas: 0,
         emAtraso: 0,
         totalAvaliadas: 0,
+        entregasTardias: 0,
         atrasosDetalhe: [],
       };
       mapa.set(chave, item);
@@ -409,7 +413,12 @@ export function montarQuadroPessoas(
     if (concluida)
     {
       item.concluidas += 1;
-      item.totalAvaliadas += 1;
+      const prazo = gov.prazoAssumido?.[card.codigo] || dataDaDemanda(card);
+      if (prazo && card.concluidoEm)
+      {
+        item.totalAvaliadas += 1;
+        if (card.concluidoEm.slice(0, 10) > prazo.slice(0, 10)) item.entregasTardias += 1;
+      }
     }
     else
     {
@@ -444,7 +453,7 @@ export function montarQuadroPessoas(
       const cargaHoras = umaCasa(p.planejadoHoras + p.excedenteHoras);
       const ocupacaoPct = p.capacidadeHoras > 0 ? Math.round((cargaHoras / p.capacidadeHoras) * 100) : 0;
       const pctNoPrazo = p.totalAvaliadas > 0
-        ? Math.max(0, Math.round(((p.totalAvaliadas - p.emAtraso) / p.totalAvaliadas) * 100))
+        ? Math.max(0, Math.round(((p.totalAvaliadas - p.emAtraso - p.entregasTardias) / p.totalAvaliadas) * 100))
         : null;
       return {
         pessoaId: p.pessoaId,
@@ -535,6 +544,8 @@ export function svgMapaDependencias(cadeias: CadeiaDependencia[], largura = 440)
   {
     const listaAlvos = alvos.slice(0, 6);
     const alturaGrupo = listaAlvos.length * alturaNo + Math.max(0, listaAlvos.length - 1) * gapNo;
+    // figura mais alta que a folha some do PDF
+    if (yAtual > padY && yAtual + alturaGrupo > 560) break;
     const yRaiz = yAtual + Math.round((alturaGrupo - alturaNo) / 2);
     desenharNo(raiz, xEsq, yRaiz);
 

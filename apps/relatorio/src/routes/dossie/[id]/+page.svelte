@@ -49,7 +49,7 @@
   import CenaSvg from '#lib/dossie/CenaSvg.svelte';
   import PainelAnotacoesGestao from '#lib/dossie/PainelAnotacoesGestao.svelte';
   import { analisarAnotacoesGestao } from '#lib/inteligencia/parserAnotacoesGestao.ts';
-  import { janelasDasOndas, type OndaExecutiva } from '#lib/dossie/pdfVetorial/ondas.ts';
+  import { janelasDasOndas, ROTULOS_ONDA_EXECUTIVA, type OndaExecutiva } from '#lib/dossie/pdfVetorial/ondas.ts';
   import { graficoGantt, graficoLinhaTempo } from '#lib/dossie/pdfVetorial/graficos.ts';
   import type { ResultadoAnotacoes } from '#lib/inteligencia/parserAnotacoesGestao.ts';
   import ParametrosDossie from '#lib/dossie/ParametrosDossie.svelte';
@@ -156,8 +156,10 @@
   const itensOrdenados = $derived(storeDossie.itensOrdenados);
   const itensPorOnda = $derived(storeDossie.itensPorOnda);
   const itensInativos = $derived(itensOrdenados.filter((item) => itemCanceladoOuProrrogado(item)));
-  const parecer = $derived(dossie ? gerarParecerAgente(dossie) : undefined);
-  const resumoPadrao = $derived(dossie ? gerarResumoExecutivoPadrao(dossie) : undefined);
+  // Cópia simples para os cálculos: ler o estado reativo campo a campo travava a tela a cada movimento
+  const dossieCalculo = $derived(dossie ? $state.snapshot(dossie) as typeof dossie : undefined);
+  const parecer = $derived(dossieCalculo ? gerarParecerAgente(dossieCalculo) : undefined);
+  const resumoPadrao = $derived(dossieCalculo ? gerarResumoExecutivoPadrao(dossieCalculo) : undefined);
   const resumoDiretoria = $derived(dossie ? (dossie.resumoExecutivo?.atualizadoManualmente ? dossie.resumoExecutivo : resumoPadrao!) : undefined);
   let refinandoResumo = $state(false);
 
@@ -218,9 +220,9 @@
     }
     return opcoesAcao.find((opcao) => opcao.id === objetivo)?.faixa ?? '';
   });
-  const planoObjetivo = $derived(dossie && objetivo
+  const planoObjetivo = $derived(dossie && dossieCalculo && objetivo
     ? planejarReorganizacao(
-        dossie,
+        dossieCalculo,
         objetivo,
         objetivo === 'fechar_janela'
           ? {
@@ -236,7 +238,7 @@
       )
     : undefined);
   const plano = $derived(planoObjetivo);
-  const diretrizesPessoa = $derived(dossie ? gerarDiretrizesPorPessoa(dossie) : []);
+  const diretrizesPessoa = $derived(dossieCalculo ? gerarDiretrizesPorPessoa(dossieCalculo) : []);
   const metodologia = $derived(dossie && parecer ? explicarMetodologia(parecer, dossie.parametros) : []);
   const passoReorg = $derived(pilhaSimulacoes.find((p) => p.id === passoReorgId));
 
@@ -519,7 +521,7 @@
       vencimento: item.vencimento && item.vencimento > inicio ? item.vencimento : inicio,
       motivoAlocacao: item.compromissoDezembro && onda === 'DEZ' ? 'Compromisso DEZ/26' : 'Realocação manual',
     };
-    simularMudancaIndividual(item.codigo, mudancas, `${item.codigo} movido para ${onda}`);
+    simularMudancaIndividual(item.codigo, mudancas, `${item.codigo} movido para ${ROTULOS_ONDA_EXECUTIVA[onda]}`);
   }
 
   function importarMudancasDeTexto(texto: string): void
@@ -1371,7 +1373,7 @@
     </label>
     <div class="rodape-drawer">
       <Button variant="ghost" onclick={() => (gavetaCongelar = false)}>Cancelar</Button>
-      <Button variant="secondary" type="submit" loading={congelando}>
+      <Button variant="primary" type="submit" loading={congelando}>
         Salvar revisão
       </Button>
     </div>
@@ -2006,6 +2008,79 @@
     gap: var(--space-4);
     color: var(--color-ink);
   }
+
+  .form-drawer
+  {
+    display: grid;
+    gap: var(--space-16);
+  }
+
+  .texto-drawer
+  {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--font-size-ui);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .campo-drawer
+  {
+    display: grid;
+    gap: var(--space-4);
+    font-size: var(--font-size-ui);
+    font-weight: 600;
+  }
+
+  .campo-drawer input
+  {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 var(--space-12);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-md);
+    font-weight: 400;
+  }
+
+  .campo-drawer input:focus-visible
+  {
+    border-color: var(--color-accent);
+    outline: none;
+    box-shadow: var(--shadow-focus);
+  }
+
+  .rodape-drawer
+  {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-8);
+  }
+
+  .item-revisao
+  {
+    display: grid;
+    gap: var(--space-8);
+    padding: var(--space-12) 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .topo-revisao,
+  .rodape-revisao
+  {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-12);
+  }
+
+  .topo-revisao .cel-mono { flex: none; }
+
+  .rodape-revisao { align-items: center; }
 
   .topo-revisao strong
   {

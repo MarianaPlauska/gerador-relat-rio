@@ -105,11 +105,11 @@ export function svgBarrasEmpilhadas(
     {
       const w = (p.valor / max) * util;
       partes.push(`<rect x="${xi}" y="${yl + 2}" width="${w}" height="16" fill="${p.cor}"/>`);
-      if (w > 14) partes.push(texto(xi + w / 2, yl + 14, String(p.valor), fonte, `font-size="9" font-weight="bold" fill="#fff" text-anchor="middle"`));
+      if (w > 14) partes.push(texto(xi + w / 2, yl + 14, p.valor.toLocaleString('pt-BR'), fonte, `font-size="9" font-weight="bold" fill="#fff" text-anchor="middle"`));
       xi += w;
     }
     const total = l.partes.reduce((s, p) => s + p.valor, 0);
-    partes.push(texto(largura - 4, yl + 14, String(total), fonte, `font-size="10" font-weight="bold" fill="${cores.tinta}" text-anchor="end"`));
+    partes.push(texto(largura - 4, yl + 14, total.toLocaleString('pt-BR'), fonte, `font-size="10" font-weight="bold" fill="${cores.tinta}" text-anchor="end"`));
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${largura}" height="${altura}" viewBox="0 0 ${largura} ${altura}">${partes.join('')}</svg>`;
 }

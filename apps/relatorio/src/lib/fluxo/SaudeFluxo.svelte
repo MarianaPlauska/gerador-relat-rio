@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { estaConcluido, type Snapshot } from '@supervisao/core';
+  import { estaConcluido, prazoDaFoto, type Snapshot } from '@supervisao/core';
   import type { Dados } from '#lib/armazenamento.ts';
   import { metaDoMes } from '#lib/governanca.ts';
   import { capacidadeComBuffer, configDe, radar48h, wipPorPessoa } from './motorFluxo.ts';
@@ -22,7 +22,7 @@
   }), { livre: 0, total: 0 }));
   const radar = $derived(radar48h(cards, semana, hoje, dados.governancaSemanal?.[semana]?.prazoAssumido));
   const meta = $derived(metaDoMes(hoje));
-  const prazo = $derived(foto.totais.dentroDoPrazoPct);
+  const prazo = $derived(prazoDaFoto(foto).pct);
   const horas = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
 </script>
 

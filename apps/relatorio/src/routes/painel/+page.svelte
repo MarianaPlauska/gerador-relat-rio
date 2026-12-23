@@ -30,6 +30,7 @@
   import ListaRegistros from '#lib/painel/diario/ListaRegistros.svelte';
   import TelemetriaDiario from '#lib/painel/diario/TelemetriaDiario.svelte';
   import GraficoLeitura from '#lib/painel/diario/GraficoLeitura.svelte';
+  import { semListaImportada } from '#lib/semana/analiseSemanal.ts';
   import ListaDemandas from '#lib/painel/diario/ListaDemandas.svelte';
   import AlertasFluxo from '#lib/fluxo/AlertasFluxo.svelte';
   import { cargaDaLeitura } from '#lib/painel/diario/leitura.ts';
@@ -966,7 +967,7 @@
     const notas = dados.relatorios[semana] ?? {};
     dados.relatorios[semana] = {
       ...notas,
-      resumo: notas.resumo?.trim() || rs.map((r) => r.motivo || r.texto).filter(Boolean).join('\n\n') || undefined,
+      resumo: notas.resumo?.trim() || rs.map((r) => r.motivo || semListaImportada(r.texto)).filter(Boolean).join('\n\n') || undefined,
     };
     dados.ultimoModelo = 'diretoria';
     salvar($state.snapshot(dados));
@@ -1142,7 +1143,7 @@
       <AlertasFluxo {dados} cards={cardsLidos} pessoas={pessoasDaPasta} data={dataRegistro} />
       <ListaDemandas
         cards={cardsLidos}
-        pessoas={dados.pessoas}
+        pessoas={pessoasDaPasta}
         {leitura}
         aoCampo={atualizarCampoCard}
         aoHoras={atualizarHorasCard}
@@ -1187,7 +1188,7 @@
         arquivoId={capturaFoco.id}
         aoTrocarArquivo={(id) => (capturaFocoId = id)}
         pessoaId={capturaFoco.pessoaId ?? ''}
-        pessoas={dados.pessoas}
+        pessoas={pessoasDaPasta}
         aoPessoa={(id) => { capturaFoco.pessoaId = id || undefined; recalcular(); }}
         comentario={capturaFoco.comentario ?? ''}
         aoComentario={(texto) => { capturaFoco.comentario = texto; }}

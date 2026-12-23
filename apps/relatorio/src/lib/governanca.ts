@@ -1,4 +1,4 @@
-import { chaveDoItemPlano, historicoDaFila, segundaDaSemana, somarDias, type CardSnapshot, type ItemPlano, type LinhaHistorico, type Pessoa } from '@supervisao/core';
+import { chaveDoItemPlano, historicoDaFila, prazoDaFoto, segundaDaSemana, somarDias, type CardSnapshot, type ItemPlano, type LinhaHistorico, type Pessoa } from '@supervisao/core';
 import type { Dados, LinhaExtrato } from './armazenamento.ts';
 
 // uma linha do extrato de segunda: o estimado que o fechamento de sexta compara
@@ -66,7 +66,7 @@ export function historicoDasSemanas(dados: Dados, ate: string, quantas = 8): Lin
       entradas: g?.entradasSemana,
       saidas: g?.saidasSemana ?? f?.totais.concluidasNoPeriodo,
       backlog: backlogDaSemana(dados, s),
-      prazoPct: f?.totais.dentroDoPrazoPct,
+      prazoPct: prazoDaFoto(f).pct,
       qualidadePct: f?.totais.qualidadePct ?? f?.totais.eficienciaQualidade ?? g?.qualidadeManualPct,
     };
   }));

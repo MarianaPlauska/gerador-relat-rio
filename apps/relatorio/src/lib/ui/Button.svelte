@@ -95,6 +95,14 @@
       background: var(--color-hover);
       border-color: var(--color-ink);
     }
+    button[data-variant='ghost']:hover:not(:disabled),
+    button[data-variant='ghost'][data-preview='hover']
+    {
+      background: transparent;
+      border-color: transparent;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
     button[data-variant='primary']:hover:not(:disabled),
     button[data-variant='primary'][data-preview='hover']
     {

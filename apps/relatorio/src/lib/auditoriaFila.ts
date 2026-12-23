@@ -110,10 +110,10 @@ function causaDe(texto: string): CausaFila | undefined
   return 'acumulo interno';
 }
 
-function dependenciaDe(card: CardSnapshot): string | undefined
+function dependenciaDe(card: CardSnapshot, concluidas: Set<string>): string | undefined
 {
-  const relacionados = (card.cardsRelacionados ?? []).map((c) => c.trim()).filter(Boolean);
-  if (relacionados.length) return `depende de ${relacionados.join(', ')}`;
+  const relacionados = (card.cardsRelacionados ?? []).map((c) => c.trim()).filter((c) => c && !concluidas.has(c));
+  if (relacionados.length) return `depende de ${relacionados.slice(0, 3).join(', ')}${relacionados.length > 3 ? ` e mais ${relacionados.length - 3}` : ''}`;
   const texto = textoDoCard(card).replace(/\s+/g, ' ').trim();
   const depende = texto.match(/depende d[eoa]\s+([^.]{3,80})/i);
   if (depende?.[1]) return `depende de ${depende[1].trim()}`;
@@ -239,12 +239,12 @@ function pessoasDe(representantes: CardSnapshot[], pessoas: Pessoa[], corte: str
     .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt'));
 }
 
-function compromissosDe(representantes: CardSnapshot[], pessoas: Pessoa[], corte: string): CompromissoFila[]
+function compromissosDe(representantes: CardSnapshot[], pessoas: Pessoa[], corte: string, concluidas: Set<string>): CompromissoFila[]
 {
   return representantes.flatMap((card) =>
   {
     const prazo = dataDaDemanda(card);
-    const dependencia = dependenciaDe(card);
+    const dependencia = dependenciaDe(card, concluidas);
     if (!prazo && !dependencia) return [];
     const texto = textoDoCard(card);
     const causa = causaDe(texto);
@@ -302,7 +302,7 @@ export function auditarFila(cards: CardSnapshot[], anterior: CardSnapshot[] | un
     entraram: [...agora].filter((codigo) => !antes.has(codigo)).sort(),
     sairam: [...antes].filter((codigo) => !agora.has(codigo)).sort(),
     criticaAltaAgora,
-    compromissos: compromissosDe(grupo.representantes, pessoas, dataCorte),
+    compromissos: compromissosDe(grupo.representantes, pessoas, dataCorte, new Set(cards.filter(estaConcluido).map((card) => card.codigo))),
   };
   const espera = media(esperas.map((item) => item.dias));
   if (espera !== undefined) auditoria.esperaMedia = espera;

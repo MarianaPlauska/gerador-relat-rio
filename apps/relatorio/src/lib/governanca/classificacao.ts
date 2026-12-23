@@ -319,7 +319,7 @@ export function analisarSemanaPorCategoria(
   }
 
   inclusoes.sort((a, b) => a.responsavel.localeCompare(b.responsavel, 'pt-BR') || a.codigo.localeCompare(b.codigo));
-  exclusoes.sort((a, b) => a.responsavel.localeCompare(b.responsavel, 'pt-BR') || a.codigo.localeCompare(b.codigo));
+  exclusoes.sort((a, b) => a.detalhe.localeCompare(b.detalhe, 'pt-BR') || a.responsavel.localeCompare(b.responsavel, 'pt-BR') || a.codigo.localeCompare(b.codigo));
 
   return {
     pessoas,

@@ -3,6 +3,9 @@
   import { dataCurta } from '#lib/semana.ts';
   import Button from '#lib/ui/Button.svelte';
   import Field from '#lib/ui/Field.svelte';
+  import Icon from '#lib/ui/Icon.svelte';
+  import IconButton from '#lib/ui/IconButton.svelte';
+  import Tabs from '#lib/ui/Tabs.svelte';
   import EstadoVazioDiario from './EstadoVazioDiario.svelte';
 
   let {
@@ -34,6 +37,9 @@
   let editando = $state<RegistroPainel | null>(null);
   let numeros = $state<TotaisPainel>({});
   let chaveNova = $state('');
+  let parte = $state('registro');
+  let buscaCard = $state('');
+  let cardAberto = $state<string | null>(null);
   const chavesConhecidas = Object.keys(nomesTotais) as (keyof TotaisPainel)[];
   const chavesLivres = $derived(chavesConhecidas.filter((chave) => numeros[chave] === undefined));
 
@@ -42,8 +48,16 @@
     return JSON.parse(JSON.stringify(valor)) as T;
   }
 
+  function combina(card: CardSnapshot)
+  {
+    return `${card.codigo} ${card.titulo ?? ''}`.toLowerCase().includes(buscaCard.trim().toLowerCase());
+  }
+
   function abrir(registro: RegistroPainel)
   {
+    parte = 'registro';
+    buscaCard = '';
+    cardAberto = null;
     const copia = copiar(registro);
     if (!copia.snapshots?.length) copia.snapshots = copiar(cardsDe(registro));
     editando = copia;
@@ -117,85 +131,104 @@
     <div class="fundo" role="presentation" onclick={() => (editando = null)}></div>
     <article class="folha" aria-label="Editar registro de {dataCurta(editando.data)}">
       <div class="topo">
-        <div>
-          <b class="maquina">{dataCurta(editando.data)}</b>
-          <h3>Editar registro</h3>
-        </div>
-        <button type="button" class="fechar" onclick={() => (editando = null)}>Fechar</button>
+        <h3>Editar registro de {dataCurta(editando.data)}</h3>
+        <IconButton label="Fechar" variant="ghost" onclick={() => (editando = null)}>{#snippet icon()}<Icon name="close" />{/snippet}</IconButton>
       </div>
-      <Field label="Motivo">
-        <input class="ui-control" bind:value={editando.motivo} />
-      </Field>
-      <Field label="Resumo do dia">
-        <input class="ui-control" bind:value={editando.resumo} />
-      </Field>
-      <Field label="Anotações">
-        <textarea class="ui-control" rows="5" bind:value={editando.texto}></textarea>
-      </Field>
-      {#if editando.capturas.length}
-        <h4>Anotações dos prints</h4>
-        <ul class="cards">
+      <Tabs
+        label="Partes do registro"
+        bind:value={parte}
+        items={[
+          { id: 'registro', label: 'Registro' },
+          { id: 'demandas', label: 'Demandas', count: editando.snapshots?.length ?? 0 },
+          { id: 'numeros', label: 'Números', count: Object.keys(numeros).length },
+        ]}
+      />
+      <div class="miolo">
+        {#if parte === 'registro'}
+          <Field label="Motivo">
+            <input class="ui-control" bind:value={editando.motivo} />
+          </Field>
+          <Field label="Resumo do dia">
+            <input class="ui-control" bind:value={editando.resumo} />
+          </Field>
+          <Field label="Anotações">
+            <textarea class="ui-control" rows="8" bind:value={editando.texto}></textarea>
+          </Field>
           {#each editando.capturas as captura (captura.id)}
-            <li>
-              <b>{captura.nome}</b>
-              <label>Comentário
-                <textarea class="ui-control" rows="2" bind:value={captura.comentario}></textarea>
-              </label>
-              <label>O que vai fazer
-                <input class="ui-control" bind:value={captura.oQueVaiFazer} />
-              </label>
-              <label>Por quê
-                <input class="ui-control" bind:value={captura.porque} />
-              </label>
-            </li>
+            <details>
+              <summary>{captura.nome}</summary>
+              <div class="campos">
+                <label>Comentário
+                  <textarea class="ui-control" rows="2" bind:value={captura.comentario}></textarea>
+                </label>
+                <label>O que vai fazer
+                  <input class="ui-control" bind:value={captura.oQueVaiFazer} />
+                </label>
+                <label>Por quê
+                  <input class="ui-control" bind:value={captura.porque} />
+                </label>
+              </div>
+            </details>
           {/each}
-        </ul>
-      {/if}
-      <h4>Números do painel</h4>
-      <ul class="cards">
-        {#each Object.keys(numeros) as chave (chave)}
-          <li>
-            <label>{nomesTotais[chave as keyof TotaisPainel] ?? chave}
-              <input class="ui-control" type="number" value={numeros[chave as keyof TotaisPainel] ?? ''} oninput={(e) => definirNumero(chave as keyof TotaisPainel, e.currentTarget.value)} />
-            </label>
-          </li>
+        {:else if parte === 'demandas'}
+          {#if editando.snapshots?.length}
+            <input class="ui-control busca" type="search" aria-label="Buscar demanda no registro" placeholder="Buscar por código ou título" bind:value={buscaCard} />
+            <ul>
+              {#each editando.snapshots as card (card.codigo)}
+                {#if combina(card)}
+                  {@const aberta = cardAberto === card.codigo}
+                  <li class="demanda">
+                    <button type="button" class="linha" aria-expanded={aberta} onclick={() => (cardAberto = aberta ? null : card.codigo)}>
+                      <span class="maquina">{card.codigo}</span>
+                      <span class:cortado={!aberta}>{card.titulo || 'Sem título'}</span>
+                    </button>
+                    {#if aberta}
+                      <div class="campos">
+                        <label>Título
+                          <input class="ui-control" bind:value={card.titulo} oninput={() => (card.assunto = card.titulo)} />
+                        </label>
+                        <label>Por quê
+                          <textarea class="ui-control" rows="2" bind:value={card.porque}></textarea>
+                        </label>
+                        <label>Texto
+                          <textarea class="ui-control" rows="6" bind:value={card.descricaoCompleta}></textarea>
+                        </label>
+                      </div>
+                    {/if}
+                  </li>
+                {/if}
+              {/each}
+            </ul>
+            {#if !editando.snapshots.some(combina)}<p class="vazio">Nenhuma demanda com esse termo.</p>{/if}
+          {:else}
+            <p class="vazio">Este registro guardou a contagem, mas não a cópia das demandas.</p>
+          {/if}
         {:else}
-          <li class="vazio">Nenhum número gravado neste dia. Inclua um abaixo.</li>
-        {/each}
-      </ul>
-      {#if chavesLivres.length}
-        <div class="acoes">
-          <select class="ui-control" bind:value={chaveNova} aria-label="Número do painel para incluir">
-            {#each chavesLivres as chave (chave)}
-              <option value={chave}>{nomesTotais[chave]}</option>
+          <div class="numeros">
+            {#each Object.keys(numeros) as chave (chave)}
+              <label>{nomesTotais[chave as keyof TotaisPainel] ?? chave}
+                <input class="ui-control" type="number" value={numeros[chave as keyof TotaisPainel] ?? ''} oninput={(e) => definirNumero(chave as keyof TotaisPainel, e.currentTarget.value)} />
+              </label>
+            {:else}
+              <p class="vazio">Nenhum número gravado neste dia.</p>
             {/each}
-          </select>
-          <Button variant="ghost" onclick={incluirNumero}>Incluir número</Button>
-        </div>
-      {/if}
-      <h4>Demandas</h4>
-      <ul class="cards">
-        {#each editando.snapshots ?? [] as card (card.codigo)}
-          <li>
-            <b class="maquina">{card.codigo}</b>
-            <label>Título
-              <input class="ui-control" bind:value={card.titulo} oninput={() => (card.assunto = card.titulo)} />
-            </label>
-            <label>Por quê
-              <textarea class="ui-control" rows="2" bind:value={card.porque}></textarea>
-            </label>
-            <label>Texto
-              <textarea class="ui-control" rows="3" bind:value={card.descricaoCompleta}></textarea>
-            </label>
-          </li>
-        {:else}
-          <li class="vazio">Este registro guardou a contagem, mas não a cópia das demandas.</li>
-        {/each}
-      </ul>
+          </div>
+          {#if chavesLivres.length}
+            <div class="incluir">
+              <select class="ui-control" bind:value={chaveNova} aria-label="Número do painel para incluir">
+                {#each chavesLivres as chave (chave)}
+                  <option value={chave}>{nomesTotais[chave]}</option>
+                {/each}
+              </select>
+              <Button variant="secondary" onclick={incluirNumero}>Incluir</Button>
+            </div>
+          {/if}
+        {/if}
+      </div>
       <div class="acoes">
-        <Button variant="primary" onclick={salvar}>Salvar alterações</Button>
+        <IconButton label="Apagar registro" variant="ghost" onclick={() => { if (!editando) return; aoApagar(editando.id); editando = null; }}>{#snippet icon()}<Icon name="trash" />{/snippet}</IconButton>
         <Button variant="ghost" onclick={() => editando && aoEmitir([editando.id])}>Emitir PDF</Button>
-        <Button variant="danger" onclick={() => { if (!editando) return; aoApagar(editando.id); editando = null; }}>Apagar</Button>
+        <Button variant="primary" onclick={salvar}>Salvar alterações</Button>
       </div>
     </article>
   {/if}
@@ -218,7 +251,6 @@
     gap: 8px;
     align-items: start;
   }
-  h4 { margin: 4px 0 0; font-family: var(--fonte-display); font-size: var(--font-size-md); }
   .semanas button
   {
     display: grid;
@@ -250,27 +282,48 @@
     transform: translateX(-50%);
     width: min(760px, calc(100vw - 32px));
     max-height: 88vh;
-    overflow: auto;
-    display: grid;
-    align-content: start;
-    gap: 12px;
-    padding: 22px 24px 28px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     border: 1px solid var(--l-controle);
     border-radius: var(--radius-panel);
     background: var(--s-painel);
     box-shadow: var(--sombra-flutuante);
   }
-  .topo, .acoes { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
-  .cards { display: grid; gap: 8px; }
-  .cards li
+  .topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px 4px 20px; }
+  .miolo { display: grid; align-content: start; gap: 12px; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px 20px; }
+  .acoes { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--l-divisor); }
+  .acoes > :global(:first-child) { margin-right: auto; }
+  .busca { position: sticky; top: -16px; padding: 0 10px; }
+  .demanda { border-bottom: 1px solid var(--l-divisor); }
+  .linha
   {
     display: grid;
-    gap: 2px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--l-divisor);
+    grid-template-columns: 84px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 12px;
+    width: 100%;
+    min-height: 40px;
+    padding: 9px 0;
+    border: 0;
+    background: transparent;
+    color: var(--t-1);
+    font: inherit;
     font-size: var(--font-size-label);
+    text-align: left;
   }
-  .vazio { color: var(--t-2); overflow-wrap: break-word; }
-  .fechar { border: 0; background: transparent; color: var(--t-2); font: inherit; }
-  textarea { resize: none; }
+  .linha:hover { color: var(--marca); }
+  .cortado { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .campos { display: grid; gap: 10px; padding: 4px 0 16px; }
+  .campos label, .numeros label { display: grid; gap: 4px; color: var(--t-2); font-size: var(--font-size-label); }
+  .numeros { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); align-items: end; gap: 12px; }
+  .incluir { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 8px; }
+  .ui-control { padding: 7px 10px; }
+  summary { min-height: 36px; align-content: center; color: var(--t-2); font-size: var(--font-size-label); cursor: pointer; }
+  .vazio { margin: 0; color: var(--t-2); font-size: var(--font-size-label); overflow-wrap: break-word; }
+  textarea { resize: vertical; }
+  @media (width <= 640px)
+  {
+    .folha { top: 0; width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; border-radius: var(--radius-none); }
+  }
 </style>

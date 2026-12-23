@@ -25,6 +25,7 @@ const STOPWORDS = new Set([
   'validacao', 'adicionar', 'remover', 'exibir', 'mostrar', 'campo', 'campos', 'dados', 'valor', 'valores',
   'usuario', 'usuarios', 'cliente', 'clientes', 'pagina', 'modulo', 'funcionalidade', 'problema', 'chamado',
   'atendimento', 'solicitacao', 'envio', 'enviar', 'gerar', 'lista', 'listagem', 'filtro', 'filtros',
+  'mas', 'seu', 'sua', 'nos', 'nas', 'consigo', 'conseguir', 'seguir', 'ainda', 'tambem', 'mesmo', 'cada', 'todos', 'todas', 'fica', 'ficar', 'precisa', 'precisamos', 'colocar', 'incluir', 'inserir', 'permitir', 'quero', 'temos', 'tem', 'nao',
   'botao', 'fluxo', 'processo', 'etapa', 'etapas', 'prazo', 'data', 'datas', 'hora', 'horas', 'tempo',
 ]);
 

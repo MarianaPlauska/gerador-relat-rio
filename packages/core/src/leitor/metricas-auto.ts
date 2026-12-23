@@ -1,3 +1,4 @@
+import { prazoSemData } from '../prazo';
 import type { CardSnapshot, Pessoa, Ritmo, TotaisPainel } from '../tipos';
 import { derivarRitmoCard, enriquecerCard, estimarHorasCard, ordenarCardsResumidos } from './etapas-auto';
 import type { ModeloEstimativa } from './estimativa';
@@ -109,7 +110,6 @@ export function calcularMetricasAutomaticasDosCards(
 
   const mediaHorasPorCard = total > 0 ? Math.round((totalHorasEstipuladas / total) * 10) / 10 : 0;
   const concluidosPct = total > 0 ? Math.round((concluidos / total) * 100) : 0;
-  const dentroDoPrazoPct = total > 0 ? Math.round(((total - ritmoAtrasadas) / total) * 100) : 100;
 
   const totais: TotaisPainel = {
     itensCronograma: total,
@@ -122,7 +122,6 @@ export function calcularMetricasAutomaticasDosCards(
     ritmoNoRitmo,
     ritmoEmRisco,
     ritmoAtrasadas,
-    dentroDoPrazoPct,
     metaPct: totaisManuais.metaPct ?? 85,
     concluidasNoPeriodo: concluidos,
     etapasConcluidas: etapasConcluidasCount,
@@ -131,7 +130,7 @@ export function calcularMetricasAutomaticasDosCards(
     tempoLimpoMediaDias: Math.round((mediaHorasPorCard / 8) * 10) / 10,
     emAbertoAgora: total - concluidos,
     foraDoPrazo: ritmoAtrasadas,
-    ...Object.fromEntries(Object.entries(totaisManuais).filter(([, v]) => v !== undefined)),
+    ...Object.fromEntries(Object.entries(totaisManuais).filter(([k, v]) => v !== undefined && !(k === 'dentroDoPrazoPct' && prazoSemData(totaisManuais)))),
   };
 
   const cardsPorPrioridade = ordenarCardsResumidos(cards, 'prioridade_maior');

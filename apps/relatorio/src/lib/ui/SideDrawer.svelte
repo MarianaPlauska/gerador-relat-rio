@@ -120,4 +120,7 @@
       font-size: var(--font-size-ui);
     }
   }
+
+  /* fora da camada: a margem global de h2 vence as camadas */
+  header h2 { margin: 0; }
 </style>

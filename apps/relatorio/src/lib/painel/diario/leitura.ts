@@ -50,7 +50,7 @@ export function tomDaPessoa(indice: number): string
   return `color-mix(in srgb, var(--marca) ${peso}%, var(--t-2))`;
 }
 
-function acharPessoa(bruto: string | undefined, pessoas: Pessoa[]): Pessoa | undefined
+export function acharPessoa(bruto: string | undefined, pessoas: Pessoa[]): Pessoa | undefined
 {
   if (!bruto?.trim()) return undefined;
   const alvo = limpar(bruto);
@@ -58,7 +58,7 @@ function acharPessoa(bruto: string | undefined, pessoas: Pessoa[]): Pessoa | und
   return pessoas.find((p) => p.id === bruto || limpar(p.nome) === alvo || slug(p.nome) === alvoSlug || slug(p.id) === alvoSlug);
 }
 
-function donoDoCard(card: CardSnapshot): string | undefined
+export function donoDoCard(card: CardSnapshot): string | undefined
 {
   return card.responsavelEtapaAtual
     || card.responsaveis[0]
