@@ -29,6 +29,15 @@ function motivoCobranca(c: CardSnapshot, hoje: string): string | undefined
   return undefined;
 }
 
+function resumoDaCobranca(cards: CardSnapshot[], hoje: string): string
+{
+  const vencidos = cards.filter((c) => c.vencimento && c.vencimento < hoje).length;
+  return [
+    `${cards.length} ${cards.length === 1 ? 'item' : 'itens'}`,
+    vencidos && `${vencidos} ${vencidos === 1 ? 'vencido' : 'vencidos'}`,
+  ].filter(Boolean).join(', ');
+}
+
 // quarta: uma mensagem por pessoa, só com o que vence, venceu, está em risco ou parado
 export function cobrancas(dados: Dados, projeto: string, hoje: string): Rascunho[]
 {
@@ -43,7 +52,7 @@ export function cobrancas(dados: Dados, projeto: string, hoje: string): Rascunho
         .filter((i): i is { c: CardSnapshot; motivo: string } => !!i.motivo);
       if (!itens.length) return [];
       const texto = [`Oi, ${primeiroNome(p.nome)}. Como estão estes itens?`, ...itens.map((i) => linha(i.c, i.motivo)), 'Se algo travou, me diz o que falta que eu ajudo a destravar.'].join('\n');
-      return [{ canal: 'teams', chave: p.id, nome: p.nome, titulo: `Cobrança para ${p.nome} (${itens.length})`, texto }];
+      return [{ canal: 'teams', chave: p.id, nome: p.nome, titulo: `Cobrança para ${p.nome} (${itens.length})`, resumo: resumoDaCobranca(itens.map((i) => i.c), hoje), texto }];
     });
 }
 

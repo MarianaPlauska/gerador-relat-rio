@@ -6,7 +6,9 @@
   import { linkOutlook, linkTeams, type Rascunho } from './comando.ts';
   import type { DadosOrbis } from './crudDemandas.ts';
 
-  let { rascunhos = $bindable() }: { rascunhos: Rascunho[] } = $props();
+  let { rascunhos = $bindable(), compacta = false }: { rascunhos: Rascunho[]; compacta?: boolean } = $props();
+
+  let abertos = $state<Record<string, boolean>>({});
 
   let contatos = $state<Record<string, string>>({ ...(carregar() as DadosOrbis).contatos });
   let aviso = $state('');
@@ -29,6 +31,12 @@
 
   function abrir(r: Rascunho)
   {
+    // sem o e-mail a conversa não abre: mostra o campo antes
+    if (compacta && !contatos[r.chave] && !abertos[r.chave])
+    {
+      abertos[r.chave] = true;
+      return;
+    }
     const email = contatos[r.chave] ?? '';
     window.open(r.canal === 'teams' ? linkTeams(email, r.texto) : linkOutlook(email, r.assunto ?? '', r.texto), '_blank', 'noopener');
   }
@@ -36,26 +44,36 @@
 
 <section class="grupo" aria-label="Rascunhos de mensagem">
   {#each rascunhos as r, i (i)}
-    <div class="item">
+    {@const aberto = !compacta || !!abertos[r.chave]}
+    <div class="item" class:compacta>
       <div class="cabeca">
-        <b>{r.titulo}</b>
+        {#if compacta}
+          <button type="button" class="quem" aria-expanded={aberto} onclick={() => (abertos[r.chave] = !aberto)}>
+            <Icon name="chevron" />
+            <span><b>{r.resumo ? r.nome : r.titulo}</b>{#if r.resumo}<span class="resumo">{r.resumo}</span>{/if}</span>
+          </button>
+        {:else}
+          <b>{r.titulo}</b>
+        {/if}
         <span class="acoes">
-          <IconButton label={`Copiar ${r.titulo}`} size="compact" variant="ghost" onclick={() => copiarRascunho(r)}>
+          <IconButton label={`Copiar ${r.titulo}`} size={compacta ? 'default' : 'compact'} variant="ghost" onclick={() => copiarRascunho(r)}>
             {#snippet icon()}<Icon name="copy" />{/snippet}
           </IconButton>
-          <IconButton label={r.canal === 'teams' ? `Abrir no Teams: ${r.titulo}` : `Abrir no Outlook: ${r.titulo}`} size="compact" variant="ghost" onclick={() => abrir(r)}>
+          <IconButton label={r.canal === 'teams' ? `Abrir no Teams: ${r.titulo}` : `Abrir no Outlook: ${r.titulo}`} size={compacta ? 'default' : 'compact'} variant="ghost" onclick={() => abrir(r)}>
             {#snippet icon()}<Icon name="external" />{/snippet}
           </IconButton>
         </span>
       </div>
-      {#if !contatos[r.chave]}
-        <label class="contato">
-          E-mail de {r.nome}
-          <input type="email" placeholder="nome@empresa.com.br" onchange={(e) => guardarContato(r.chave, e.currentTarget.value)} />
-        </label>
+      {#if aberto}
+        {#if !contatos[r.chave]}
+          <label class="contato">
+            E-mail de {r.nome}
+            <input type="email" placeholder="nome@empresa.com.br" onchange={(e) => guardarContato(r.chave, e.currentTarget.value)} />
+          </label>
+        {/if}
+        {#if r.assunto}<p class="assunto">Assunto: {r.assunto}</p>{/if}
+        <textarea rows={Math.min(12, r.texto.split('\n').length + 1)} bind:value={r.texto} aria-label={`Texto de ${r.titulo}`}></textarea>
       {/if}
-      {#if r.assunto}<p class="assunto">Assunto: {r.assunto}</p>{/if}
-      <textarea rows={Math.min(12, r.texto.split('\n').length + 1)} bind:value={r.texto} aria-label={`Texto de ${r.titulo}`}></textarea>
     </div>
   {/each}
   {#if aviso}<p class="ok" role="status">{aviso}</p>{/if}
@@ -67,6 +85,11 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-12);
+  }
+
+  .grupo:has(.compacta)
+  {
+    gap: 0;
   }
 
   .item
@@ -87,6 +110,74 @@
     color: var(--color-ink);
     font-family: var(--font-ui);
     font-size: var(--font-size-ui);
+  }
+
+  .item.compacta
+  {
+    padding: var(--space-4) 0;
+    border-top: 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .compacta textarea
+  {
+    field-sizing: content;
+  }
+
+  @media (width <= 640px)
+  {
+    .compacta .acoes :global(button)
+    {
+      width: var(--space-40);
+      height: var(--space-40);
+    }
+  }
+
+  .quem
+  {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-8);
+    min-width: 0;
+    min-height: var(--space-40);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-label);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .quem > span
+  {
+    display: grid;
+    min-width: 0;
+  }
+
+  .quem :global(svg)
+  {
+    flex: none;
+    transform: rotate(-90deg);
+  }
+
+  .quem[aria-expanded='true'] :global(svg)
+  {
+    transform: none;
+  }
+
+  .quem:focus-visible
+  {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  .resumo
+  {
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
   }
 
   .acoes
@@ -126,6 +217,7 @@
 
   textarea
   {
+    width: 100%;
     resize: vertical;
   }
 

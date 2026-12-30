@@ -30,8 +30,9 @@ describe('rotina do dia', () =>
     ]);
     const saida = cobrancas(d, 'DEV', '2026-12-23');
     expect(saida).toHaveLength(1);
-    expect(saida[0]).toMatchObject({ canal: 'teams', chave: 'rodrigo', titulo: 'Cobrança para Rodrigo Cinelli (2)' });
+    expect(saida[0]).toMatchObject({ canal: 'teams', chave: 'rodrigo', titulo: 'Cobrança para Rodrigo Cinelli (2)', resumo: '2 itens' });
     expect(saida[0]!.texto).toBe('Oi, Rodrigo. Como estão estes itens?\n- DEV-1 Login: vence 24/12\n- DEV-2 Exportar: em risco no ritmo\nSe algo travou, me diz o que falta que eu ajudo a destravar.');
+    expect(cobrancas(d, 'DEV', '2026-12-28')[0]!.resumo).toBe('2 itens, 1 vencido');
     expect(rotinaDoDia(d, 'DEV', '2026-12-22', '2026-12-21')).toEqual([]);
   });
 

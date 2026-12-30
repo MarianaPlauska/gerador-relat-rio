@@ -19,8 +19,9 @@
   } = $props();
 
   let aberto = $state('');
+  let maisAberto = $state<boolean>();
 
-  const ativo = (href: string) => caminho === href;
+  const ativo = (href: string) => caminho === href || (href !== '/' && caminho.startsWith(`${href}/`));
   const grupoAtivo = (grupo: GrupoMenu) => grupo.itens.some((item) => ativo(item.href));
 
   function mostrar(id: string)
@@ -105,11 +106,21 @@
     {:else}
       <a class="item" href={inicioMenu.href} aria-current={ativo(inicioMenu.href) ? 'page' : undefined} onclick={() => ir()}>{inicioMenu.nome}</a>
       {#each gruposMenu as grupo (grupo.id)}
+        {@const mostra = !grupo.recolhivel || (maisAberto ?? grupoAtivo(grupo))}
         <div class="grupo" role="group" aria-label={grupo.nome}>
-          <p class="grupo-nome">{grupo.nome}</p>
-          {#each grupo.itens as item (item.href)}
-            {@render destino(item)}
-          {/each}
+          {#if grupo.recolhivel}
+            <button type="button" class="grupo-nome" aria-expanded={mostra} onclick={() => (maisAberto = !mostra)}>
+              <span><b>{grupo.nome}</b><span class="serve">{grupo.serve}</span></span>
+              <Icon name="chevron" />
+            </button>
+          {:else}
+            <p class="grupo-nome"><b>{grupo.nome}</b><span class="serve">{grupo.serve}</span></p>
+          {/if}
+          {#if mostra}
+            {#each grupo.itens as item (item.href)}
+              {@render destino(item)}
+            {/each}
+          {/if}
         </div>
       {/each}
     {/if}
@@ -196,11 +207,46 @@
   .grupo-nome
   {
     margin: 0;
+    display: grid;
     padding: var(--space-8) var(--space-16) var(--space-4);
-    color: var(--color-faint);
+    color: var(--color-ink);
     font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-label);
     font-weight: 400;
+    text-align: left;
+  }
+  .grupo-nome b
+  {
+    display: block;
+    font-weight: 600;
+  }
+  .serve
+  {
+    color: var(--color-muted);
+  }
+  button.grupo-nome
+  {
+    width: 100%;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    min-height: var(--space-40);
+    border: 0;
+    border-radius: var(--radius-none);
+    background: transparent;
+    cursor: pointer;
+  }
+  button.grupo-nome:hover
+  {
+    background: var(--color-hover);
+  }
+  button.grupo-nome:focus-visible
+  {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+  }
+  button.grupo-nome[aria-expanded='true'] :global(svg)
+  {
+    transform: rotate(180deg);
   }
   .item
   {

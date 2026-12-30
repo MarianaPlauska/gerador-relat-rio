@@ -2,18 +2,22 @@
   import type { Dados } from '#lib/armazenamento.ts';
   import type { Rascunho } from '#lib/demandas/comando.ts';
   import ListaRascunhos from '#lib/demandas/ListaRascunhos.svelte';
+  import { pessoaPeloNome } from '#lib/minhasDemandas.ts';
   import { hoje } from '#lib/semana.ts';
+  import { lerSessao } from '#lib/sessao.ts';
   import { diaDaRotina, rotinaDoDia } from './rotina.ts';
 
   let { dados, projeto, semana }: { dados: Dados; projeto: string; semana: string } = $props();
 
   const dia = diaDaRotina(hoje());
-  const titulos = { segunda: 'Segunda: plano da semana', quarta: 'Quarta: cobranças', sexta: 'Sexta: fechamento' };
+  const titulos = { segunda: 'Plano da semana', quarta: 'Cobranças de hoje', sexta: 'Fechamento de hoje' };
   let rascunhos = $state<Rascunho[]>([]);
 
   $effect(() =>
   {
-    rascunhos = rotinaDoDia(dados, projeto.toUpperCase(), hoje(), semana);
+    // o que é da própria pessoa já está no checklist ao lado
+    const eu = pessoaPeloNome(dados, lerSessao()?.nome ?? '')?.id;
+    rascunhos = rotinaDoDia(dados, projeto.toUpperCase(), hoje(), semana).filter((r) => r.chave !== eu);
   });
 </script>
 
@@ -23,7 +27,7 @@
     {#if dia === 'sexta'}
       <p class="nota">Revise o fechamento e gere o PDF ou o link vivo em <a href="/semana?aba=fechar">Fechar a semana</a>.</p>
     {/if}
-    {#if rascunhos.length}<ListaRascunhos bind:rascunhos />{/if}
+    {#if rascunhos.length}<ListaRascunhos bind:rascunhos compacta />{/if}
   </section>
 {/if}
 
@@ -33,8 +37,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-8);
-    padding-top: var(--space-16);
-    border-top: 1px solid var(--color-line);
+    min-width: 0;
   }
 
   h2

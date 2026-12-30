@@ -532,7 +532,7 @@
 
 <main>
   <aside>
-    <h1>Gerador de PDF</h1>
+    <h1>Relatório</h1>
 
     <div class="grupo">
       <Select

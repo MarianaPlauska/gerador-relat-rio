@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import { semAcento } from '@supervisao/core';
   import { carregar } from '#lib/armazenamento.ts';
+  import { gruposMenu, inicioMenu } from '#lib/shell/navigation.ts';
 
   interface Comando
   {
@@ -25,12 +26,11 @@
   function montar(): Comando[]
   {
     const dados = carregar();
-    const paginas: [string, string, string?][] = [
-      ['Início', '/'], ['Diário do painel', '/painel'], ['Cards', '/cards'], ['Semana', '/semana'], ['Calendário', '/calendario'], ['Atas e combinados', '/atas'], ['Listas', '/listas'], ['Fluxos', '/fluxos'], ['Planilhas', '/planilhas'], ['Priorização', '/priorizacao'],
-      ['Checklist diário', '/vivos'], ['Relatório (PDF)', '/relatorio'], ['Visão do mês', '/mes'], ['Modelos de relatório', '/modelos'],
-      ['Retornos dos links', '/retornos'], ['Meu perfil', '/perfil'], ['Roadmap', '/roadmap'],
+    const paginas = [
+      inicioMenu, ...gruposMenu.flatMap((grupo) => grupo.itens),
+      { nome: 'Meu perfil', href: '/perfil', dica: '' }, { nome: 'Roadmap', href: '/roadmap', dica: '' },
     ];
-    const lista: Comando[] = paginas.map(([nome, rota]) => criar('Ir para', nome, ir(rota!)));
+    const lista: Comando[] = paginas.map((pagina) => criar('Ir para', pagina.nome, ir(pagina.href), pagina.dica));
     lista.push(
       criar('Ação', 'Nova ata de reunião', ir('/atas'), 'resumo executivo e radar de combinados'),
       criar('Ação', 'Nova matriz de priorização', ir('/priorizacao'), 'Impacto x Esforço e RICE'),

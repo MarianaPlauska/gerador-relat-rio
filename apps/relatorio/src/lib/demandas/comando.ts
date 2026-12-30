@@ -27,6 +27,8 @@ export interface Rascunho
   chave: string;
   nome: string;
   titulo: string;
+  // o que a linha recolhida mostra ao lado do nome
+  resumo?: string;
   assunto?: string;
   texto: string;
 }

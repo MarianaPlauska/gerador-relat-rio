@@ -407,7 +407,7 @@
     </ul>
     {#if pendentes.length > NA_ENTRADA}
       <div>
-        <Button type="button" variant="ghost" size="compact" onclick={() => { mostrarTodas = !mostrarTodas; }}>
+        <Button type="button" variant="ghost" onclick={() => { mostrarTodas = !mostrarTodas; }}>
           {mostrarTodas ? 'Mostrar menos' : `Mostrar mais ${pendentes.length - NA_ENTRADA}`}
         </Button>
       </div>
@@ -471,14 +471,14 @@
     </form>
   {:else}
     <div>
-      <Button type="button" variant="ghost" size="compact" onclick={() => { registrando = true; }}><Icon name="plus" /> Intercorrência</Button>
+      <Button type="button" variant="ghost" onclick={() => { registrando = true; }}><Icon name="plus" /> Intercorrência</Button>
     </div>
   {/if}
 
   {#if mudanca}
     <div class="mudanca" role="status">
       <span>{mudanca.texto}</span>
-      <Button type="button" variant="ghost" size="compact" onclick={desfazer}>Desfazer</Button>
+      <Button type="button" variant="ghost" onclick={desfazer}>Desfazer</Button>
     </div>
   {/if}
 </section>
@@ -638,6 +638,7 @@
   @media (width <= 640px)
   {
     .fim :global(button), header :global(button) { width: var(--space-40); height: var(--space-40); }
+    .checklist :global(button) { min-height: var(--space-40); }
     .checklist :global([role='tab']) { min-height: var(--space-40); padding: 0 var(--space-8); }
   }
   .linha
