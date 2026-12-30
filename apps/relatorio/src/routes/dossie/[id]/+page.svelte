@@ -22,6 +22,7 @@
     formatarDataBrDossie,
     gerarDiretrizesPorPessoa,
     gerarParecerAgente,
+    agruparConfirmacoes,
     gerarResumoExecutivoPadrao,
     itemCanceladoOuProrrogado,
     montarDadosResumoExecutivo,
@@ -40,6 +41,7 @@
     type ObjetivoReorganizacao,
     type OndaDossie,
     type OpcoesPdfDossie,
+    type ResumoExecutivoDossie,
     type SituacaoItemDossie,
   } from '#lib/dossie/index.ts';
   import ReguaCargaBlocos from '#lib/dossie/ReguaCargaBlocos.svelte';
@@ -56,6 +58,7 @@
   import ParametrosDossie from '#lib/dossie/ParametrosDossie.svelte';
   import { filtrarDemandas, textoGuia, tituloLimpoDemanda } from '#lib/dossie/guiaDossie.ts';
   import PreviaPdfDossie from '#lib/dossie/PreviaPdfDossie.svelte';
+  import { somenteLeitura } from '#lib/nuvem.svelte.ts';
   import ToastSalvo from '#lib/dossie/ToastSalvo.svelte';
   import CardOnda from '#lib/dossie/CardOnda.svelte';
   import KanbanOndas from '#lib/dossie/KanbanOndas.svelte';
@@ -161,7 +164,13 @@
   const dossieCalculo = $derived(dossie ? $state.snapshot(dossie) as typeof dossie : undefined);
   const parecer = $derived(dossieCalculo ? gerarParecerAgente(dossieCalculo) : undefined);
   const resumoPadrao = $derived(dossieCalculo ? gerarResumoExecutivoPadrao(dossieCalculo) : undefined);
-  const resumoDiretoria = $derived(dossie ? (dossie.resumoExecutivo?.atualizadoManualmente ? dossie.resumoExecutivo : resumoPadrao!) : undefined);
+  const resumoDiretoria = $derived.by((): ResumoExecutivoDossie | undefined =>
+  {
+    if (!dossie) return undefined;
+    const salvo = dossie.resumoExecutivo;
+    const resumo = salvo?.atualizadoManualmente ? { ...salvo, confirmacoesGestao: agruparConfirmacoes(salvo.confirmacoesGestao) } : resumoPadrao!;
+    return { ...resumo, ocultarConfirmacoesPdf: Boolean(salvo?.ocultarConfirmacoesPdf) };
+  });
   let refinandoResumo = $state(false);
 
   const resumoExibido = $derived(
@@ -692,7 +701,7 @@
 
   function regerarResumoExecutivo(): void
   {
-    if (resumoPadrao) storeDossie.atualizarResumoExecutivoDossie(resumoPadrao);
+    if (resumoPadrao) storeDossie.atualizarResumoExecutivoDossie({ ...resumoPadrao, ocultarConfirmacoesPdf: Boolean(resumoDiretoria?.ocultarConfirmacoesPdf) });
   }
 
   async function refinarResumoExecutivo(): Promise<void>
@@ -1264,6 +1273,9 @@
         <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.raias} /> Raias por pessoa</label>
         <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.gantt} /> Gantt</label>
         <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.kanban} /> Kanban por onda</label>
+        {#if resumoDiretoria?.confirmacoesGestao.length}
+          <label class="secao-pdf"><input type="checkbox" disabled={somenteLeitura()} checked={!resumoDiretoria.ocultarConfirmacoesPdf} onchange={(e) => alterarResumoExecutivo({ ...resumoDiretoria, ocultarConfirmacoesPdf: !e.currentTarget.checked })} /> Confirmações da gestão</label>
+        {/if}
         <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.inativos} /> Cancelados e prorrogados ({itensInativos.length})</label>
         <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.diretrizes} /> Diretrizes</label>
         <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.tabela} /> Tabela completa</label>

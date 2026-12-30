@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { gerarResumoExecutivoPadrao } from './resumoExecutivo.ts';
+import { agruparConfirmacoes, gerarResumoExecutivoPadrao } from './resumoExecutivo.ts';
 import { gerarParecerAgente } from './agenteDecisao.ts';
 import { gerarNomeArquivoPdfDossie, montarPdfDossie, partirSemViuva, SECOES_PDF_PADRAO, textoSeguroPdfDossie, type OpcoesPdfDossie } from './exportarPdfDossie.ts';
 import { criarItensBaselineDevKitu } from './parserAvantExpandido.ts';
@@ -114,7 +114,9 @@ describe('auditoria do stream PDF', () =>
     const capacidade = cenas.find((c) => c.id === 'capacidade')!.prims.flatMap((p) => p.t === 'text' ? [p.texto] : []);
     expect(capacidade.filter((t) => /^(?:DEV|SST)-(\d+) Nome\1 · [\d,]+ h$/.test(t)).length).toBeGreaterThan(3);
     const decisoes = textos.slice(textos.indexOf('Por que decidimos assim'), textos.findIndex((t) => t.endsWith('Plano de ação')));
-    expect(decisoes.filter((t) => /^(?:DEV|SST)-(\d+) Nome\1$/.test(t)).length).toBeGreaterThan(3);
+    const comNome = decisoes.flatMap((t, i) => /^(?:DEV|SST)-(\d+) Nome\1$/.test(t) ? [decisoes[i + 1]] : []);
+    expect(comNome.length).toBeGreaterThan(3);
+    for (const prazo of comNome) expect(prazo).toMatch(/^(?:(?:Até|Venceu|Era) )?\d{2}\/\d{2}$|^Sem data$/);
     expect(textos).toContain('28 dias');
     expect(textos).toContain('cerca de 20 dias');
   });
@@ -144,11 +146,12 @@ describe('auditoria do stream PDF', () =>
     const daTabela = textosPorPagina.filter((textos) => textos.includes('Tabela completa'));
     expect(daTabela).toHaveLength(1);
     const celulas = daTabela[0]!.slice(daTabela[0]!.indexOf('Tabela completa') + 1);
-    expect(celulas.slice(0, 5)).toEqual(['Código', 'Demanda', 'Onda', 'Responsável', 'Horas']);
-    expect(celulas).toHaveLength((quantidade + 1) * 5);
-    const codigos = celulas.filter((_, i) => i >= 5 && i % 5 === 0);
+    expect(celulas.slice(0, 6)).toEqual(['Código', 'Demanda', 'Onda', 'Responsável', 'Prazo', 'Horas']);
+    expect(celulas).toHaveLength((quantidade + 1) * 6);
+    for (const prazo of celulas.filter((_, i) => i >= 6 && i % 6 === 4)) expect(prazo).toMatch(/^(?:(?:Até|Venceu|Era) )?\d{2}\/\d{2}$|^Sem data$/);
+    const codigos = celulas.filter((_, i) => i >= 6 && i % 6 === 0);
     expect(codigos).toEqual(Array.from({ length: quantidade }, (_, i) => `DEV-${String(95 + i).padStart(3, '0')}`));
-    for (const titulo of celulas.filter((_, i) => i >= 5 && i % 5 === 1))
+    for (const titulo of celulas.filter((_, i) => i >= 6 && i % 6 === 1))
     {
       expect(titulo).toMatch(/\.\.\.$/);
       expect(`${TITULO_LONGO} `.startsWith(`${titulo.slice(0, -3)} `), titulo).toBe(true);
@@ -165,6 +168,24 @@ describe('auditoria do stream PDF', () =>
     expect(textos).toContain('Fechar data com o Marzano.');
     expect((await gerar(undefined, { resumoExecutivo: { ...base, confirmacoesGestao: [] } })).textos).not.toContain(titulo);
     expect((await gerar(undefined, { resumoExecutivo: { ...base, ocultarConfirmacoesPdf: true } })).textos).not.toContain(titulo);
+  });
+
+  it('confirmações iguais viram uma linha com os códigos juntos', async () =>
+  {
+    const linhas = agruparConfirmacoes([
+      'DEV-901: confirmar compromisso de dezembro e data de entrega.',
+      'DEV-901: confirmar responsável externo e data limite do bloqueio.',
+      'Fechar data com a área.',
+      'DEV-902: confirmar responsável externo e data limite do bloqueio.',
+    ]);
+    expect(linhas).toEqual([
+      'Confirmar compromisso de dezembro e data de entrega: DEV-901.',
+      'Confirmar responsável externo e data limite do bloqueio: DEV-901, DEV-902.',
+      'Fechar data com a área.',
+    ]);
+    expect(agruparConfirmacoes(linhas)).toEqual(linhas);
+    const { textos } = await gerar(undefined, { resumoExecutivo: { ...gerarResumoExecutivoPadrao(dossieBase()), confirmacoesGestao: linhas } });
+    expect(textos).toContain('DEV-901, DEV-902.');
   });
 
   it('motivo da página 4 não repete a anotação crua da reunião', async () =>

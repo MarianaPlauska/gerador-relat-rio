@@ -57,7 +57,7 @@ export interface GrupoDecisao
   janela: string;
   prazo: string;
   motivo: string;
-  pessoas: Array<{ nome: string; tarefas: Array<{ codigo: string; titulo: string }> }>;
+  pessoas: Array<{ nome: string; tarefas: Array<{ codigo: string; titulo: string; prazo: string }> }>;
 }
 
 export interface AnalisePeriodo
@@ -141,14 +141,14 @@ function equipeNoPeriodo(dossie: DossieAnalise, abertas: ItemDossie[], conta: Co
   });
 }
 
-function porPessoa(itens: ItemDossie[], equipe: DossieAnalise['equipe']): GrupoDecisao['pessoas']
+function porPessoa(itens: ItemDossie[], equipe: DossieAnalise['equipe'], prazoDe: (item: ItemDossie) => string): GrupoDecisao['pessoas']
 {
   const ordem = (nome: string) => { const i = equipe.findIndex((p) => mesmoResponsavelDossie(p.nome, nome)); return i < 0 ? equipe.length : i; };
   const mapa = new Map<string, GrupoDecisao['pessoas'][number]['tarefas']>();
   for (const i of itens)
   {
     const nome = ehParaTodos(i.responsavel) ? 'Todos' : i.responsavel.trim() || 'Sem responsável';
-    mapa.set(nome, [...(mapa.get(nome) ?? []), { codigo: i.codigo, titulo: tituloLimpoDemanda(i.titulo) }]);
+    mapa.set(nome, [...(mapa.get(nome) ?? []), { codigo: i.codigo, titulo: tituloLimpoDemanda(i.titulo), prazo: prazoDe(i) }]);
   }
   return [...mapa].map(([nome, tarefas]) => ({ nome, tarefas })).sort((a, b) => ordem(a.nome) - ordem(b.nome));
 }
@@ -161,11 +161,19 @@ function agruparDecisoes(dossie: DossieAnalise, abertas: ItemDossie[]): GrupoDec
   const agora = janelas.DEZ;
   const ocupacaoAgora = resumirOndas(dossie)[0]!.ocupacaoPct;
   const grupos: GrupoDecisao[] = [];
-  const incluir = (id: string, fazer: string, janela: string, itens: ItemDossie[], prazo: string, frases: Array<string | false>) =>
+  const dataMarcada = (i: ItemDossie) => (!i.vencimento ? 'Sem data' : `${i.vencimento < dossie.dataReferencia ? 'Venceu ' : ''}${ddmm(i.vencimento)}`);
+  // data fora da janela não vale mais: o limite passa a ser o fim dela
+  const prazoNa = (onda: OndaExecutiva) => (i: ItemDossie) =>
+  {
+    const { inicio, fim } = janelas[onda];
+    return i.vencimento && i.vencimento <= fim && (onda === 'DEZ' || i.vencimento >= inicio) ? dataMarcada(i) : `Até ${ddmm(fim)}`;
+  };
+  const prazoARemarcar = (i: ItemDossie) => (i.vencimento && i.vencimento <= agora.fim ? `Era ${ddmm(i.vencimento)}` : dataMarcada(i));
+  const incluir = (id: string, fazer: string, janela: string, itens: ItemDossie[], prazo: string, prazoDe: (item: ItemDossie) => string, frases: Array<string | false>) =>
   {
     const daGestao = itens.filter((i) => veioDaReuniao(i.notaDecisao));
     if (daGestao.length) frases.push(`${daGestao.length === itens.length ? 'Conforme' : `${codigos(daGestao)} conforme`} alinhamento da gestão.`);
-    if (itens.length) grupos.push({ id, fazer, janela, prazo, motivo: frases.filter(Boolean).join(' '), pessoas: porPessoa(itens, dossie.equipe) });
+    if (itens.length) grupos.push({ id, fazer, janela, prazo, motivo: frases.filter(Boolean).join(' '), pessoas: porPessoa(itens, dossie.equipe, prazoDe) });
   };
   const faixa = (onda: OndaExecutiva, itens: ItemDossie[]) =>
   {
@@ -186,14 +194,14 @@ function agruparDecisoes(dossie: DossieAnalise, abertas: ItemDossie[]): GrupoDec
   const vencidas = mantidas.filter((i) => i.vencimento && i.vencimento < dossie.dataReferencia);
   const urgentes = mantidas.filter(urgente);
   const volta = primeiroDiaUtilDesde(dossie.dataReferencia, dossie);
-  incluir(semDiaAgora ? 'remarcar' : 'agora', semDiaAgora ? 'Remarcar' : 'Manter e fechar agora', rotulos.DEZ, mantidas, semDiaAgora ? `A partir de ${ddmm(volta)}` : faixa('DEZ', mantidas), [
+  incluir(semDiaAgora ? 'remarcar' : 'agora', semDiaAgora ? 'Remarcar' : 'Manter e fechar agora', rotulos.DEZ, mantidas, semDiaAgora ? `A partir de ${ddmm(volta)}` : faixa('DEZ', mantidas), semDiaAgora ? prazoARemarcar : prazoNa('DEZ'), [
     semDiaAgora && `Não há mais dia útil até ${ddmm(agora.fim)}. O trabalho volta em ${ddmm(volta)}.`,
     urgentes.length > 0 && `${urgentes.length === mantidas.length ? 'Prioridade' : `${urgentes.length} de prioridade`} crítica ou alta.`,
     vencidas.length > 0 && `${plural(vencidas.length, 'já passou', 'já passaram')} do prazo.`,
     !semDiaAgora && !urgentes.length && !vencidas.length && 'Já estavam previstas para esta janela.',
     cobrar(mantidas),
   ]);
-  incluir('adiantar', 'Adiantar para agora', rotulos.DEZ, adiantadas, faixa('DEZ', adiantadas), [
+  incluir('adiantar', 'Adiantar para agora', rotulos.DEZ, adiantadas, faixa('DEZ', adiantadas), prazoNa('DEZ'), [
     `Venciam só depois de ${ddmm(periodo.fimAtual)}. Fechar agora tira peso de ${periodo.seguinte}.`,
     cobrar(adiantadas),
   ]);
@@ -204,14 +212,14 @@ function agruparDecisoes(dossie: DossieAnalise, abertas: ItemDossie[]): GrupoDec
     const adiadas = daOnda.filter((i) => { const prazo = prazoDeOrigem(i); return prazo && prazo < janelas[onda].inicio; });
     const mantidasAqui = daOnda.filter((i) => !adiadas.includes(i));
     const semPressa = adiadas.filter((i) => !urgente(i));
-    incluir(`adiar-${onda}`, 'Adiar', rotulos[onda], adiadas, faixa(onda, adiadas), [
+    incluir(`adiar-${onda}`, 'Adiar', rotulos[onda], adiadas, faixa(onda, adiadas), prazoNa(onda), [
       agora.diasUteis === 0
         ? `Não há mais dia útil em ${periodo.atual}.`
         : ocupacaoAgora >= 85 ? `Até ${ddmm(agora.fim)} a equipe já está com ${ocupacaoAgora}% do limite.` : 'O prazo antigo é anterior a esta janela.',
       semPressa.length > 0 && (semPressa.length === adiadas.length ? 'Nenhuma é crítica ou alta.' : `${semPressa.length} de prioridade normal ou baixa.`),
       externas(adiadas).length > 0 && `${codigos(externas(adiadas))} ${externas(adiadas).length === 1 ? 'depende' : 'dependem'} de resposta de fora.`,
     ]);
-    incluir(`manter-${onda}`, 'Manter na data', rotulos[onda], mantidasAqui, faixa(onda, mantidasAqui), [
+    incluir(`manter-${onda}`, 'Manter na data', rotulos[onda], mantidasAqui, faixa(onda, mantidasAqui), prazoNa(onda), [
       `Já estavam marcadas para esta janela e ficam fora do fechamento de ${periodo.atual}.`,
       externas(mantidasAqui).length > 0 && `Resolver antes a resposta de fora em ${codigos(externas(mantidasAqui))}.`,
     ]);
@@ -219,10 +227,10 @@ function agruparDecisoes(dossie: DossieAnalise, abertas: ItemDossie[]): GrupoDec
 
   const espera = abertas.filter((i) => i.onda === 'espera');
   const pausa = abertas.filter((i) => i.onda === 'pausado_p2');
-  incluir('espera', 'Esperar resposta', 'Sem data', espera, 'Sem data', [
+  incluir('espera', 'Esperar resposta', 'Sem janela definida', espera, '', dataMarcada, [
     `Dependem de ${lista([...new Set(espera.map((i) => terceiroDoItem(i) ?? 'terceiro'))])}. Voltam para a fila quando a resposta chegar.`,
   ]);
-  incluir('pausa', 'Pausar', 'Sem data', pausa, 'Sem data', ['O prazo é futuro. Voltam quando as prioridades atuais fecharem.']);
+  incluir('pausa', 'Pausar', 'Sem janela definida', pausa, '', dataMarcada, ['O prazo é futuro. Voltam quando as prioridades atuais fecharem.']);
   return grupos;
 }
 

@@ -141,16 +141,16 @@
     <h3>O que vamos manter, adiantar ou adiar</h3>
     {#each analise.grupos as grupo (grupo.id)}
       <article class="grupo">
-        <div class="fazer"><strong>{grupo.fazer}</strong><span class="apoio">{grupo.janela}</span></div>
+        <div class="fazer"><strong>{grupo.fazer}</strong><span class="apoio">{grupo.janela}</span>{#if grupo.prazo}<span class="apoio">{grupo.prazo}</span>{/if}</div>
         <div class="tarefas">
           {#each grupo.pessoas as pessoa (pessoa.nome)}
             <div>
               <strong>{pessoa.nome}</strong>
-              <ul>{#each pessoa.tarefas as tarefa (tarefa.codigo)}<li><span class="codigo">{tarefa.codigo}</span> {tarefa.titulo}</li>{/each}</ul>
+              <ul>{#each pessoa.tarefas as tarefa (tarefa.codigo)}<li><span><span class="codigo">{tarefa.codigo}</span> {tarefa.titulo}</span><span class="prazo">{tarefa.prazo}</span></li>{/each}</ul>
             </div>
           {/each}
         </div>
-        <div class="decisao"><span class="prazo">{grupo.prazo}</span><p>{grupo.motivo}</p></div>
+        <p class="decisao">{grupo.motivo}</p>
       </article>
     {:else}
       <p class="apoio">Nenhuma tarefa em aberto.</p>
@@ -180,7 +180,6 @@
       {/each}
       <li><textarea aria-label="Nova confirmação" rows="1" placeholder="Adicionar confirmação" onchange={adicionarConfirmacao}></textarea></li>
     </ul>
-    <label class="ocultar-pdf"><input type="checkbox" checked={Boolean(resumo.ocultarConfirmacoesPdf)} onchange={(e) => aoAlterar({ ...resumo, ocultarConfirmacoesPdf: e.currentTarget.checked, atualizadoManualmente: true })} /> Deixar fora do PDF</label>
   </section>
 </section>
 
@@ -224,15 +223,16 @@
   .numero { font-variant-numeric: tabular-nums; text-align: right; }
   .grupo { display: grid; grid-template-columns: 10rem minmax(0, 1fr) minmax(0, 18rem); gap: var(--space-16); padding: var(--space-12) 0; border-top: 1px solid var(--color-line); }
   .fazer { align-content: start; }
+  .fazer .apoio { margin: 0; }
   .tarefas { display: grid; gap: var(--space-8); }
+  .tarefas li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-16); }
   .codigo { color: var(--color-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .prazo { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .prazo { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
   .plano { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-16); }
   .plano label { display: grid; align-content: start; gap: var(--space-8); font-weight: 600; }
   .confirmacoes { display: grid; gap: var(--space-4); }
   .confirmacoes li { display: grid; grid-template-columns: minmax(0, 1fr) var(--size-control); align-items: start; gap: var(--space-4); }
   .confirmacoes textarea { resize: none; }
-  .ocultar-pdf { display: inline-flex; align-items: center; gap: var(--space-8); min-height: 36px; margin-top: var(--space-8); color: var(--color-muted); font-size: var(--font-size-label); }
   :global(.relatorio-executivo :focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 
   @media (width <= 1024px) {

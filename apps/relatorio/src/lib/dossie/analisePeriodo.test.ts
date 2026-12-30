@@ -60,6 +60,22 @@ describe('análise do período', () =>
     expect(analisarPeriodo(d).precisaMexer).toBe(true);
   });
 
+  it('cada tarefa leva o próprio prazo; data fora da janela vira o limite dela', () =>
+  {
+    const prazos = (d: DossieAnalise) => Object.fromEntries(analisarPeriodo(d).grupos.flatMap((g) => g.pessoas.flatMap((p) => p.tarefas.map((t) => [t.codigo, t.prazo]))));
+    const semData = item('DEV-005', { onda: 'espera', bloqueioExterno: 'Comercial' });
+    delete semData.vencimento;
+    expect(prazos(dossie([
+      item('DEV-001'),
+      item('DEV-002', { vencimento: '2026-12-04' }),
+      item('DEV-003', { onda: 'janeiro', ondaPlanejada: 'MEIO_JAN', vencimento: '2026-12-15' }),
+      item('DEV-004', { onda: 'janeiro', vencimento: '2027-01-15' }),
+      semData,
+      item('DEV-006', { onda: 'espera', bloqueioExterno: 'Comercial', vencimento: '2027-01-20' }),
+    ]))).toEqual({ 'DEV-001': '18/12', 'DEV-002': 'Venceu 04/12', 'DEV-003': 'Até 22/01', 'DEV-004': '15/01', 'DEV-005': 'Sem data', 'DEV-006': '20/01' });
+    expect(prazos(dossie([item('DEV-001', { vencimento: '2026-12-30' })], { dataReferencia: '2026-12-30' }))).toEqual({ 'DEV-001': 'Era 30/12' });
+  });
+
   it('diz que cabe quando ninguém passa do limite e nada muda de data', () =>
   {
     const analise = analisarPeriodo(dossie([item('DEV-001')]));

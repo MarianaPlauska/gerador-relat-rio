@@ -71,6 +71,19 @@ function linha(item: ItemDossie, dossie: DossieVivo): LinhaResumoExecutivo
   };
 }
 
+// "DEV-1: confirmar X." e "DEV-2: confirmar X." viram "Confirmar X: DEV-1, DEV-2."
+export function agruparConfirmacoes(linhas: string[]): string[]
+{
+  const grupos = new Map<string, string[]>();
+  for (const linha of linhas)
+  {
+    const [, codigo, pedido] = /^(\S+): confirmar (.+?)\.?$/.exec(linha) ?? [];
+    if (codigo && pedido) grupos.set(`Confirmar ${pedido}`, [...(grupos.get(`Confirmar ${pedido}`) ?? []), codigo]);
+    else grupos.set(linha, []);
+  }
+  return [...grupos].map(([texto, codigos]) => codigos.length ? `${texto}: ${codigos.join(', ')}.` : texto);
+}
+
 export function gerarResumoExecutivoPadrao(
   dossie: DossieVivo,
   analiseAnotacoes?: { alertas?: Array<{ tipo?: string; texto: string; codigos?: string[] }> },
@@ -100,7 +113,7 @@ export function gerarResumoExecutivoPadrao(
 
   return {
     resumoDireto,
-    confirmacoesGestao: [...confirmacoes].slice(0, 8).map(semTracos),
+    confirmacoesGestao: agruparConfirmacoes([...confirmacoes].map(semTracos)).slice(0, 8),
     regrasOperacao: { protecao: analise.parteA.linhas.map(semTracos), suporteAlinhamento: analise.parteB.linhas.map(semTracos) },
     atualizadoManualmente: false,
   };
