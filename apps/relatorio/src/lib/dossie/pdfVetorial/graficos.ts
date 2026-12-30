@@ -324,21 +324,35 @@ export function distribuirEmRaias(
   return { barras, semData };
 }
 
-function pilhaNaRaia(barras: BarraRaia[]): Map<BarraRaia, number>
+interface BarraComNome
 {
-  const mapa = new Map<BarraRaia, number>();
-  for (const raia of [0, 1] as const)
+  barra: BarraRaia;
+  linha: number;
+  x0: number;
+  w: number;
+  nome: string;
+  xNome: number;
+  ancora: 'start' | 'end';
+}
+
+// cada barra leva o nome ao lado; a que não couber na linha desce para a seguinte
+function encaixarBarras(barras: BarraRaia[], x: (iso: string) => number, xMin: number, xMax: number): { colocadas: BarraComNome[]; linhas: number }
+{
+  const ocupado: Array<Array<[number, number]>> = [];
+  const colocadas = barras.map((barra) =>
   {
-    const grupo = barras.filter((b) => b.raia === raia).sort((a, b) => a.inicio.localeCompare(b.inicio) || a.fim.localeCompare(b.fim));
-    const ativos: BarraRaia[] = [];
-    for (const barra of grupo)
-    {
-      for (let i = ativos.length - 1; i >= 0; i--) if (ativos[i]!.fim < barra.inicio) ativos.splice(i, 1);
-      mapa.set(barra, ativos.length);
-      ativos.push(barra);
-    }
-  }
-  return mapa;
+    const x0 = x(barra.inicio);
+    const w = Math.max(2, Math.min(xMax, x(somarDiasIsoDossie(barra.fim, 1))) - x0 - 0.8);
+    const nome = truncarTexto(`${barra.item.codigo} ${tituloLimpoDemanda(barra.item.titulo)}`, 128, 6.4);
+    const larguraNome = estimarLargura(nome, 6.4);
+    const aDireita = x0 + w + 3 + larguraNome <= xMax || x0 - 3 - larguraNome < xMin;
+    const faixa: [number, number] = aDireita ? [x0, x0 + w + 3 + larguraNome] : [x0 - 3 - larguraNome, x0 + w];
+    let linha = ocupado.findIndex((usados) => usados.every(([a, b]) => faixa[1] + 5 <= a || faixa[0] - 5 >= b));
+    if (linha < 0) linha = ocupado.push([]) - 1;
+    ocupado[linha]!.push(faixa);
+    return { barra, linha, x0, w, nome, xNome: aDireita ? x0 + w + 3 : x0 - 3, ancora: aDireita ? 'start' as const : 'end' as const };
+  });
+  return { colocadas, linhas: Math.max(1, ocupado.length) };
 }
 
 // Gráfico 2: linha do tempo por pessoa, com 2 sub-raias de trabalho simultâneo.
@@ -349,8 +363,7 @@ export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
   const fim = janelas.Q1.fim;
   const colNome = 92;
   const topo = 48;
-  const alturaSubRaia = 22;
-  const passoPilha = 16;
+  const passoLinha = 12.5;
   const escala = scaleTime().domain([dataLocal(inicio), dataLocal(somarDiasIsoDossie(fim, 1))]).range([colNome, largura - 4]);
   const x = (iso: string) => escala(dataLocal(iso));
   const prims: Primitiva[] = [];
@@ -360,14 +373,14 @@ export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
     const j = janelas[onda];
     const x0 = x(j.inicio < inicio ? inicio : j.inicio);
     const x1 = x(somarDiasIsoDossie(j.fim, 1));
-    const rotuloOnda = truncarTexto(rotulosDasOndas(dossie)[onda], Math.max(8, x1 - x0 - 8), 6.8, 'bold');
+    const rotuloOnda = rotulosDasOndas(dossie)[onda];
     const larguraRotulo = estimarLargura(rotuloOnda, 6.8, 'bold');
     prims.push({ t: 'rect', x: x0, y: 22, w: Math.max(1, x1 - x0), h: 12, fill: CORES_ONDA[onda].cor, op: 0.22 * CORES_ONDA[onda].op + 0.1 });
     if (x1 - x0 >= larguraRotulo + 8) prims.push(texto(x0 + Math.max(4, (x1 - x0 - larguraRotulo) / 2), 30.5, rotuloOnda, 6.8, { peso: 'bold' }));
   }
 
   const semDataGeral: string[] = [];
-  const pessoasDesenhadas: Array<{ pessoa: DossiePdf['equipe'][number]; y0: number; alt0: number; barras: BarraRaia[]; pilha: Map<BarraRaia, number> }> = [];
+  const pessoasDesenhadas: Array<{ pessoa: DossiePdf['equipe'][number]; y0: number; colocadas: BarraComNome[] }> = [];
   let yCursor = topo;
   for (const pessoa of dossie.equipe)
   {
@@ -375,48 +388,35 @@ export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
     const horasPorDia = (pessoa.horasSemanais * (1 - dossie.parametros.reservaSuportePct / 100)) / 5 / Math.max(1, dossie.parametros.limiteSimultaneasPorPessoa);
     const { barras, semData } = distribuirEmRaias(itens, dossie, horasPorDia);
     semDataGeral.push(...semData);
-    const pilha = pilhaNaRaia(barras);
-    const maior = (raia: 0 | 1) => barras.filter((b) => b.raia === raia).reduce((m, b) => Math.max(m, (pilha.get(b) ?? 0) + 1), 1);
-    const alt0 = Math.max(alturaSubRaia, 6 + maior(0) * passoPilha);
-    const alt1 = Math.max(alturaSubRaia, 6 + maior(1) * passoPilha);
-    pessoasDesenhadas.push({ pessoa, y0: yCursor, alt0, barras, pilha });
-    yCursor += alt0 + alt1 + 12;
+    const { colocadas, linhas } = encaixarBarras(barras, x, colNome, largura - 4);
+    pessoasDesenhadas.push({ pessoa, y0: yCursor, colocadas });
+    yCursor += Math.max(36, 10 + linhas * passoLinha);
   }
   const yBase = yCursor;
   eixoTempo(prims, x, inicio, fim, topo, yBase, dossie.dataReferencia, dossie, 22);
 
   for (const faixa of pessoasDesenhadas)
   {
-    const { pessoa, y0, alt0, barras, pilha } = faixa;
+    const { pessoa, y0, colocadas } = faixa;
     prims.push({ t: 'line', x1: 0, y1: y0, x2: largura, y2: y0, stroke: P.estrutura, sw: 0.75 });
     prims.push(texto(0, y0 + 16, primeiroNome(pessoa.nome), 9.2, { peso: 'bold' }));
-    prims.push(texto(0, y0 + 27, 'até 2 frentes', 6.8, { op: OPACIDADE_SECUNDARIA }));
-    prims.push({ t: 'line', x1: colNome, y1: y0 + alt0, x2: largura - 4, y2: y0 + alt0, stroke: P.estrutura, sw: 0.4, dash: [2, 2] });
+    prims.push(texto(0, y0 + 27, `${colocadas.length} ${colocadas.length === 1 ? 'tarefa' : 'tarefas'}`, 6.8, { op: OPACIDADE_SECUNDARIA }));
 
-    for (const b of barras)
+    for (const { barra: b, linha, x0, w, nome, xNome, ancora } of colocadas)
     {
       const onda = ondaExecutivaDoItem(b.item, janelas);
-      const x0 = x(b.inicio);
-      const x1 = Math.min(largura - 4, x(somarDiasIsoDossie(b.fim, 1)));
-      const ordem = pilha.get(b) ?? 0;
-      const hBarra = 9;
-      const yBarra = y0 + 4 + (b.raia === 0 ? 0 : alt0) + ordem * passoPilha;
-      const larguraCodigo = estimarLargura(b.item.codigo, 6.2, 'bold', 'mono');
-      const wBarra = Math.max(2, x1 - x0 - 0.8);
+      const yBarra = y0 + 6 + linha * passoLinha;
       prims.push({
-        t: 'rect', x: x0, y: yBarra, w: wBarra, h: hBarra, fill: CORES_ONDA[onda].cor, op: itemForaDaCargaAtiva(b.item) ? 0.35 : CORES_ONDA[onda].op, rx: 2,
-        ...(b.colisao || b.atrasada ? { stroke: P.estouro, sw: 1.2, ...(b.atrasada && !b.colisao ? { dash: [2, 1.5] } : {}) } : {}),
+        t: 'rect', x: x0, y: yBarra, w, h: 8, fill: CORES_ONDA[onda].cor, op: itemForaDaCargaAtiva(b.item) ? 0.35 : CORES_ONDA[onda].op, rx: 2,
+        ...(b.colisao || b.atrasada ? { stroke: P.estouro, sw: 1.2, ...(b.atrasada ? { dash: [2, 1.5] } : {}) } : {}),
       });
-      if (wBarra >= larguraCodigo + 8)
-      {
-        prims.push(texto(x0 + 4, yBarra + hBarra / 2 + 2, b.item.codigo, 6.2, { peso: 'bold', fonte: 'mono', cor: P.fundo }));
-      }
+      prims.push(texto(xNome, yBarra + 6.3, nome, 6.4, ancora === 'end' ? { ancora } : {}));
     }
   }
   prims.push({ t: 'line', x1: 0, y1: yBase, x2: largura, y2: yBase, stroke: P.estrutura, sw: 0.75 });
 
   const notas = [
-    'Contorno vermelho: mais de 2 frentes. Tracejado: prazo vencido.',
+    'Contorno vermelho: mais de 2 tarefas da mesma pessoa ao mesmo tempo. Tracejado: data que já passou, com o tempo estimado contado de hoje.',
     ...(semDataGeral.length ? [`Sem data no AVANT (fora da linha do tempo): ${semDataGeral.join(', ')}.`] : []),
   ];
   notas.forEach((n, i) => prims.push(texto(0, yBase + 14 + i * 11, n, 7.2, { op: OPACIDADE_SECUNDARIA })));
@@ -488,7 +488,7 @@ export function graficoGantt(dossie: DossiePdf, largura = 770, linhasPorPagina =
       prims.push(texto(4, yMeio + 2.6, item.codigo, 7, { fonte: 'mono', peso: 'bold' }));
       const dono = truncarTexto(primeiroNome(item.responsavel), 50, 7.2);
       prims.push(texto(colEsq - 4, yMeio + 2.6, dono, 7.2, { ancora: 'end', op: OPACIDADE_SECUNDARIA }));
-      prims.push(texto(52, yMeio + 2.6, truncarTexto(item.titulo, colEsq - 52 - 4 - estimarLargura(dono, 7.2) - 8, 7.6), 7.6));
+      prims.push(texto(52, yMeio + 2.6, truncarTexto(tituloLimpoDemanda(item.titulo), colEsq - 52 - 4 - estimarLargura(dono, 7.2) - 8, 7.6), 7.6));
 
       const ini = item.inicio ?? item.vencimento;
       const fimItem = item.vencimento ?? item.inicio;
@@ -555,7 +555,11 @@ export function graficoKanban(dossie: DossiePdf, largura = 770, altura = 470): C
   const alturaCabecalho = 54;
   const alturaCartao = 54;
   const vaoCartao = 6;
-  const cabem = Math.max(1, Math.floor((altura - alturaCabecalho - 8) / (alturaCartao + vaoCartao)));
+  const areaCartoes = altura - alturaCabecalho - 8;
+  // quando os cartões não cabem, o quadro vira lista de uma linha por tarefa
+  const compacto = resumo.some((r) => r.itens.length * (alturaCartao + vaoCartao) > areaCartoes);
+  const passo = compacto ? 12.4 : alturaCartao + vaoCartao;
+  const cabem = Math.max(1, Math.floor(areaCartoes / passo));
   const prims: Primitiva[] = [];
 
   resumo.forEach((r, idx) =>
@@ -572,16 +576,30 @@ export function graficoKanban(dossie: DossiePdf, largura = 770, altura = 470): C
     const visiveis = r.itens.length > cabem ? r.itens.slice(0, cabem - 1) : r.itens;
     visiveis.forEach((item, i) =>
     {
-      const y = alturaCabecalho + 8 + i * (alturaCartao + vaoCartao);
+      const y = alturaCabecalho + 8 + i * passo;
+      const terceiro = terceiroDoItem(item);
+      if (compacto)
+      {
+        const dono = terceiro ? `Dep. ${terceiro}` : primeiroNome(item.responsavel);
+        const selo = item.compromissoDezembro ? periodoDoDossie(dossie).selo : '';
+        const xDono = x0 + colW - 2;
+        const xSelo = xDono - estimarLargura(dono, 6.6) - 5;
+        const xFim = xSelo - (selo ? estimarLargura(selo, 6.2, 'bold') + 5 : 0);
+        prims.push({ t: 'rect', x: x0, y: y + 1, w: 3, h: 9, fill: corPrioridade(item) });
+        prims.push(texto(x0 + 7, y + 8, item.codigo, 6.4, { fonte: 'mono', peso: 'bold' }));
+        prims.push(texto(x0 + 44, y + 8, truncarTexto(tituloLimpoDemanda(item.titulo), xFim - x0 - 44, 6.8), 6.8));
+        prims.push(texto(xDono, y + 8, dono, 6.6, { ancora: 'end', ...(terceiro ? { cor: P.atencao, peso: 'bold' as const } : { op: OPACIDADE_SECUNDARIA }) }));
+        if (selo) prims.push(texto(xSelo, y + 8, selo, 6.2, { ancora: 'end', peso: 'bold', cor: ondaExecutivaDoItem(item, janelas) === 'DEZ' ? P.tinta : P.estouro }));
+        return;
+      }
       prims.push({ t: 'rect', x: x0, y, w: colW, h: alturaCartao, fill: P.fundo, stroke: P.estrutura, sw: 0.75, rx: 3 });
       prims.push({ t: 'rect', x: x0, y, w: 3, h: alturaCartao, fill: corPrioridade(item) });
       prims.push(texto(x0 + 9, y + 11, item.codigo, 7, { fonte: 'mono', peso: 'bold' }));
       prims.push(texto(x0 + colW - 6, y + 11, `${primeiroNome(item.responsavel)} · ${fmt(horasProjetadas(item, dossie))} h`, 7, { ancora: 'end', op: OPACIDADE_SECUNDARIA }));
-      quebrarTexto(item.titulo, colW - 16, 7.8, 2).forEach((linha, l) => prims.push(texto(x0 + 9, y + 23 + l * 9.4, linha, 7.8)));
+      quebrarTexto(tituloLimpoDemanda(item.titulo), colW - 16, 7.8, 2).forEach((linha, l) => prims.push(texto(x0 + 9, y + 23 + l * 9.4, linha, 7.8)));
 
       const selos: Array<{ rotulo: string; cor: CorImpressao }> = [];
       if (item.compromissoDezembro) selos.push({ rotulo: periodoDoDossie(dossie).selo, cor: ondaExecutivaDoItem(item, janelas) === 'DEZ' ? P.tinta : P.estouro });
-      const terceiro = terceiroDoItem(item);
       if (terceiro) selos.push({ rotulo: `Dep. ${terceiro}`, cor: P.atencao });
       let xs = x0 + 9;
       for (const s of selos)
@@ -594,8 +612,9 @@ export function graficoKanban(dossie: DossiePdf, largura = 770, altura = 470): C
     });
     if (r.itens.length > visiveis.length)
     {
-      const y = alturaCabecalho + 8 + visiveis.length * (alturaCartao + vaoCartao);
-      prims.push(texto(x0 + 9, y + 12, `+${r.itens.length - visiveis.length} demandas (ver tabela)`, 7.6, { peso: 'bold', op: OPACIDADE_SECUNDARIA }));
+      const y = alturaCabecalho + 8 + visiveis.length * passo;
+      const resto = r.itens.length - visiveis.length;
+      prims.push(texto(x0 + 9, y + (compacto ? 8 : 12), `+${resto} ${resto === 1 ? 'tarefa' : 'tarefas'} na lista de decisões`, 7, { peso: 'bold', op: OPACIDADE_SECUNDARIA }));
     }
     if (!r.itens.length) prims.push(texto(x0 + 9, alturaCabecalho + 20, 'Sem demandas nesta onda', 7.6, { op: OPACIDADE_SECUNDARIA }));
   });
@@ -613,9 +632,11 @@ export function graficoKanban(dossie: DossiePdf, largura = 770, altura = 470): C
     prims.push(texto(xl + 7, altura + 11, rotulo, 7.2));
     xl += estimarLargura(rotulo, 7.2) + 22;
   }
-  prims.push(texto(xl + 10, altura + 11, `Selo ${periodoDoDossie(dossie).selo} em vermelho: compromisso contratual fora de ${periodoDoDossie(dossie).atual}.`, 7.2, { op: OPACIDADE_SECUNDARIA }));
+  prims.push(texto(xl + 6, altura + 11, 'O teto seguro é quantas tarefas a equipe costuma fechar na janela, com folga para imprevisto.', 7.2, { op: OPACIDADE_SECUNDARIA }));
+  const temSeloFora = Object.values(dossie.itens).some((i) => i.compromissoDezembro && !itemForaDaCargaAtiva(i) && ondaExecutivaDoItem(i, janelas) !== 'DEZ');
+  if (temSeloFora) prims.push(texto(0, altura + 22, `Selo ${periodoDoDossie(dossie).selo} em vermelho: compromisso contratual fora de ${periodoDoDossie(dossie).atual}.`, 7.2, { op: OPACIDADE_SECUNDARIA }));
 
-  return { id: 'kanban', titulo: 'Kanban executivo por onda', largura, altura: altura + 16, prims };
+  return { id: 'kanban', titulo: 'Kanban executivo por onda', largura, altura: altura + (temSeloFora ? 27 : 16), prims };
 }
 
 // Marca Orbis (opção A: anel deslocado) amostrada como polilinha para desenho vetorial direto.

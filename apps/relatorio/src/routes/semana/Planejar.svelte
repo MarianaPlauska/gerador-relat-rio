@@ -12,6 +12,7 @@
   import { painelExecutivo } from '#lib/textosExecutivo.ts';
   import { Button, DataTable, EmptyState, Icon, Input, MetricBar, SegmentedControl, Select, SideDrawer, StatusLozenge } from '#lib/ui/index.ts';
   import { fotosDoProjeto, horasDaDemanda } from '#lib/visao.ts';
+  import { comPrazoDoAvant } from '#lib/prazoAvant.ts';
   import
   {
     RECOMENDACAO_FATIAR, bufferPeloHistorico, calibracao, capacidadeComBuffer, rightSizing, sugerirPrazoSLE, wipPorPessoa,
@@ -660,7 +661,7 @@
           pessoas: dados.pessoas,
           hoje,
         });
-        encontrados.push(...lido.cards.filter((c) => !estaConcluido(c)));
+        encontrados.push(...comPrazoDoAvant(lido.cards, { hoje, pessoas: dados.pessoas }).filter((c) => !estaConcluido(c)));
       }
       acumularLidos(encontrados, 'CSV');
     }

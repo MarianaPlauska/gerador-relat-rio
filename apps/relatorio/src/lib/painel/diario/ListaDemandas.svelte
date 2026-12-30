@@ -4,6 +4,7 @@
   import Icon from '#lib/ui/Icon.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
   import { tituloLimpoDemanda } from '#lib/dossie/guiaDossie.ts';
+  import { prazoDoCard } from '#lib/prazoAvant.ts';
   import { SEM_RESPONSAVEL, acharPessoa, demandaNaCarga, donoDoCard, horasTexto, type LeituraViva } from './leitura.ts';
 
   let {
@@ -41,7 +42,7 @@
   const motivoRisco = (c: CardSnapshot) => c.motivosRisco?.join(', ') || (c.ritmoPainel === 'atrasado' ? 'Atrasada' : 'Em risco');
   const prazo = (c: CardSnapshot) =>
   {
-    const iso = c.previsao ?? c.vencimento;
+    const iso = prazoDoCard(c);
     return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '';
   };
   // na lista o título aparece sem código, marcação nem travessão; o campo de edição guarda o original
@@ -173,7 +174,7 @@
                   </select>
                 </label>
                 <label>Prazo
-                  <input class="ui-control" type="date" value={card.previsao ?? card.vencimento ?? ''} onchange={(e) => aoCampo(card.codigo, { previsao: e.currentTarget.value || undefined })} />
+                  <input class="ui-control" type="date" value={prazoDoCard(card) ?? ''} onchange={(e) => aoCampo(card.codigo, { previsao: e.currentTarget.value || undefined })} />
                 </label>
                 <label>Horas
                   <input

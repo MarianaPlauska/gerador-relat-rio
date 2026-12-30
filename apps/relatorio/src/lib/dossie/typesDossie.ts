@@ -80,7 +80,8 @@ export type CampoEditavelItemDossie =
   | 'ondaPlanejada'
   | 'motivoAlocacao'
   | 'concluida'
-  | 'situacao';
+  | 'situacao'
+  | 'titulo';
 
 export type MudancasItemDossie = Partial<Pick<ItemDossie, CampoEditavelItemDossie>>;
 

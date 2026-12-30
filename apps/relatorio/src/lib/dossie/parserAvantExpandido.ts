@@ -8,6 +8,8 @@ import {
   type Pessoa,
 } from '@supervisao/core';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
+import { dataMaisRecente, prazoDoCard } from '../prazoAvant.ts';
+import { tituloDoChamado } from './guiaDossie.ts';
 import { montarHistorico, type TarefaHistorico } from './historicoDossie.ts';
 import { periodoDoDossie, type PeriodoDossie } from './periodoDossie.ts';
 import {
@@ -607,6 +609,13 @@ function extrairVencimentoContextual(opcoes: {
   let urgenteDezembro = false;
 
   const direto = parseDataParaIso(opcoes.vencimentoColuna, true);
+  if (direto && direto > fimAtual) compromissoDezembro = false;
+  // sem coluna de prazo, a data planejada (Abertura) vale quando é mais nova que a do texto
+  const comPlanejada = (doTexto: string) =>
+  {
+    const vencimento = dataMaisRecente(opcoes.inicio, doTexto)!;
+    return { vencimento, compromissoDezembro: compromissoDezembro && vencimento <= fimAtual, urgenteDezembro };
+  };
   if (direto)
   {
     if (direto <= fimAtual && /compromisso|fixada|★|\*/i.test(`${opcoes.vencimentoColuna} ${opcoes.descricaoBruta}`))
@@ -622,7 +631,7 @@ function extrairVencimentoContextual(opcoes: {
   if (sinais.prazo && temDataDiaMesNaDescricao)
   {
     if (sinais.dataFixada && sinais.prazo <= fimAtual) compromissoDezembro = true;
-    return { vencimento: sinais.prazo, compromissoDezembro, urgenteDezembro };
+    return comPlanejada(sinais.prazo);
   }
 
   // Mês/ano explícito na descrição sem dia fixo (ex.: "disponível a partir de DEZ/26", "JAN/27", "FEV/27")
@@ -630,10 +639,7 @@ function extrairVencimentoContextual(opcoes: {
   if (mesAnoDesc)
   {
     const mesIso = parseDataParaIso(`${mesAnoDesc[1]}/${mesAnoDesc[2]}`, true);
-    if (mesIso)
-    {
-      return { vencimento: mesIso, compromissoDezembro, urgenteDezembro };
-    }
+    if (mesIso) return comPlanejada(mesIso);
   }
 
   // Sinais relativos de situação do painel AVANT
@@ -695,6 +701,7 @@ function extrairVencimentoContextual(opcoes: {
     };
   }
 
+  if (opcoes.inicio) return comPlanejada(opcoes.inicio);
   return { compromissoDezembro, urgenteDezembro };
 }
 
@@ -708,7 +715,8 @@ function detectarBloqueioExterno(texto: string, status: string, situacao: string
     return direto;
   }
 
-  const combinado = `${status} ${situacao} ${texto}`;
+  // nome de aba ou botão entre aspas ("Aguardando retorno") não é espera de verdade
+  const combinado = `${status} ${situacao} ${texto.replace(/["“”][^"“”\n]{1,80}["“”]/g, ' ')}`;
   const norm = semAcento(combinado);
 
   if (/aguardando time comercial/i.test(norm)) return 'Aguardando Time Comercial';
@@ -718,7 +726,7 @@ function detectarBloqueioExterno(texto: string, status: string, situacao: string
   {
     return 'Escopo de votação eletrônica sem definição fechada';
   }
-  if (/⚑|🚩/.test(combinado) || /escopo indefinido|aguardando retorno|bloqueio externo|aguardando cliente|dependencia externa/i.test(norm))
+  if (/escopo indefinido|aguardando retorno|bloqueio externo|aguardando cliente|dependencia externa/i.test(norm))
   {
     return 'Aguardando definição ou retorno externo';
   }
@@ -894,9 +902,9 @@ function classificarOndaInicial(opcoes: {
     return 'pausado_p2';
   }
 
+  const venceDepois = Boolean(opcoes.vencimento && opcoes.vencimento > fimAtual);
   if (
-    opcoes.compromissoDezembro
-    || opcoes.urgenteDezembro
+    (!venceDepois && (opcoes.compromissoDezembro || opcoes.urgenteDezembro))
     || (opcoes.vencimento && opcoes.vencimento <= fimAtual)
   )
   {
@@ -1264,7 +1272,7 @@ export function parseCsvAvantExpandido(
       .split(/\r?\n/)
       .map((p) => p.replace(/^[•*⚑🚩\s-]+/, '').trim())
       .find(Boolean) ?? '';
-    const titulo = limparTexto(primeiraLinha || `Demanda ${chave.codigo}`);
+    const titulo = limparTexto(tituloDoChamado(primeiraLinha, descricaoBruta) || `Demanda ${chave.codigo}`);
     const { modulo, referenciaSst } = normalizarModuloEReferencia(
       cel(linha, col.tipo),
       descricaoBruta,
@@ -1511,7 +1519,7 @@ export function converterCardsSnapshotParaItensDossie(
     const respBruto = nomePessoa(card.responsavelEtapaAtual ?? card.responsaveis[0]);
     const { responsavel } = normalizarResponsavel(respBruto);
     const inicio = card.inicio ?? card.planejadoPara ?? card.abertura;
-    const vencimento = card.vencimento ?? card.previsao;
+    const vencimento = prazoDoCard(card);
 
     const horasInformadas = card.horasEstimadas && card.horasEstimadas > 0
       ? card.horasEstimadas
@@ -1533,17 +1541,17 @@ export function converterCardsSnapshotParaItensDossie(
       texto,
       statusOriginal,
       situacaoOriginal,
-      (card.avisosLeitura ?? []).join(', '),
+      '',
     );
     const { modulo, referenciaSst } = normalizarModuloEReferencia(card.sistema ?? 'Kitu Sistema', texto, '');
     const compromissoDezembro = Boolean(
       (card.dataFixada && vencimento && vencimento <= periodo.fimAtual)
-      || (periodo.mesAtual === '2026-12' && /compromisso.*dez\/26|\bdez\/26\b|dezembro\s*2026/i.test(semAcento(texto))),
+      || (periodo.mesAtual === '2026-12' && !(vencimento && vencimento > periodo.fimAtual) && /compromisso.*dez\/26|\bdez\/26\b|dezembro\s*2026/i.test(semAcento(texto))),
     );
     const urgenteDezembro = card.situacao === 'atrasado' || card.situacao === 'vence_15_dias';
     const vazamentoP2 = detectarVazamentoP2(prioridadeOriginal, statusOriginal, situacaoOriginal, vencimento, dataReferencia, undefined, parametros.periodoFim);
 
-    const titulo = limparTexto(card.titulo) || limparTexto(card.assunto) || `Demanda ${chave.codigo}`;
+    const titulo = limparTexto(tituloDoChamado(card.titulo ?? '', card.descricaoCompleta)) || limparTexto(card.assunto) || `Demanda ${chave.codigo}`;
 
     const onda = classificarOndaInicial({
       codigo: chave.codigo,

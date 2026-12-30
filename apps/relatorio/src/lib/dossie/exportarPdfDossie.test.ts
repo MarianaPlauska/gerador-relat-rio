@@ -146,7 +146,7 @@ describe('auditoria do stream PDF', () =>
     const daTabela = textosPorPagina.filter((textos) => textos.includes('Tabela completa'));
     expect(daTabela).toHaveLength(1);
     const celulas = daTabela[0]!.slice(daTabela[0]!.indexOf('Tabela completa') + 1);
-    expect(celulas.slice(0, 6)).toEqual(['Código', 'Demanda', 'Onda', 'Responsável', 'Prazo', 'Horas']);
+    expect(celulas.slice(0, 6)).toEqual(['Código', 'Demanda', 'Janela', 'Responsável', 'Prazo', 'Horas']);
     expect(celulas).toHaveLength((quantidade + 1) * 6);
     for (const prazo of celulas.filter((_, i) => i >= 6 && i % 6 === 4)) expect(prazo).toMatch(/^(?:(?:Até|Venceu|Era) )?\d{2}\/\d{2}$|^Sem data$/);
     const codigos = celulas.filter((_, i) => i >= 6 && i % 6 === 0);
@@ -168,6 +168,15 @@ describe('auditoria do stream PDF', () =>
     expect(textos).toContain('Fechar data com o Marzano.');
     expect((await gerar(undefined, { resumoExecutivo: { ...base, confirmacoesGestao: [] } })).textos).not.toContain(titulo);
     expect((await gerar(undefined, { resumoExecutivo: { ...base, ocultarConfirmacoesPdf: true } })).textos).not.toContain(titulo);
+  });
+
+  it('combinados da reunião entram um por linha e somem quando vazios', async () =>
+  {
+    const titulo = 'Combinados da reunião';
+    const { textos } = await gerar((dossie) => { dossie.narrativaExecutiva.observacoesGestao = '- Fechar o escopo até sexta\n\nRever a meta em fevereiro'; });
+    const depois = textos.slice(textos.indexOf(titulo) + 1);
+    expect(depois.slice(0, 2)).toEqual(['Fechar o escopo até sexta', 'Rever a meta em fevereiro']);
+    expect((await gerar()).textos).not.toContain(titulo);
   });
 
   it('confirmações iguais viram uma linha com os códigos juntos', async () =>

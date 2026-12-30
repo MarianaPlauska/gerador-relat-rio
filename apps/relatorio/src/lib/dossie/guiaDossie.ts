@@ -19,11 +19,26 @@ export function tituloLimpoDemanda(titulo: string): string
   const corteInstrucao = texto.search(/\s+-\s+(?:meio|fim|virada|janeiro|1)/i);
   if (corteInstrucao > 4) texto = texto.slice(0, corteInstrucao);
   const corteGrito = texto.search(/\s+[A-ZÁÉÍÓÚÃÕÇ]{4,}(?:\s+[A-ZÁÉÍÓÚÃÕÇ]{2,})+/);
-  if (corteGrito > 4) texto = texto.slice(0, corteGrito);
-  texto = texto.replace(/\s*[/:.-]+\s*$/, '').trim();
+  // título todo em maiúsculas não tem instrução colada no fim
+  if (corteGrito > 4 && /\p{Ll}/u.test(texto.slice(0, corteGrito))) texto = texto.slice(0, corteGrito);
+  if (!texto.endsWith('...')) texto = texto.replace(/\s*[/:.-]+\s*$/, '').trim();
   const soParenteses = texto.match(/^\((.+)\)$/);
   if (soParenteses) texto = soParenteses[1]!.trim();
   return texto || titulo.replace(/\*\*/g, '').trim();
+}
+
+// chamado do formulário chega com o motivo no título ("Sugestão de melhoria · Kitu Sistema › Faturamento") e o pedido logo abaixo
+export function tituloDoChamado(titulo: string, descricao: string | undefined): string
+{
+  const area = /·.*›\s*([^›]+)$/.exec(titulo)?.[1]?.trim();
+  let pedido = /descri[cç][aã]o do solicitante:\s*([^\n]+)/i.exec(descricao ?? '')?.[1]?.trim();
+  if (!area || !pedido) return titulo;
+  const abertura = /^(?:pessoal|prezad[oa]s?|ol[aá]|bom dia|boa tarde|conforme convers[^,.]*|solicito|por gentileza|por favor)[\s,.!:]+/i;
+  while (abertura.test(pedido)) pedido = pedido.replace(abertura, '');
+  pedido = (pedido.split(/(?<=[.!?])\s/)[0] ?? pedido).replace(/[.:;,\s]+$/, '');
+  if (!pedido) return titulo;
+  if (pedido.length > 90) pedido = `${pedido.slice(0, pedido.lastIndexOf(' ', 87))}...`;
+  return `${area}: ${pedido[0]!.toLocaleUpperCase('pt-BR')}${pedido.slice(1)}`;
 }
 
 export function motivoLimpoCard(motivo: string | undefined): string | undefined

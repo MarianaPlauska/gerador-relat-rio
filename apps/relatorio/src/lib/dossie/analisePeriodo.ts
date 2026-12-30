@@ -78,6 +78,7 @@ const lista = (itens: string[]) => (itens.length < 2 ? itens.join('') : `${itens
 const codigos = (itens: ItemDossie[], quantos = 4) => lista(itens.slice(0, quantos).map((i) => i.codigo));
 const urgente = (i: ItemDossie) => ['critica', 'alta'].includes(classificarPrioridade(i));
 const parada = (i: ItemDossie) => i.onda === 'espera' || i.onda === 'pausado_p2';
+const quemResponde = (i: ItemDossie) => { const nome = terceiroDoItem(i); return nome && nome !== 'terceiro' ? nome : undefined; };
 const prazoDeOrigem = (i: ItemDossie) => i.vencimentoOriginal ?? i.vencimento;
 
 export function contarTempo(dossie: Pick<DossieAnalise, 'dataReferencia' | 'parametros'>): ContaTempo
@@ -159,7 +160,14 @@ function agruparDecisoes(dossie: DossieAnalise, abertas: ItemDossie[]): GrupoDec
   const rotulos = rotulosDasOndas(dossie);
   const periodo = periodoDoDossie(dossie);
   const agora = janelas.DEZ;
-  const ocupacaoAgora = resumirOndas(dossie)[0]!.ocupacaoPct;
+  const resumos = resumirOndas(dossie);
+  const ocupacaoAgora = resumos[0]!.ocupacaoPct;
+  const excesso = (onda: OndaExecutiva) =>
+  {
+    const r = resumos.find((x) => x.onda === onda)!;
+    const esperando = r.itens.filter((i) => i.onda === 'espera').length;
+    return r.ocupacaoPct > 100 && `Não cabe tudo: ${r.itens.length} tarefas${esperando ? ` (${esperando} à espera de resposta)` : ''} somam ${fmtHoras(r.horas)}h para ${fmtHoras(r.capacidadeHoras)}h livres. A equipe costuma fechar ${r.tetoSeguro} nesse tempo. Escolher quais ficam e passar o resto para a frente.`;
+  };
   const grupos: GrupoDecisao[] = [];
   const dataMarcada = (i: ItemDossie) => (!i.vencimento ? 'Sem data' : `${i.vencimento < dossie.dataReferencia ? 'Venceu ' : ''}${ddmm(i.vencimento)}`);
   // data fora da janela não vale mais: o limite passa a ser o fim dela
@@ -197,7 +205,8 @@ function agruparDecisoes(dossie: DossieAnalise, abertas: ItemDossie[]): GrupoDec
   incluir(semDiaAgora ? 'remarcar' : 'agora', semDiaAgora ? 'Remarcar' : 'Manter e fechar agora', rotulos.DEZ, mantidas, semDiaAgora ? `A partir de ${ddmm(volta)}` : faixa('DEZ', mantidas), semDiaAgora ? prazoARemarcar : prazoNa('DEZ'), [
     semDiaAgora && `Não há mais dia útil até ${ddmm(agora.fim)}. O trabalho volta em ${ddmm(volta)}.`,
     urgentes.length > 0 && `${urgentes.length === mantidas.length ? 'Prioridade' : `${urgentes.length} de prioridade`} crítica ou alta.`,
-    vencidas.length > 0 && `${plural(vencidas.length, 'já passou', 'já passaram')} do prazo.`,
+    vencidas.length > 0 && (semDiaAgora ? `${plural(vencidas.length, 'está', 'estão')} com data que já passou: marcar a nova.` : `${plural(vencidas.length, 'já passou', 'já passaram')} do prazo.`),
+    excesso('DEZ'),
     !semDiaAgora && !urgentes.length && !vencidas.length && 'Já estavam previstas para esta janela.',
     cobrar(mantidas),
   ]);
@@ -218,17 +227,18 @@ function agruparDecisoes(dossie: DossieAnalise, abertas: ItemDossie[]): GrupoDec
         : ocupacaoAgora >= 85 ? `Até ${ddmm(agora.fim)} a equipe já está com ${ocupacaoAgora}% do limite.` : 'O prazo antigo é anterior a esta janela.',
       semPressa.length > 0 && (semPressa.length === adiadas.length ? 'Nenhuma é crítica ou alta.' : `${semPressa.length} de prioridade normal ou baixa.`),
       externas(adiadas).length > 0 && `${codigos(externas(adiadas))} ${externas(adiadas).length === 1 ? 'depende' : 'dependem'} de resposta de fora.`,
+      !mantidasAqui.length && excesso(onda),
     ]);
     incluir(`manter-${onda}`, 'Manter na data', rotulos[onda], mantidasAqui, faixa(onda, mantidasAqui), prazoNa(onda), [
-      `Já estavam marcadas para esta janela e ficam fora do fechamento de ${periodo.atual}.`,
+      excesso(onda) || `Já estavam marcadas para esta janela e ficam fora do fechamento de ${periodo.atual}.`,
       externas(mantidasAqui).length > 0 && `Resolver antes a resposta de fora em ${codigos(externas(mantidasAqui))}.`,
     ]);
   }
 
   const espera = abertas.filter((i) => i.onda === 'espera');
   const pausa = abertas.filter((i) => i.onda === 'pausado_p2');
-  incluir('espera', 'Esperar resposta', 'Sem janela definida', espera, '', dataMarcada, [
-    `Dependem de ${lista([...new Set(espera.map((i) => terceiroDoItem(i) ?? 'terceiro'))])}. Voltam para a fila quando a resposta chegar.`,
+  incluir('espera', 'Esperar resposta', 'Depende de fora', espera, '', dataMarcada, [
+    `Dependem de ${lista([...new Set(espera.map((i) => quemResponde(i) ?? 'resposta de fora'))])}. ${espera.every((i) => i.vencimento) ? 'Cobrar a resposta antes do prazo de cada uma' : 'Voltam para a fila quando a resposta chegar'}.`,
   ]);
   incluir('pausa', 'Pausar', 'Sem janela definida', pausa, '', dataMarcada, ['O prazo é futuro. Voltam quando as prioridades atuais fecharem.']);
   return grupos;
@@ -260,7 +270,7 @@ function montarPlano(dossie: DossieAnalise, abertas: ItemDossie[]): Pick<Analise
       titulo: `Parte A: ${primeira.onda === 'DEZ' ? 'fechar' : 'retomar em'} ${nome(primeira.inicio)} (${ddmm(inicioA)} a ${ddmm(primeira.fim)})`,
       linhas: [
         `Travar a entrada de novidades: até ${ddmm(primeira.fim)} só entra tarefa nova se for erro grave parando cliente. Pedido de melhoria vai para ${mesmoMes ? `depois de ${ddmm(primeira.fim)}` : `a fila de ${nome(proxima.fim)}`}.`,
-        ...(externas.length ? [`Destravar hoje o que depende de fora: ${lista(externas.slice(0, 4).map((i) => `${i.codigo} (${terceiroDoItem(i)})`))}.`] : []),
+        ...(externas.length ? [`Destravar hoje o que depende de fora: ${lista(externas.slice(0, 4).map((i) => `${i.codigo} (${quemResponde(i) ?? 'definir quem responde'})`))}.`] : []),
         `Terminar antes de começar: cada pessoa com no máximo ${plural(dossie.parametros.limiteSimultaneasPorPessoa, 'tarefa', 'tarefas')} por vez. A próxima só entra depois de testar e fechar a anterior.`,
         `Checar 10 minutos toda manhã: olhar só o que vence até ${ddmm(primeira.fim)} e resolver o bloqueio no mesmo dia.`,
       ],
@@ -269,7 +279,7 @@ function montarPlano(dossie: DossieAnalise, abertas: ItemDossie[]): Pick<Analise
       titulo: `Parte B: puxar o principal de ${nome(proxima.fim)} (${ddmm(proxima.inicio)} a ${ddmm(proxima.fim)})`,
       linhas: [
         depois.length
-          ? `Deixar definido antes: até ${ddmm(ultimoDiaUtilAte(primeira.fim, inicioA, dossie))}, tirar as dúvidas de ${comNome(depois.slice(0, 3))}.`
+          ? `Deixar definido antes: até ${ddmm(ultimoDiaUtilAte(primeira.fim, inicioA, dossie))}, tirar as dúvidas de ${comNome((naProxima.length ? naProxima : depois).slice(0, 3))}.`
           : `Deixar definido antes: até ${ddmm(ultimoDiaUtilAte(primeira.fim, inicioA, dossie))}, escolher as entregas que abrem a próxima janela.`,
         primeiras.length
           ? `Passar o que gera mais valor na frente: começar por ${codigos(primeiras)}${restante.length ? `. ${codigos(restante)} ${restante.length === 1 ? 'entra' : 'entram'} só depois que o principal andar` : ''}.`
@@ -281,6 +291,12 @@ function montarPlano(dossie: DossieAnalise, abertas: ItemDossie[]): Pick<Analise
       ],
     },
   };
+}
+
+function janelaMaisCheia(dossie: DossieAnalise): string | undefined
+{
+  const pior = resumirOndas(dossie).filter((r) => r.ocupacaoPct > 100).toSorted((a, b) => b.ocupacaoPct - a.ocupacaoPct)[0];
+  return pior && `De ${ddmm(pior.janela.inicio)} a ${ddmm(pior.janela.fim)} há ${plural(pior.itens.length, 'tarefa marcada', 'tarefas marcadas')}, ${pior.ocupacaoPct}% do que cabe`;
 }
 
 export function analisarPeriodo(dossie: DossieAnalise): AnalisePeriodo
@@ -295,7 +311,10 @@ export function analisarPeriodo(dossie: DossieAnalise): AnalisePeriodo
   const horasLivres = equipe.reduce((soma, p) => soma + p.horasLivres, 0);
   const acima = equipe.filter((p) => p.horasAbertas > p.horasLivres);
   const vencidas = abertas.filter((i) => i.vencimento && i.vencimento < dossie.dataReferencia);
-  const remarcar = grupos.find((g) => g.id === 'remarcar')?.pessoas.reduce((soma, p) => soma + p.tarefas.length, 0) ?? 0;
+  const codigosVencidos = new Set(vencidas.map((i) => i.codigo));
+  const remarcar = grupos.find((g) => g.id === 'remarcar')?.pessoas.flatMap((p) => p.tarefas).filter((t) => !codigosVencidos.has(t.codigo)).length ?? 0;
+  const cheia = janelaMaisCheia(dossie);
+  const estimadas = abertas.filter((i) => i.origemHoras === 'estimada').length;
   const historico = dossie.historico;
   const meta = dossie.parametros.metaConfiancaPct ?? 85;
   const meses = conta.porMes.map(({ mes, dias }) => `${dias} em ${nomeDoMes(mes)}`);
@@ -319,19 +338,21 @@ export function analisarPeriodo(dossie: DossieAnalise): AnalisePeriodo
   {
     const sobra = Math.round(horasLivres - horasAbertas);
     motivos.push({
-      titulo: sobra < 0 ? 'O que está aberto não cabe no período' : acima.length ? 'A carga está mal dividida' : vencidas.length ? 'Já há prazo vencido' : remarcar ? 'Há prazo em dia sem trabalho' : 'O que está aberto cabe no período',
+      titulo: sobra < 0 ? 'O que está aberto não cabe no período' : acima.length ? 'A carga está mal dividida' : cheia ? 'Muita coisa marcada para os mesmos dias' : vencidas.length ? 'Há data vencida para remarcar' : remarcar ? 'Há prazo em dia sem trabalho' : 'O que está aberto cabe no período',
       texto: [
         `São ${fmtHoras(horasAbertas)}h em aberto para ${fmtHoras(horasLivres)}h livres da equipe${sobra < 0 ? `: passa em ${fmtHoras(-sobra)}h` : ''}.`,
         acima.length ? `${lista(acima.map((p) => primeiroNome(p.nome)))} ${acima.length === 1 ? 'está' : 'estão'} acima do próprio limite.` : '',
-        vencidas.length ? `${plural(vencidas.length, 'tarefa já passou', 'tarefas já passaram')} do prazo.` : '',
+        cheia ? `${cheia}.` : '',
+        vencidas.length ? `${plural(vencidas.length, 'tarefa está', 'tarefas estão')} com data que já passou.` : '',
         remarcar ? `${plural(remarcar, 'tarefa está marcada', 'tarefas estão marcadas')} para ${periodoDoDossie(dossie).atual}, que não tem mais dia útil.` : '',
+        estimadas ? `${estimadas === abertas.length ? 'Nenhuma tarefa aberta tem horas no AVANT: o esforço aqui é estimativa' : `${estimadas} de ${abertas.length} tarefas estão sem horas no AVANT: o esforço delas é estimativa`} do sistema.` : '',
       ].filter(Boolean).join(' '),
     });
   }
 
   return {
     conta,
-    precisaMexer: horasAbertas > horasLivres || acima.length > 0 || vencidas.length > 0 || remarcar > 0 || grupos.some((g) => g.id.startsWith('adia')),
+    precisaMexer: horasAbertas > horasLivres || acima.length > 0 || Boolean(cheia) || vencidas.length > 0 || remarcar > 0 || grupos.some((g) => g.id.startsWith('adia')),
     motivos,
     equipe,
     grupos,
@@ -350,11 +371,12 @@ export function resumoDiretoDoPeriodo(dossie: DossieAnalise, analise: AnalisePer
   const horasAbertas = equipe.reduce((soma, p) => soma + p.horasAbertas, 0);
   const horasLivres = equipe.reduce((soma, p) => soma + p.horasLivres, 0);
   const janelaAtual = janelasDasOndas(dossie).DEZ;
+  const cheia = janelaMaisCheia(dossie);
   return [
     `${analise.precisaMexer ? 'O cronograma precisa de ajuste para não prometer prazo que não cabe.' : 'O cronograma cabe no período.'}`,
     `De ${ddmm(conta.inicio)} a ${ddmm(conta.fim)} há ${plural(conta.diasUteis, 'dia útil', 'dias úteis')} e cerca de ${conta.diasLivres} livres por pessoa para projetos, já sem recesso, feriado e a reserva de suporte.`,
-    `São ${plural(abertas.length, 'tarefa em aberto', 'tarefas em aberto')}${vencidas ? `, ${vencidas} com prazo vencido` : ''}: ${agora} para ${janelaAtual.diasUteis > 0 ? 'fechar agora' : 'remarcar'}${adiadas ? `, ${adiadas} para adiar` : ''} e ${abertas.length - agora - adiadas} no prazo que já tinham ou em espera.`,
-    `O esforço em aberto soma ${fmtHoras(horasAbertas)}h para ${fmtHoras(horasLivres)}h livres da equipe.`,
+    `São ${plural(abertas.length, 'tarefa em aberto', 'tarefas em aberto')}${vencidas ? `, ${vencidas} com data que já passou` : ''}: ${agora} para ${janelaAtual.diasUteis > 0 ? 'fechar agora' : 'remarcar'}${adiadas ? `, ${adiadas} para adiar` : ''} e ${abertas.length - agora - adiadas} no prazo que já tinham ou em espera.`,
+    `O esforço em aberto soma ${fmtHoras(horasAbertas)}h para ${fmtHoras(horasLivres)}h livres da equipe.${cheia ? ` ${cheia}.` : ''}`,
     janelaAtual.diasUteis > 0 ? `Chance de fechar ${periodoDoDossie(dossie).atual} no prazo: ${chancePct}%.` : `Em ${periodoDoDossie(dossie).atual} não há mais dia útil.`,
   ].join(' ');
 }

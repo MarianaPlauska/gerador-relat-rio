@@ -42,6 +42,7 @@
   import { chaveDoRelatorio } from '#lib/modelos.ts';
   import ModalTriagem from '#lib/painel/ModalTriagem.svelte';
   import type { AnotacaoDemanda } from '#lib/triagem.ts';
+  import { comPrazoDoAvant } from '#lib/prazoAvant.ts';
 
   type ChaveTotal = keyof TotaisPainel;
 
@@ -354,7 +355,7 @@
         ? `Os IDs deste arquivo começam com ${csv.outrosPrefixos.map((p) => `${p}-`).join(', ')} e a pasta aberta é ${pastaAtual}. Li todas as linhas assim mesmo.`
         : '',
       totais: csv ? {} : lerTotais(conteudo),
-      cards: (csv ? csv.cards : lerCards(conteudo, { prefixo: pastaAtual, pessoas: dados.pessoas, origem, hoje: dataRegistro, regrasDescarte: dados.regrasDescarte, codigosConhecidos }))
+      cards: (csv ? comPrazoDoAvant(csv.cards, { hoje: dataRegistro, pessoas: dados.pessoas }) : lerCards(conteudo, { prefixo: pastaAtual, pessoas: dados.pessoas, origem, hoje: dataRegistro, regrasDescarte: dados.regrasDescarte, codigosConhecidos }))
         // print de uma pessoa: tudo nele é dela
         .map((c) => (pessoaId ? { ...c, responsaveis: [pessoaId], responsavelEtapaAtual: pessoaId } : c)),
     };

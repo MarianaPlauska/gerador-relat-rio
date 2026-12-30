@@ -2,7 +2,7 @@ import { classificarPrioridade, limiteSeguroNaJanela, cabeAoResponsavel } from '
 import { dependenciasDoItem as dependenciasBase } from '../dependencias.ts';
 import { periodoDoDossie, type BasePeriodo } from '../periodoDossie.ts';
 import { calendarioDe, contarDiasUteisDossie, descreverDiaNaoUtilBrRj } from '../parserAvantExpandido.ts';
-import { ehParaTodos, itemCanceladoOuProrrogado, itemForaDaCargaAtiva, type DossieVivo, type ItemDossie } from '../typesDossie.ts';
+import { ehParaTodos, itemCanceladoOuProrrogado, itemForaDaCargaAtiva, type DossieVivo, type ItemDossie, type MudancasItemDossie } from '../typesDossie.ts';
 import { PALETA_IMPRESSAO, type CorImpressao } from './cena.ts';
 
 export type OndaExecutiva = 'DEZ' | 'VIRADA' | 'MEIO_JAN' | 'Q1';
@@ -56,6 +56,21 @@ export function ondaExecutivaDoItem(item: ItemDossie, janelas: Record<OndaExecut
   if (!data || data <= janelas.VIRADA.fim) return 'VIRADA';
   if (data <= janelas.MEIO_JAN.fim) return 'MEIO_JAN';
   return 'Q1';
+}
+
+// a janela acompanha a data nova; depois do período a tarefa fica pausada
+export function mudancasDoPrazo(item: ItemDossie, data: string, dossie: Pick<DossiePdf, 'dataReferencia' | 'parametros'>): MudancasItemDossie
+{
+  const janelas = janelasDasOndas(dossie);
+  const onda = ORDEM_ONDAS_EXECUTIVAS.find((o) => data <= janelas[o].fim);
+  const mesmoDia = !item.inicio || item.inicio === item.vencimento || item.inicio < dossie.dataReferencia || item.inicio > data;
+  return {
+    vencimento: data,
+    inicio: mesmoDia ? data : item.inicio!,
+    onda: !onda ? 'pausado_p2' : onda === 'DEZ' ? 'dezembro' : 'janeiro',
+    ondaPlanejada: onda ?? 'Q1',
+    motivoAlocacao: 'Prazo ajustado',
+  };
 }
 
 export const horasProjetadas = (item: ItemDossie, dossie: Pick<DossiePdf, 'parametros'>) =>

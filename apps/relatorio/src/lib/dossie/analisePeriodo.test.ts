@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calcularCargaComMudancas } from './agenteDecisao.ts';
-import { analisarPeriodo, contarTempo, type DossieAnalise } from './analisePeriodo.ts';
+import { analisarPeriodo, contarTempo, resumoDiretoDoPeriodo, type DossieAnalise } from './analisePeriodo.ts';
 import { montarHistorico, tempoQueCobre } from './historicoDossie.ts';
 import { PARAMETROS_SIMULACAO_PADRAO, type ItemDossie } from './typesDossie.ts';
 
@@ -92,6 +92,21 @@ describe('análise do período', () =>
     expect(analise.motivos.at(-1)!.texto).toContain('1 tarefa está marcada para dezembro, que não tem mais dia útil.');
     expect(analise.parteA.titulo).toBe('Parte A: retomar em janeiro (04/01 a 08/01)');
     expect(analise.parteA.linhas[0]).toContain('depois de 08/01');
+  });
+
+  it('avisa quando a janela não comporta o que foi marcado e quando as horas são estimadas', () =>
+  {
+    const cheia = dossie(Array.from({ length: 12 }, (_, i) => item(`DEV-0${10 + i}`, { onda: 'janeiro', vencimento: '2027-01-05', horasNominais: 16, origemHoras: i ? 'estimada' : 'informada' })), { dataReferencia: '2026-12-30' });
+    const analise = analisarPeriodo(cheia);
+    const [grupo] = analise.grupos;
+    expect(grupo).toMatchObject({ id: 'manter-VIRADA' });
+    expect(grupo!.motivo).toMatch(/^Não cabe tudo: 12 tarefas somam 480h para 49h livres\. A equipe costuma fechar \d+ nesse tempo\./);
+    expect(analise.precisaMexer).toBe(true);
+    expect(analise.motivos.at(-1)!.texto).toContain('11 de 12 tarefas estão sem horas no AVANT');
+    expect(resumoDiretoDoPeriodo(cheia, analise, 50)).toContain('De 01/01 a 08/01 há 12 tarefas marcadas, 980% do que cabe.');
+    const vencida = analisarPeriodo(dossie([item('DEV-001', { vencimento: '2026-11-20' })], { dataReferencia: '2026-12-30' }));
+    expect(vencida.grupos[0]!.motivo).toContain('1 está com data que já passou: marcar a nova.');
+    expect(vencida.motivos.at(-1)!.texto).not.toContain('não tem mais dia útil');
   });
 
   it('fora de dezembro o limite de horas é o do mês, não o de uma semana', () =>

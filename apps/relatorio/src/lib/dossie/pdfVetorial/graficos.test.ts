@@ -126,6 +126,20 @@ describe('pdfVetorial: geradores puros', () =>
     expect(textos(c).some((t) => t.texto.startsWith('Dep. '))).toBe(true);
   });
 
+  it('quadro cheio vira lista de uma linha por tarefa e a linha do tempo dá nome a cada barra', () =>
+  {
+    const d = dossie();
+    const total = Object.values(d.itens).filter((i) => i.onda !== 'pausado_p2').length;
+    const quadro = textos(graficoKanban(d, 770, 230)).map((t) => t.texto);
+    expect(quadro.some((t) => t.includes('na lista de decisões'))).toBe(false);
+    expect(new Set(quadro.filter((t) => /^(?:DEV|SST)-\d+$/.test(t))).size).toBe(total);
+    const nomes = textos(graficoLinhaTempo(d)).filter((t) => /^(?:DEV|SST)-\d+ \S/.test(t.texto));
+    const comDono = Object.values(d.itens).filter((i) => i.onda !== 'pausado_p2' && d.equipe.some((p) => p.nome === i.responsavel));
+    expect(nomes).toHaveLength(comDono.length);
+    for (const n of nomes) expect(n.ancora === 'end' ? n.x : n.x + estimarLargura(n.texto, n.tam)).toBeLessThanOrEqual(770);
+    expect(textos(graficoLinhaTempo(d)).some((t) => t.texto === 'De...')).toBe(false);
+  });
+
   it('decisões e trocas 1 para 1 em linguagem de negócio, sem travessão', () =>
   {
     const d = dossie();

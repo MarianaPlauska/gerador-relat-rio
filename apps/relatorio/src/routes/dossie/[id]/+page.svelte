@@ -57,12 +57,14 @@
   import type { ResultadoAnotacoes } from '#lib/inteligencia/parserAnotacoesGestao.ts';
   import ParametrosDossie from '#lib/dossie/ParametrosDossie.svelte';
   import { filtrarDemandas, textoGuia, tituloLimpoDemanda } from '#lib/dossie/guiaDossie.ts';
+  import AjustesPdf from '#lib/dossie/AjustesPdf.svelte';
+  import CombinadosReuniao from '#lib/dossie/CombinadosReuniao.svelte';
   import PreviaPdfDossie from '#lib/dossie/PreviaPdfDossie.svelte';
   import { somenteLeitura } from '#lib/nuvem.svelte.ts';
   import ToastSalvo from '#lib/dossie/ToastSalvo.svelte';
   import CardOnda from '#lib/dossie/CardOnda.svelte';
   import KanbanOndas from '#lib/dossie/KanbanOndas.svelte';
-  import { Button, Icon, IconButton, Select, SideDrawer } from '#lib/ui/index.ts';
+  import { Button, Icon, IconButton, Select, SideDrawer, Tabs } from '#lib/ui/index.ts';
   import RelatorioExecutivo from '#lib/dossie/RelatorioExecutivo.svelte';
 
   interface PassoSimulacao
@@ -95,6 +97,7 @@
   let filtroQuadro = $state<FiltroQuadro>('todas');
   let menuAcoesAberto = $state(false);
   let gavetaPdf = $state(false);
+  let abaPdf = $state('ajustar');
   let secoesPdf = $state({
     capacidade: true,
     raias: true,
@@ -1263,23 +1266,46 @@
   {/if}
 </main>
 
-<SideDrawer bind:open={gavetaPdf} title="Prévia do PDF" wide>
-  {#if opcoesPdf}
+<SideDrawer bind:open={gavetaPdf} title="Ajustar e gerar o PDF" wide>
+  {#if opcoesPdf && dossie}
     <div class="gaveta-pdf">
+      <div class="lado-pdf">
+        <Tabs bind:value={abaPdf} label="Preparar o PDF" items={[{ id: 'ajustar', label: 'Ajustar' }, { id: 'anotar', label: 'Anotar' }, { id: 'entra', label: 'O que entra' }]} />
+        <div class="aba-pdf">
+        {#if abaPdf !== 'entra' && (fechado || somenteLeitura())}
+          <p class="aviso-pdf">{fechado ? 'Este dossiê está fechado. Reabra para ajustar e anotar.' : 'Este espaço está aberto só para leitura.'}</p>
+        {:else if abaPdf === 'ajustar'}
+          {#if dossie.resumoExecutivo?.atualizadoManualmente}
+            <p class="aviso-pdf">O resumo foi editado à mão e não muda com os ajustes. <button type="button" data-primitive onclick={regerarResumoExecutivo}>Refazer pelo cálculo</button></p>
+          {/if}
+          <AjustesPdf {dossie} itens={itensOrdenados} responsaveis={opcoesResponsaveis} aoMudar={simularMudancaIndividual} />
+        {:else if abaPdf === 'anotar'}
+          <CombinadosReuniao texto={dossie.narrativaExecutiva.observacoesGestao ?? ''} aoAnotar={(observacoesGestao) => { storeDossie.atualizarNarrativaDossie({ observacoesGestao }); mostrarSalvo('Salvo · Combinados da reunião'); }} />
+        {:else}
       <div class="opcoes-pdf">
-        <Button size="compact" variant="ghost" onclick={() => presetPdf('resumo')}>Resumo executivo</Button>
-        <Button size="compact" variant="ghost" onclick={() => presetPdf('completo')}>Dossiê completo</Button>
+        <div class="presets-pdf">
+          <Button size="compact" variant="secondary" onclick={() => presetPdf('resumo')}>Só o resumo</Button>
+          <Button size="compact" variant="secondary" onclick={() => presetPdf('completo')}>Tudo</Button>
+        </div>
         <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.capacidade} /> Capacidade</label>
-        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.raias} /> Raias por pessoa</label>
-        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.gantt} /> Gantt</label>
-        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.kanban} /> Kanban por onda</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.raias} /> Linha do tempo por pessoa</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.gantt} /> Barras por data</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.kanban} /> Quadro por janela</label>
         {#if resumoDiretoria?.confirmacoesGestao.length}
           <label class="secao-pdf"><input type="checkbox" disabled={somenteLeitura()} checked={!resumoDiretoria.ocultarConfirmacoesPdf} onchange={(e) => alterarResumoExecutivo({ ...resumoDiretoria, ocultarConfirmacoesPdf: !e.currentTarget.checked })} /> Confirmações da gestão</label>
         {/if}
         <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.inativos} /> Cancelados e prorrogados ({itensInativos.length})</label>
         <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.diretrizes} /> Diretrizes</label>
         <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.tabela} /> Tabela completa</label>
-        <Button size="compact" variant="primary" disabled={exportandoPdf} onclick={exportarPdf}>{exportandoPdf ? 'Baixando...' : 'Baixar PDF'}</Button>
+      </div>
+        {/if}
+        </div>
+        <div class="rodape-pdf">
+          <Button variant="primary" disabled={exportandoPdf} onclick={exportarPdf}>{exportandoPdf ? 'Baixando...' : 'Baixar PDF'}</Button>
+          {#if pilhaSimulacoes[0] && !fechado}
+            <IconButton label={`Desfazer: ${pilhaSimulacoes[0].rotulo}`} variant="ghost" onclick={desfazerUltimaAcao}>{#snippet icon()}<Icon name="undo" />{/snippet}</IconButton>
+          {/if}
+        </div>
       </div>
       <PreviaPdfDossie opcoes={opcoesPdf} />
     </div>
@@ -1845,15 +1871,68 @@
   .gaveta-pdf
   {
     display: grid;
-    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-columns: 340px minmax(0, 1fr);
     gap: var(--space-24);
     align-items: start;
   }
 
-  .opcoes-pdf
+  .lado-pdf
   {
     position: sticky;
     top: 0;
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--space-48) - var(--space-32));
+    min-width: 0;
+  }
+
+  .aba-pdf
+  {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden auto;
+    padding: var(--space-12) var(--space-8) var(--space-12) 0;
+  }
+
+  .rodape-pdf
+  {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    padding-top: var(--space-12);
+    border-top: 1px solid var(--color-line);
+  }
+
+  .rodape-pdf :global(button:first-child) { flex: 1; }
+
+  .aviso-pdf
+  {
+    margin: 0 0 var(--space-12);
+    color: var(--color-muted);
+    font-size: var(--font-size-label);
+  }
+
+  .aviso-pdf button
+  {
+    min-height: var(--space-32);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-ink);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .presets-pdf
+  {
+    display: flex;
+    gap: var(--space-8);
+    margin-bottom: var(--space-8);
+  }
+
+  .opcoes-pdf
+  {
     display: grid;
     gap: var(--space-4);
   }
@@ -1982,7 +2061,12 @@
   {
     .gaveta-pdf,
     .lista-inativos { grid-template-columns: minmax(0, 1fr); }
-    .opcoes-pdf { position: static; }
+    .lado-pdf
+    {
+      position: static;
+      height: auto;
+    }
+    .aba-pdf { max-height: 60dvh; }
     .acoes-planejamento { align-items: stretch; flex-direction: column; }
     .acoes-planejamento :global(label.campo) { flex: none; }
     .abas-visao { gap: var(--space-16); }
