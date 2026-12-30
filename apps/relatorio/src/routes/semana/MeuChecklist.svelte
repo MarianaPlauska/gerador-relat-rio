@@ -1,13 +1,14 @@
 <script lang="ts">
-  import { agoraLocal, estaConcluido, somarDias, type CardSnapshot } from '@supervisao/core';
+  import { agoraLocal, estaConcluido, segundaDaSemana, somarDias, type CardSnapshot } from '@supervisao/core';
   import type { Dados, GovernancaSemana, IntercorrenciaSemana, SlotDiario } from '#lib/armazenamento.ts';
   import { pessoaPeloNome } from '#lib/minhasDemandas.ts';
   import { lerSessao } from '#lib/sessao.ts';
   import { dataCurta } from '#lib/semana.ts';
   import { slotsAtivos } from '#lib/semana/matrizSemana.ts';
   import { avaliarSemanaPesada, ehCritico } from '#lib/semana/acordos.ts';
+  import { desfazerMudanca, foraDaSemana, moverParaSemana, tirarDaSemana, type Desfazer } from '#lib/semana/checklistSemana.ts';
   import { configDe } from '#lib/fluxo/motorFluxo.ts';
-  import { Button, Icon, Input, MetricBar } from '#lib/ui/index.ts';
+  import { Button, Icon, IconButton, Input, MetricBar, Select } from '#lib/ui/index.ts';
   import { horasDaDemanda, nomeDoDono } from '#lib/visao.ts';
 
   let {
@@ -48,7 +49,7 @@
     return !!primeiroNome && dono.includes(primeiroNome);
   }
 
-  const tarefas = $derived((foto?.cards ?? []).filter((card) => daPessoa(card) && !/cancel/.test((card.statusCard ?? '').toLowerCase())));
+  const tarefas = $derived((foto?.cards ?? []).filter((card) => daPessoa(card) && !foraDaSemana(gov, card.codigo) && !/cancel/.test((card.statusCard ?? '').toLowerCase())));
   const intercorrencias = $derived((gov.intercorrencias ?? []).filter((item) => item.pessoa === NOME));
   const horasInter = $derived(intercorrencias.reduce((soma, item) => soma + (item.horas || 0), 0));
   const horasPlanejadas = $derived(tarefas
@@ -125,6 +126,36 @@
   }
 
   const pendentes = $derived(tarefas.filter((card) => !gov.checklistFeito?.[card.codigo] && !estaConcluido(card)));
+  // semana que já passou não recebe demanda
+  const semanasDestino = $derived([-7, 7, 14, 21, 28].map((dias) => somarDias(semana, dias)).filter((data) => data >= segundaDaSemana(hoje)));
+  let destinoEscolhido = $state('');
+  const destino = $derived(semanasDestino.includes(destinoEscolhido) ? destinoEscolhido : semanasDestino.find((data) => data > semana) ?? '');
+  let mudanca = $state<{ texto: string; copia: Desfazer } | undefined>();
+
+  const contar = (codigos: string[]) => (codigos.length === 1 ? codigos[0] : `${codigos.length} demandas`);
+
+  function tirar(codigos: string[])
+  {
+    const copia = tirarDaSemana(dados, semana, codigos, agoraLocal());
+    mudanca = { texto: `${contar(codigos)} fora da semana de ${dataCurta(semana)}.`, copia };
+    publicar();
+  }
+
+  function mover(codigos: string[])
+  {
+    const copia = moverParaSemana(dados, semana, destino, codigos, agoraLocal());
+    mudanca = { texto: `${contar(codigos)} na semana de ${dataCurta(destino)}.`, copia };
+    publicar();
+  }
+
+  function desfazer()
+  {
+    if (!mudanca) return;
+    desfazerMudanca(dados, mudanca.copia);
+    mudanca = undefined;
+    publicar();
+  }
+
   let enviando = $state(false);
   let avisoSunfy = $state('');
 
@@ -260,6 +291,27 @@
     </section>
   {/if}
 
+  {#if pendentes.length}
+    <div class="lote">
+      {#if destino}
+        <Select
+          label="Mover para"
+          value={destino}
+          options={semanasDestino.map((data) => ({ id: data, label: `Semana de ${dataCurta(data)}` }))}
+          aomudar={(valor) => { destinoEscolhido = valor; }}
+        />
+        <Button type="button" variant="secondary" onclick={() => mover(pendentes.map((card) => card.codigo))}>Mover abertas</Button>
+      {/if}
+      <Button type="button" variant="ghost" onclick={() => tirar(pendentes.map((card) => card.codigo))}>Limpar semana</Button>
+    </div>
+  {/if}
+  {#if mudanca}
+    <div class="mudanca" role="status">
+      <span>{mudanca.texto}</span>
+      <Button type="button" variant="ghost" size="compact" onclick={desfazer}>Desfazer</Button>
+    </div>
+  {/if}
+
   {#if tarefas.length}
     <ul>
       {#each tarefas as card (card.codigo)}
@@ -272,7 +324,19 @@
               {card.titulo || card.assunto || 'Sem título'}
             </span>
           </label>
-          <span class="meta">{horasDaDemanda(card)}h · {prazoDe(card)} · {card.prioridadeCard || 'sem prioridade'}</span>
+          <div class="fim">
+            <span class="meta">{horasDaDemanda(card)}h · {prazoDe(card)} · {card.prioridadeCard || 'sem prioridade'}</span>
+            {#if !feito}
+              {#if destino}
+                <IconButton variant="ghost" label={`Mover ${card.codigo} para a semana de ${dataCurta(destino)}`} onclick={() => mover([card.codigo])}>
+                  {#snippet icon()}<Icon name={destino < semana ? 'arrowLeft' : 'arrowRight'} />{/snippet}
+                </IconButton>
+              {/if}
+              <IconButton variant="ghost" label={`Apagar ${card.codigo} desta semana`} onclick={() => tirar([card.codigo])}>
+                {#snippet icon()}<Icon name="trash" />{/snippet}
+              </IconButton>
+            {/if}
+          </div>
         </li>
       {/each}
     </ul>
@@ -396,6 +460,33 @@
   {
     font-family: var(--font-mono);
     font-weight: 500;
+  }
+  .lote
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-8);
+  }
+  .mudanca
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+  }
+  .fim
+  {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-4);
+    margin-left: auto;
+  }
+  li > label { flex: 1 1 16rem; }
+  @media (width <= 640px)
+  {
+    .fim :global(button) { width: var(--space-40); height: var(--space-40); }
   }
   .linha
   {

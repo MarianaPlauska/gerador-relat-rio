@@ -80,7 +80,9 @@
   const opcoesSemana = $derived.by(() =>
   {
     const base = dados ? semanasDisponiveis(dados) : [];
-    const ids = [...new Set([semanaBarra, ...base].filter(Boolean))];
+    // as próximas semanas entram mesmo vazias: é para lá que o checklist move demandas
+    const proximas = [28, 21, 14, 7].map((dias) => somarDias(segundaDaSemana(hoje()), dias));
+    const ids = [...new Set([semanaBarra, ...proximas, ...base].filter(Boolean))].sort().reverse();
     return ids.map((id) => ({ id, label: `${dataCurta(id)} a ${dataCurta(somarDias(id, 4))}` }));
   });
 
