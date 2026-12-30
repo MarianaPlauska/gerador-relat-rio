@@ -41,7 +41,7 @@
     border: none;
     border-radius: 0;
     background: transparent;
-    color: var(--t-3);
+    color: var(--color-muted);
     font-family: var(--font-ui);
     font-size: var(--font-size-ui);
     transition: color var(--motion-fast) var(--motion-ease), background var(--motion-fast) var(--motion-ease);
@@ -73,7 +73,7 @@
   span
   {
     margin-left: 6px;
-    color: var(--t-3);
+    color: var(--color-muted);
     font-family: var(--fonte-mono);
     font-size: var(--font-size-2xs);
   }

@@ -600,8 +600,6 @@
     overflow-wrap: anywhere;
   }
   .meta { font-variant-numeric: tabular-nums; }
-  .checklist :global([role='tab'][aria-selected='false']),
-  .checklist :global([role='tab'] span) { color: var(--color-muted); }
   .codigo { color: inherit; font-size: inherit; }
   .aberta:has(input:checked) .titulo,
   .concluida .titulo

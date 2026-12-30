@@ -33,7 +33,8 @@
   import { semListaImportada } from '#lib/semana/analiseSemanal.ts';
   import ListaDemandas from '#lib/painel/diario/ListaDemandas.svelte';
   import AlertasFluxo from '#lib/fluxo/AlertasFluxo.svelte';
-  import { cargaDaLeitura } from '#lib/painel/diario/leitura.ts';
+  import ToastSalvo from '#lib/dossie/ToastSalvo.svelte';
+  import { cargaDaLeitura, demandaNaCarga } from '#lib/painel/diario/leitura.ts';
   import ZonaCaptura from '#lib/painel/diario/ZonaCaptura.svelte';
   import ExpandableRow from '#lib/ui/ExpandableRow.svelte';
   import TabelaCards from '#lib/TabelaCards.svelte';
@@ -200,7 +201,7 @@
   });
   const capturaFoco = $derived(capturas.find((c) => c.id === capturaFocoId) ?? capturas.at(-1) ?? null);
   const resumoFecho = $derived(
-    `${cardsLidos.length} ${cardsLidos.length === 1 ? 'demanda' : 'demandas'} · ${metricasEnvio.totais.ritmoEmRisco ?? 0} em risco · ${comentados}/${capturas.length} ${capturas.length === 1 ? 'conferido' : 'conferidos'}`,
+    `${cardsLidos.filter(demandaNaCarga).length} abertas de ${cardsLidos.length} ${cardsLidos.length === 1 ? 'demanda' : 'demandas'} · ${metricasEnvio.totais.ritmoEmRisco ?? 0} em risco`,
   );
 
   $effect(() =>
@@ -313,8 +314,31 @@
   {
     const num = Number(valor);
     if (Number.isNaN(num) || num < 4 || num > 120) return;
-    dados.pessoas = dados.pessoas.map((p) => (p.id === pessoaId ? { ...p, capacidadeHorasSemana: num } : p));
+    // quem só apareceu no arquivo ainda não está no cadastro: entra junto com a carga, senão o número se perde
+    const pessoa = dados.pessoas.find((p) => p.id === pessoaId) ?? pessoasDaPasta.find((p) => p.id === pessoaId);
+    if (!pessoa) return;
+    const lista = dados.pessoas.some((p) => p.id === pessoaId) ? dados.pessoas : [...dados.pessoas, pessoa];
+    dados.pessoas = lista.map((p) => (p.id === pessoaId ? { ...p, capacidadeHorasSemana: num } : p));
     salvar($state.snapshot(dados));
+    avisarCarga(`${pessoa.nome}: ${num.toLocaleString('pt-BR')}h por semana. Salvo.`);
+  }
+
+  let avisoCarga = $state('');
+  let relogioCarga: ReturnType<typeof setTimeout> | undefined;
+  function avisarCarga(texto: string)
+  {
+    avisoCarga = texto;
+    clearTimeout(relogioCarga);
+    relogioCarga = setTimeout(() => { avisoCarga = ''; }, 3000);
+  }
+
+  // ao sair do campo com um valor que não vale, volta o que está salvo em vez de mostrar um número que não foi gravado
+  function conferirCarga(campo: HTMLInputElement, pessoa: Pessoa)
+  {
+    const num = Number(campo.value);
+    if (campo.value && num >= 4 && num <= 120) return;
+    campo.value = String(pessoa.capacidadeHorasSemana || 40);
+    avisarCarga('A carga vai de 4 a 120 horas por semana.');
   }
 
   // lê o texto de um print (CSV de demandas ou texto de imagem) sem correlacionar: a ligação entre prints é feita no lote todo
@@ -1064,14 +1088,14 @@
   {#if aviso}<p class="aviso">{aviso}</p>{/if}
 
   <section class="carga-equipe" aria-label="Carga horária semanal da equipe">
-    <h2>Carga horária semanal</h2>
+    <h2>Carga semanal</h2>
     {#if pessoasDaPasta.length}
       <ul>
-        {#each pessoasDaPasta as pessoa (pessoa.id)}
+        {#each [...pessoasDaPasta].sort((a, b) => a.nome.localeCompare(b.nome, 'pt')) as pessoa (pessoa.id)}
           <li>
             <span>{pessoa.nome}</span>
             <label>
-              <input type="number" min="4" max="120" value={pessoa.capacidadeHorasSemana || 40} aria-label="Horas semanais de {pessoa.nome}" onchange={(e) => atualizarCapacidadePessoa(pessoa.id, e.currentTarget.value)} />
+              <input type="number" min="4" max="120" value={pessoa.capacidadeHorasSemana || 40} aria-label="Horas semanais de {pessoa.nome}" oninput={(e) => atualizarCapacidadePessoa(pessoa.id, e.currentTarget.value)} onblur={(e) => conferirCarga(e.currentTarget, pessoa)} />
               h
             </label>
           </li>
@@ -1081,6 +1105,8 @@
       <p>Nenhuma pessoa neste projeto. Abra o contexto para incluir a equipe.</p>
     {/if}
   </section>
+
+  <ToastSalvo texto={avisoCarga} />
 
   <BancadaDiario bind:movel={painelMovel} temArquivos={capturas.length > 0} {leitura} projeto={pastaAtual}>
     {#snippet contexto()}
@@ -1116,9 +1142,6 @@
         aoConfirmar={confirmarTriagem}
       />
     {/if}
-    {#if cardsLidos.length && !triagemAberta}
-      <button type="button" class="link" onclick={() => (triagemAberta = true)}>Reabrir triagem do CSV</button>
-    {/if}
     {#if capturas.length === 0}
       <ZonaCaptura
         {progresso}
@@ -1126,21 +1149,21 @@
         aoCsv={async (arquivo) => registrarCaptura(await arquivo.text(), `CSV ${arquivo.name}`, undefined, undefined, true)}
       />
     {:else}
-      <section class="zona-envio compacta">
-        <div class="barra-compacta-conteudo">
-          <p class="status-txt"><span class="maquina">{capturas.length}</span> {capturas.length === 1 ? 'arquivo' : 'arquivos'}</p>
-          <label class="botao mini adicionar">
-            + Adicionar arquivo
-            <input type="file" accept="image/*,.csv,text/csv" multiple hidden onchange={(e) => { const input = e.currentTarget; receberArquivos([...(input.files ?? [])]); input.value = ''; }} />
-          </label>
-          <span class="atalho-colagem">ou <kbd>Ctrl</kbd><kbd>V</kbd></span>
-          {#if progresso !== null}<progress value={progresso}></progress>{/if}
-        </div>
-      </section>
+      <div class="arquivo">
+        <p class="status-txt">{capturas.length === 1 ? capturas[0]!.nome.split(' · ')[0] : `${capturas.length} arquivos`}</p>
+        <label class="botao">
+          Adicionar arquivo
+          <input type="file" accept="image/*,.csv,text/csv" multiple hidden onchange={(e) => { const input = e.currentTarget; receberArquivos([...(input.files ?? [])]); input.value = ''; }} />
+        </label>
+        {#if cardsLidos.length}
+          <button type="button" onclick={() => (triagemAberta = true)}>Comentar demandas</button>
+        {/if}
+        {#if progresso !== null}<progress value={progresso}></progress>{/if}
+      </div>
     {/if}
 
     {#if capturas.length}
-      <AlertasFluxo {dados} cards={cardsLidos} pessoas={pessoasDaPasta} data={dataRegistro} />
+      <AlertasFluxo parte="alertas" {dados} cards={cardsLidos} pessoas={pessoasDaPasta} data={dataRegistro} />
       <ListaDemandas
         cards={cardsLidos}
         pessoas={pessoasDaPasta}
@@ -1152,6 +1175,7 @@
       />
       <details class="tecnico">
         <summary>Leitura técnica do arquivo</summary>
+        <AlertasFluxo parte="prazos" {dados} cards={cardsLidos} pessoas={pessoasDaPasta} data={dataRegistro} />
         {#each capturas as cap, idx (cap.id)}
           <CapturaItem {cap} indice={idx} {cardsLidos} {nomesOrigemPadrao} origensPersonalizadas={dados.origensPersonalizadas} {obterNomeOrigem} aoAmpliar={() => (capturaModalId = cap.id)} aoRecalcular={recalcular} aoRemover={() => removerCaptura(cap.id)} aoCriarOpcao={(nome) => criarOpcaoOrigem(cap.id, nome)} aoDescartarTexto={(l) => adicionarRegras([l])} pessoas={dados.pessoas} aoRelerImagem={() => relerImagem(cap.id)} abertaInicialmente={false} acoes={acoesCards} anexos={anexosCard} aoAbrirCard={irParaTarefa} semFecho />
         {/each}
@@ -1423,19 +1447,19 @@
   .sub { max-width: 60ch; }
   .carga-equipe
   {
-    display: grid;
-    gap: var(--space-8);
-    margin: 0 0 var(--space-12);
-    padding: var(--space-12);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-panel);
-    background: var(--color-surface);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8) var(--space-24);
+    padding: var(--space-8) 0;
+    border-top: 1px solid var(--color-line);
   }
+  .carga-equipe h2 { font-size: var(--font-size-ui); }
   .carga-equipe ul
   {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-8);
+    gap: var(--space-8) var(--space-24);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -1463,8 +1487,15 @@
     font-size: var(--font-size-ui);
     text-align: right;
   }
+  .carga-equipe input { width: var(--space-64); min-height: var(--size-control); }
+  @media (width <= 640px)
+  {
+    .carga-equipe ul { width: 100%; }
+    .carga-equipe li { width: 100%; justify-content: space-between; }
+    .carga-equipe input { min-height: var(--space-40); }
+  }
   .linha-entre,
-  .barra-compacta-conteudo,
+  .arquivo,
   .botoes-upload,
   .acoes-upload-rapido,
   .mini,
@@ -1476,11 +1507,8 @@
     align-items: center;
     gap: var(--space-8);
   }
-  .linha-entre,
-  .barra-compacta-conteudo
-  {
-    justify-content: space-between;
-  }
+  .linha-entre { justify-content: space-between; }
+  .arquivo .status-txt { flex: 1 1 200px; overflow-wrap: anywhere; }
   textarea,
   .input-desc-etapa
   {
@@ -1506,31 +1534,6 @@
     font-family: var(--font-ui);
     font-size: var(--font-size-ui);
     text-align: left;
-  }
-  .zona-envio.compacta
-  {
-    padding-bottom: var(--space-8);
-    border-bottom: 1px solid var(--color-line);
-  }
-  .adicionar { cursor: pointer; }
-  .atalho-colagem
-  {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-4);
-    color: var(--color-faint);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-sm);
-  }
-  .atalho-colagem kbd
-  {
-    padding: 0 var(--space-4);
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-control);
-    background: var(--bg-elevated);
-    color: var(--color-muted);
-    font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
   }
   .overlay-soltar
   {

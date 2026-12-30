@@ -138,7 +138,7 @@
 
   {#if passo === 1}
     <div class="rolagem">
-      <p class="dica">Escreva só nas que quiser. O que você tirar permanece com o texto do CSV e não vai para a IA.</p>
+      <p class="dica">Escreva só nas que quiser. Ao gerar, a IA lê o CSV e as suas notas das demandas abaixo e sugere o porquê, as etapas e o resumo da semana. Você revisa antes de salvar. O que você tirar fica com o texto do CSV.</p>
       <h3>Comentar agora <span>{paraComentar.length}</span></h3>
       {#if paraComentar.length}
         <ul>
@@ -172,7 +172,7 @@
     {#if erro}<p class="aviso">{erro}</p>{/if}
     <footer>
       <button type="button" disabled={enviando || !notasPreenchidas} onclick={guardarSemIa}>Guardar o que escrevi</button>
-      <button type="button" class="principal" disabled={enviando || !paraComentar.length} onclick={gerar}>{enviando ? 'Gerando...' : 'Pedir à IA as que ficaram'}</button>
+      <button type="button" class="principal" disabled={enviando || !paraComentar.length} onclick={gerar}>{enviando ? 'Gerando...' : `Gerar textos com IA (${Math.min(40, paraComentar.length)})`}</button>
     </footer>
   {:else}
     <div class="rolagem">

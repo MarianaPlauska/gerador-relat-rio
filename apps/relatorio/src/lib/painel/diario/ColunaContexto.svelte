@@ -70,7 +70,7 @@
             </button>
             <label class="carga">
               <span class="sr">Carga horária semanal de {p.nome}</span>
-              <input class="ui-control" type="number" min="4" max="120" value={p.capacidadeHorasSemana || 40} aria-label="Carga horária semanal de {p.nome}" onchange={(e) => aoCapacidade(p.id, e.currentTarget.value)} />
+              <input class="ui-control" type="number" min="4" max="120" value={p.capacidadeHorasSemana || 40} aria-label="Carga horária semanal de {p.nome}" oninput={(e) => aoCapacidade(p.id, e.currentTarget.value)} />
               <span>h</span>
             </label>
             <button type="button" class="tirar" aria-label="Remover {p.nome} do projeto" onclick={() => removerPessoa(p)}>×</button>

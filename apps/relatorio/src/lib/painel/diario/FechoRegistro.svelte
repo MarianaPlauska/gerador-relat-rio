@@ -63,9 +63,6 @@
   <Field label="Motivo">
     <input class="ui-control" bind:value={motivo} placeholder="Fechamento da onda, fila travada em homologação" />
   </Field>
-  <Field label="Dia">
-    <input class="ui-control" type="date" bind:value={data} />
-  </Field>
 
   {#if arquivos.length > 1 && aoTrocarArquivo}
     <Field label="Arquivo">
@@ -77,16 +74,21 @@
     </Field>
   {/if}
 
+  <div class="par">
+    <Field label="Dia">
+      <input class="ui-control" type="date" bind:value={data} />
+    </Field>
   {#if aoPessoa}
     <Field label="De quem é">
       <select class="ui-control" value={pessoaId} onchange={(evento) => aoPessoa(evento.currentTarget.value)}>
-        <option value="">Várias pessoas (ler do arquivo)</option>
+        <option value="">Várias pessoas</option>
         {#each pessoas as pessoa (pessoa.id)}
           <option value={pessoa.id}>{pessoa.nome}</option>
         {/each}
       </select>
     </Field>
   {/if}
+  </div>
 
   {#if pessoaId && aoOQueVaiFazer && aoPorque}
     <Field label="O que vai fazer na semana">
@@ -102,8 +104,10 @@
       <textarea class="ui-control" rows="3" value={comentario} oninput={(evento) => aoComentario(evento.currentTarget.value)} placeholder="Dependências, riscos, uso do tempo livre"></textarea>
     </Field>
     {#if sugestoes.length && aoAplicarSugestao}
-      <p class="sugestoes">{sugestoes.join(' ')}</p>
-      <Button variant="secondary" onclick={aoAplicarSugestao}>Aplicar sugestão</Button>
+      <p class="sugestoes">
+        {sugestoes.join(' ')}
+        <button type="button" class="usar" onclick={aoAplicarSugestao}>Usar no comentário</button>
+      </p>
     {/if}
   {/if}
 
@@ -131,7 +135,7 @@
       Guardar e emitir PDF
     </Button>
     {#if podeSalvar}
-      <Button variant="danger" onclick={aoLimpar}>Descartar</Button>
+      <Button variant="ghost" onclick={aoLimpar}>Descartar leitura</Button>
     {/if}
   </div>
 </section>
@@ -147,8 +151,8 @@
   {
     margin: 0;
     color: var(--t-2);
-    font-family: var(--fonte-mono);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size-ui);
+    font-variant-numeric: tabular-nums;
     line-height: 1.45;
   }
   textarea
@@ -178,6 +182,24 @@
   {
     display: none;
     content: '';
+  }
+  .par
+  {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .usar
+  {
+    display: block;
+    min-height: 36px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--marca);
+    font-size: var(--font-size-ui);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .acoes
   {

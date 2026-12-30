@@ -84,7 +84,7 @@
                     type="number"
                     class="curto"
                     value={item.capacidadeHorasSemana}
-                    onchange={(e) => aoAtualizarCapacidade(item.pessoa.id, e.currentTarget.value)}
+                    oninput={(e) => aoAtualizarCapacidade(item.pessoa.id, e.currentTarget.value)}
                   />
                 </td>
                 <td>{item.horasEstipuladasSemana}h ({item.total} tarefas)</td>

@@ -117,9 +117,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--l-divisor);
-    background: var(--s-painel);
+    padding: 8px 0;
   }
   .barra :global(.ui-button svg)
   {
@@ -139,7 +137,7 @@
     grid-column: 1;
     grid-row: 2;
     min-width: 0;
-    padding: var(--space-16);
+    padding: var(--space-8) var(--space-24) var(--space-24) 0;
     border-right: 0;
   }
   .painel-direito
@@ -173,6 +171,12 @@
     min-width: 0;
     padding: 0 6px;
     font-size: var(--font-size-sm);
+  }
+  @media (width <= 1100px)
+  {
+    .bancada { grid-template-columns: minmax(0, 1fr) 300px; }
+    .entrada { padding-right: var(--space-16); }
+    .conteudo-direito { padding: var(--space-16); }
   }
   @media (width <= 840px)
   {
@@ -214,7 +218,7 @@
     .entrada.ativa, .painel-direito.ativa
     {
       display: block;
-      padding: 16px;
+      padding: 12px 0;
     }
     .painel-direito.ativa
     {

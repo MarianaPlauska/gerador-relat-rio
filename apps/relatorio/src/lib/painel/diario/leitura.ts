@@ -41,7 +41,7 @@ export function demandaNaCarga(card: CardSnapshot): boolean
 export function horasTexto(n: number): string
 {
   const valor = arredondar(n);
-  return Number.isInteger(valor) ? String(valor) : valor.toFixed(1);
+  return Number.isInteger(valor) ? String(valor) : valor.toFixed(1).replace('.', ',');
 }
 
 export function tomDaPessoa(indice: number): string
