@@ -52,7 +52,7 @@
     aoPorque?: (texto: string) => void;
     aoRefazer: () => void;
     aoEditarTexto: (texto: string) => void;
-    aoSalvar: (emitirPdf: boolean) => void;
+    aoSalvar: (destino: 'diario' | 'relatorio' | 'dossie') => void;
     aoLimpar: () => void;
   } = $props();
 </script>
@@ -128,11 +128,14 @@
   </details>
 
   <div class="acoes">
-    <Button variant="primary" onclick={() => aoSalvar(false)} disabled={!podeSalvar}>
+    <Button variant="primary" onclick={() => aoSalvar('diario')} disabled={!podeSalvar}>
       Guardar no projeto {projeto}
     </Button>
-    <Button onclick={() => aoSalvar(true)} disabled={!podeSalvar}>
-      Guardar e emitir PDF
+    <Button onclick={() => aoSalvar('relatorio')} disabled={!podeSalvar}>
+      Guardar e abrir o relatório da semana
+    </Button>
+    <Button onclick={() => aoSalvar('dossie')} disabled={!podeSalvar}>
+      Guardar e montar dossiê do período
     </Button>
     {#if podeSalvar}
       <Button variant="ghost" onclick={aoLimpar}>Descartar leitura</Button>

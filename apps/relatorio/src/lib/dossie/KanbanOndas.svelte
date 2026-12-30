@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { resumirOndas, ROTULOS_ONDA_EXECUTIVA, type OndaExecutiva } from './pdfVetorial/ondas.ts';
+  import { resumirOndas, rotulosDasOndas, type OndaExecutiva } from './pdfVetorial/ondas.ts';
   import CardOnda from './CardOnda.svelte';
+  import { periodoDoDossie } from './periodoDossie.ts';
   import type { DossieVivo, ItemDossie, NivelComplexidade, NivelPrioridade, SituacaoItemDossie } from './typesDossie.ts';
 
   let {
@@ -26,6 +27,8 @@
   } = $props();
 
   const resumo = $derived(resumirOndas($state.snapshot(dossie) as DossieVivo));
+  const rotulosOnda = $derived(rotulosDasOndas(dossie));
+  const periodo = $derived(periodoDoDossie(dossie));
   const termo = $derived(consulta.trim().toLocaleLowerCase('pt-BR'));
   let arrastando = $state<ItemDossie | undefined>();
   let sobre = $state<OndaExecutiva | undefined>();
@@ -46,18 +49,20 @@
     <section
       class="coluna-onda"
       class:alvo={arrastando && sobre === coluna.onda}
-      aria-label={ROTULOS_ONDA_EXECUTIVA[coluna.onda]}
+      aria-label={rotulosOnda[coluna.onda]}
       ondragover={(e) => { if (arrastando) { e.preventDefault(); sobre = coluna.onda; } }}
       ondrop={(e) => { e.preventDefault(); soltar(coluna.onda, ondaDe(arrastando?.codigo)); }}
     >
       <header class="cabecalho-onda">
-        <h2>{ROTULOS_ONDA_EXECUTIVA[coluna.onda]}</h2>
+        <h2>{rotulosOnda[coluna.onda]}</h2>
         <p>{coluna.janela.diasUteis} d.u. · {coluna.ocupacaoPct}% · teto {coluna.tetoSeguro}</p>
       </header>
       <ul class="lista-cards">
         {#each coluna.itens.filter(visivel) as item (item.codigo)}
           <CardOnda
             {item}
+            {periodo}
+            {rotulosOnda}
             onda={coluna.onda}
             aoArrastar={(alvo) => { arrastando = alvo; if (!alvo) sobre = undefined; }}
             fatorMargem={dossie.parametros.fatorMargem}

@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { ORDEM_ONDAS_EXECUTIVAS, ROTULOS_ONDA_EXECUTIVA, type OndaExecutiva } from './pdfVetorial/ondas.ts';
+  import { ORDEM_ONDAS_EXECUTIVAS, type OndaExecutiva } from './pdfVetorial/ondas.ts';
   import { classificarComplexidade, classificarPrioridade } from './agenteDecisao.ts';
+  import type { PeriodoDossie } from './periodoDossie.ts';
   import {
     ehParaTodos,
     ORDEM_SITUACOES_ITEM,
@@ -19,6 +20,8 @@
 
   let {
     item,
+    periodo,
+    rotulosOnda,
     fatorMargem,
     responsaveis,
     onda,
@@ -31,6 +34,8 @@
     aoMudarSituacao,
   }: {
     item: ItemDossie;
+    periodo: PeriodoDossie;
+    rotulosOnda: Record<OndaExecutiva, string>;
     fatorMargem: number;
     onda?: OndaExecutiva;
     aoArrastar?: (item: ItemDossie | undefined) => void;
@@ -53,7 +58,7 @@
   const comp = $derived(classificarComplexidade(item));
   const motivo = $derived(motivoLimpoCard(item.motivoAlocacao)
     ?? (item.bloqueioExterno ? 'Bloqueio externo'
-      : item.compromissoDezembro ? 'Compromisso DEZ/26'
+      : item.compromissoDezembro ? `Compromisso ${periodo.selo}`
         : /teto|excedente/i.test(item.notaDecisao ?? '') ? 'Movido por teto P85'
           : ['critica', 'alta'].includes(prio) ? 'Prioridade' : 'Capacidade livre'));
   const fmt = (valor: number): string => valor.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
@@ -109,7 +114,7 @@
         onchange={(e) => aoMover(item, (e.currentTarget as HTMLSelectElement).value as OndaExecutiva)}
       >
         {#each ORDEM_ONDAS_EXECUTIVAS as opcao (opcao)}
-          <option value={opcao}>{ROTULOS_ONDA_EXECUTIVA[opcao]}</option>
+          <option value={opcao}>{rotulosOnda[opcao]}</option>
         {/each}
       </select>
     </label>

@@ -1,3 +1,4 @@
+import { semAcento } from '@supervisao/core';
 import { normalizarPtBr, tokenizarPtBr } from '../correlacao/motorCorrelacao.ts';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
 import { classificarPrioridade, cabeAoResponsavel, mesmoResponsavelDossie, PESO_PRIORIDADE } from '../dossie/agenteDecisao.ts';
@@ -9,6 +10,7 @@ import {
   somarDiasIsoDossie,
   somarDiasUteisDossie,
 } from '../dossie/parserAvantExpandido.ts';
+import { NOMES_MES, periodoDoDossie, type BasePeriodo, type PeriodoDossie } from '../dossie/periodoDossie.ts';
 import type { DossieVivo, ItemDossie, MudancasItemDossie, ParametrosSimulacao } from '../dossie/typesDossie.ts';
 import { decidirIntencao, impactoDaIntencao, type IntencaoLeitura } from '../semana/interpretadorSemana.ts';
 
@@ -97,16 +99,20 @@ export interface ResultadoAnotacoes
 
 type DossieAnotacoes = Pick<DossieVivo, 'itens' | 'parametros' | 'equipe' | 'dataReferencia'>;
 
-export const ROTULOS_JANELA: Record<JanelaPlano, string> = {
-  DEZ_IMEDIATO: 'Dezembro (agora)',
-  VIRADA_DEZ_JAN: 'Virada',
-  MEIO_JAN_27: 'Meio de janeiro',
-  Q1_2027: '1º trimestre',
-  JANEIRO: 'Janeiro',
-  ESPERA: 'Em espera',
-  PAUSADO: 'Pausado',
-  FORA_DO_DOSSIE: 'Fora do dossiê',
-};
+export function rotulosDasJanelas(dossie: BasePeriodo): Record<JanelaPlano, string>
+{
+  const p = periodoDoDossie(dossie);
+  return {
+    DEZ_IMEDIATO: `${p.Atual} (agora)`,
+    VIRADA_DEZ_JAN: p.viraAno ? 'Virada' : `Início de ${p.seguinte}`,
+    MEIO_JAN_27: p.viraAno ? 'Meio de janeiro' : `Fim de ${p.seguinte}`,
+    Q1_2027: p.viraAno ? '1º trimestre' : p.janelas.Q1.rotulo,
+    JANEIRO: p.Seguinte,
+    ESPERA: 'Em espera',
+    PAUSADO: 'Pausado',
+    FORA_DO_DOSSIE: 'Fora do dossiê',
+  };
+}
 
 export const TETO_OCUPACAO_PCT = 85;
 
@@ -116,23 +122,22 @@ const PALAVRAS_DE_LIGACAO = new Set([
   'adiantar', 'para', 'pra', 'pro', 'agora', 'mover', 'jogar', 'deixar', 'passar', 'mexer', 'na', 'no', 'a', 'o',
   'de', 'da', 'do', 'ate', 'e', 'em', 'virada', 'meio', 'meados', 'janeiro', 'jan', 'tri', 'trimestre', 'primeiro',
   '1', '1o', 'q1', 'imediato', 'dezembro', 'este', 'mes', 'secao', 'onda', '-', ':',
+  ...NOMES_MES.map((mes) => mes.replace('ç', 'c')), 'fim', 'final', 'inicio', 'quinzena',
 ]);
 
 const arred1 = (n: number) => Math.round(n * 10) / 10;
 const limpar = (t: string) => higienizarTextoPdf(t.replace(/\s+/g, ' ').trim());
 const capitalizar = (t: string) => (t ? t[0]!.toUpperCase() + t.slice(1) : t);
 
-export function janelasDasAncoras(dataReferencia: string): Record<AncoraTemporal, JanelaAncora>
+export function janelasDasAncoras(dossie: BasePeriodo): Record<AncoraTemporal, JanelaAncora>
 {
-  const ano = Number(dataReferencia.slice(0, 4)) || 2026;
-  const prox = ano + 1;
-  let inicioDez = dataReferencia;
-  while (new Date(`${inicioDez}T12:00:00Z`).getUTCDay() !== 1) inicioDez = somarDiasIsoDossie(inicioDez, 1);
+  const { janelas, viraAno, mesSeguinte } = periodoDoDossie(dossie);
+  const rotulos = rotulosDasJanelas(dossie);
   return {
-    DEZ_IMEDIATO: { rotulo: ROTULOS_JANELA.DEZ_IMEDIATO, inicio: inicioDez, fim: `${ano}-12-23` },
-    VIRADA_DEZ_JAN: { rotulo: ROTULOS_JANELA.VIRADA_DEZ_JAN, inicio: `${ano}-12-28`, fim: `${prox}-01-08` },
-    MEIO_JAN_27: { rotulo: ROTULOS_JANELA.MEIO_JAN_27, inicio: `${prox}-01-11`, fim: `${prox}-01-22` },
-    Q1_2027: { rotulo: ROTULOS_JANELA.Q1_2027, inicio: `${prox}-01-04`, fim: `${prox}-03-31` },
+    DEZ_IMEDIATO: { ...janelas.DEZ, rotulo: rotulos.DEZ_IMEDIATO },
+    VIRADA_DEZ_JAN: { ...janelas.VIRADA, rotulo: rotulos.VIRADA_DEZ_JAN },
+    MEIO_JAN_27: { ...janelas.MEIO_JAN, rotulo: rotulos.MEIO_JAN_27 },
+    Q1_2027: { ...janelas.Q1, rotulo: rotulos.Q1_2027, ...(viraAno ? { inicio: `${mesSeguinte}-04` } : {}) },
   };
 }
 
@@ -146,8 +151,16 @@ export function normalizarAnotacao(texto: string): string
     .replace(/\b(para|pra|pro|de|do|da|no|na|em|ate|até|com|a|o)[ \t]*\n[ \t]*(?![-•]|DEV-|SST-)(?=\S)/gi, '$1 ');
 }
 
-export function detectarAncora(textoNormalizado: string): AncoraTemporal | undefined
+export function detectarAncora(textoNormalizado: string, periodo?: PeriodoDossie): AncoraTemporal | undefined
 {
+  if (periodo && !periodo.viraAno)
+  {
+    const tem = (mes: string) => new RegExp(`\\b(${semAcento(mes)}|${semAcento(mes).slice(0, 3)})\\b`).test(textoNormalizado);
+    if (tem(periodo.seguinte)) return /\b(meio|meados|fim|final|2a|segunda)\b/.test(textoNormalizado) ? 'MEIO_JAN_27' : 'VIRADA_DEZ_JAN';
+    if (NOMES_MES.some((mes) => mes !== periodo.atual && tem(mes)) || /\btri(mestre)?\b|\bq[1-4]\b/.test(textoNormalizado)) return 'Q1_2027';
+    if (tem(periodo.atual) || /\badiantar\b|\bagora\b|\bimediat|\beste mes\b/.test(textoNormalizado)) return 'DEZ_IMEDIATO';
+    return undefined;
+  }
   if (/\b(1|1o|primeiro)\s*tri(mestre)?\b|\bq1\b|\b(fevereiro|fev|marco)\b/.test(textoNormalizado)) return 'Q1_2027';
   if (/\b(meio|meados)\s+(de\s+)?jan(eiro)?\b/.test(textoNormalizado)) return 'MEIO_JAN_27';
   if (/\bvirada\b/.test(textoNormalizado)) return 'VIRADA_DEZ_JAN';
@@ -200,6 +213,7 @@ function mesclarFlags(destino: FlagAnotacao[], novas: FlagAnotacao[]): void
 export function parsearAnotacoesGestao(
   texto: string,
   nomesEquipe: string[],
+  periodo?: PeriodoDossie,
 ): { textoNormalizado: string; cards: CardAnotacao[]; linhasIgnoradas: string[] }
 {
   const textoNormalizado = normalizarAnotacao(texto);
@@ -226,7 +240,7 @@ export function parsearAnotacoesGestao(
     const n = normalizarPtBr(semCodigo);
     const tokens = n.split(/\s+/).filter(Boolean);
     const dono = primeirosNomes.find((p) => tokens.includes(p));
-    const ancora = detectarAncora(n);
+    const ancora = detectarAncora(n, periodo);
 
     if (codigos.length)
     {
@@ -342,7 +356,9 @@ export function cruzarAnotacoesComDossie(
 ): Pick<ResultadoAnotacoes, 'movimentos' | 'alertas' | 'ocupacao' | 'diasUteisDezembro'>
 {
   const estimativas = opcoes.estimativasHoras ?? {};
-  const janelas = janelasDasAncoras(dossie.dataReferencia);
+  const janelas = janelasDasAncoras(dossie);
+  const periodo = periodoDoDossie(dossie);
+  const rotulos = rotulosDasJanelas(dossie);
   const p = dossie.parametros;
   const diasUteisDezembro = contarDiasUteisDossie(janelas.DEZ_IMEDIATO.inicio, janelas.DEZ_IMEDIATO.fim, {
     incluirFeriadoRj: p.incluirFeriadoRj,
@@ -417,7 +433,7 @@ export function cruzarAnotacoesComDossie(
       alertas.push({
         tipo: 'choque_contratual',
         codigos: [card.codigo],
-        texto: limpar(`${card.codigo} tem compromisso contratual para DEZ/26 e foi movido para ${ROTULOS_JANELA[depois]}. Precisa de validação da gestão com o cliente.`),
+        texto: limpar(`${card.codigo} tem compromisso contratual para ${periodo.selo} e foi movido para ${rotulos[depois]}. Precisa de validação da gestão com o cliente.`),
       });
     }
     const escopo = card.flags.filter((f) => f.tipo === 'EXPANSAO_ESCOPO').map((f) => f.rotulo);
@@ -426,7 +442,7 @@ export function cruzarAnotacoesComDossie(
       alertas.push({
         tipo: 'escopo_mvp',
         codigos: [card.codigo],
-        texto: limpar(`${card.codigo} ganhou escopo (${escopo.join(', ')}). Fatiar em versão mínima para dezembro e versão completa para janeiro.`),
+        texto: limpar(`${card.codigo} ganhou escopo (${escopo.join(', ')}). Fatiar em versão mínima para ${periodo.atual} e versão completa para ${periodo.seguinte}.`),
       });
     }
     const terceiros = card.flags.filter((f) => f.tipo === 'BLOQUEIO_EXTERNO').map((f) => f.rotulo);
@@ -498,14 +514,14 @@ export function cruzarAnotacoesComDossie(
           origem: 'capacidade',
           acao: 'mover',
           intencao: 'adiar_mes',
-          impacto: `Sai de dezembro para caber no teto de ${TETO_OCUPACAO_PCT}%.`,
+          impacto: `Sai de ${periodo.atual} para caber no teto de ${TETO_OCUPACAO_PCT}%.`,
           horasProjetadas: horas,
           mudancas: {
             onda: 'janeiro',
             ...datasNaJanela(janelas.VIRADA_DEZ_JAN, horas, pessoa.horasSemanais, dossie),
             notaDecisao: limpar(`Movido para a virada para manter ${pessoa.nome.split(' ')[0]} em até ${TETO_OCUPACAO_PCT}% da capacidade.`),
           },
-          motivo: limpar(`Ocupação de ${pessoa.nome.split(' ')[0]} acima de ${TETO_OCUPACAO_PCT}% em dezembro.`),
+          motivo: limpar(`Ocupação de ${pessoa.nome.split(' ')[0]} acima de ${TETO_OCUPACAO_PCT}% em ${periodo.atual}.`),
         });
       }
       const primeiro = pessoa.nome.split(' ')[0];
@@ -514,8 +530,8 @@ export function cruzarAnotacoesComDossie(
         tipo: 'deslocamento_capacidade',
         codigos: deslocados,
         texto: limpar(deslocados.length
-          ? `Para ${primeiro} ficar em até ${TETO_OCUPACAO_PCT}% em dezembro, mover ${deslocados.join(', ')} para a virada (fica em ${pct}%).`
-          : `${primeiro} segue acima de ${TETO_OCUPACAO_PCT}% em dezembro e só tem itens protegidos (compromisso ou crítica). Decisão da gestão.`),
+          ? `Para ${primeiro} ficar em até ${TETO_OCUPACAO_PCT}% em ${periodo.atual}, mover ${deslocados.join(', ')} para ${periodo.viraAno ? 'a virada' : rotulos.VIRADA_DEZ_JAN.toLowerCase()} (fica em ${pct}%).`
+          : `${primeiro} segue acima de ${TETO_OCUPACAO_PCT}% em ${periodo.atual} e só tem itens protegidos (compromisso ou crítica). Decisão da gestão.`),
       });
     }
 
@@ -561,6 +577,7 @@ function pontuarDescricao(consulta: string[], titulo: string): number
 export function resolverLinhasPorDescricao(
   linhas: string[],
   itens: Record<string, ItemDossie>,
+  periodo?: PeriodoDossie,
 ): { cards: CardAnotacao[]; restantes: string[] }
 {
   const cards: CardAnotacao[] = [];
@@ -570,7 +587,7 @@ export function resolverLinhasPorDescricao(
   {
     const n = normalizarPtBr(linha);
     const concluir = linhaConclui(n);
-    const ancora = detectarAncora(n);
+    const ancora = detectarAncora(n, periodo);
     const verbo = concluir || /\b(adiar|jogar|mover|passar|deixar)\b/.test(n);
     if (!verbo && !ancora)
     {
@@ -612,8 +629,9 @@ export function analisarAnotacoesGestao(
   opcoes: { estimativasHoras?: Record<string, number> } = {},
 ): ResultadoAnotacoes
 {
-  const { textoNormalizado, cards: lidos, linhasIgnoradas } = parsearAnotacoesGestao(texto, dossie.equipe.map((p) => p.nome));
-  const resolvidas = resolverLinhasPorDescricao(linhasIgnoradas, dossie.itens);
+  const periodo = periodoDoDossie(dossie);
+  const { textoNormalizado, cards: lidos, linhasIgnoradas } = parsearAnotacoesGestao(texto, dossie.equipe.map((p) => p.nome), periodo);
+  const resolvidas = resolverLinhasPorDescricao(linhasIgnoradas, dossie.itens, periodo);
   const cards = [...lidos, ...resolvidas.cards.filter((c) => !lidos.some((l) => l.codigo === c.codigo))];
   const cruzado = cruzarAnotacoesComDossie(cards, dossie, opcoes);
   const ajusteParametros = lerAjusteParametros(textoNormalizado);

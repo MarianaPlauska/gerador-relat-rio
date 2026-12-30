@@ -936,7 +936,7 @@
     cardSelecionadoCodigo = null;
   }
 
-  function salvarRegistro(emitir = false)
+  function salvarRegistro(destino: 'diario' | 'relatorio' | 'dossie' = 'diario')
   {
     const descobertas = pessoasDoProjeto(dados.pessoas, cardsLidos, pastaAtual);
     for (const p of descobertas)
@@ -972,13 +972,24 @@
     salvar($state.snapshot(dados));
     limpar();
     apagarRascunho();
-    if (emitir)
+    if (destino === 'relatorio')
     {
       emitirRelatorio([registro.id]);
       return;
     }
+    if (destino === 'dossie')
+    {
+      montarDossie([registro.id]);
+      return;
+    }
     aviso = `Guardado no diário do projeto ${pastaAtual} (${dataMedia(registro.data)}).`;
     painelMovel = 'diario';
+  }
+
+  function montarDossie(ids: string[])
+  {
+    const datas = dados.registros.filter((r) => ids.includes(r.id)).map((r) => r.data);
+    goto(`/dossie?${new URLSearchParams({ novo: '1', projeto: pastaAtual, leituras: [...new Set(datas)].join(',') })}`);
   }
 
   function emitirRelatorio(ids: string[])
@@ -1239,6 +1250,7 @@
         aoAlternarMarca={alternarMarca}
         aoLimparMarcados={() => (marcados = [])}
         aoEmitir={emitirRelatorio}
+        aoMontarDossie={montarDossie}
         aoApagar={apagarRegistro}
         cardsDe={(registro) =>
         {

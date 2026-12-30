@@ -8,11 +8,12 @@ import {
   ondaExecutivaDoItem,
   primeiroNome,
   resumirOndas,
-  ROTULOS_ONDA_EXECUTIVA,
+  rotulosDasOndas,
   terceiroDoItem,
   type DossiePdf,
   type ResumoOnda,
 } from './ondas.ts';
+import { periodoDoDossie } from '../periodoDossie.ts';
 
 export interface LinhaSinteseOnda
 {
@@ -53,7 +54,7 @@ export function sintetizarOndas(dossie: DossiePdf, resumo: ResumoOnda[] = resumi
       : status === 'atencao'
         ? ' Cabe, mas sem folga para imprevistos.'
         : ' Cabe com folga.';
-    return { rotulo: ROTULOS_ONDA_EXECUTIVA[r.onda], frase: limparTextoCena(base + decisao), status };
+    return { rotulo: rotulosDasOndas(dossie)[r.onda], frase: limparTextoCena(base + decisao), status };
   });
 }
 
@@ -64,6 +65,7 @@ export function decisoesBinarias(
 ): DecisaoBinaria[]
 {
   const janelas = janelasDasOndas(dossie);
+  const periodo = periodoDoDossie(dossie);
   const decisoes: DecisaoBinaria[] = [];
   const itens = Object.values(dossie.itens);
 
@@ -73,8 +75,8 @@ export function decisoesBinarias(
       .filter((i) => ondaExecutivaDoItem(i, janelas) === 'DEZ' && !protegido(i) && mesmoResponsavelDossie(i.responsavel, item.responsavel))
       .sort((a, b) => Math.abs(horasProjetadas(a, dossie) - horasProjetadas(item, dossie)) - Math.abs(horasProjetadas(b, dossie) - horasProjetadas(item, dossie)))[0];
     decisoes.push({
-      pergunta: `${item.codigo} (${item.titulo}) tem compromisso contratual para DEZ/26 e está em ${ROTULOS_ONDA_EXECUTIVA[ondaExecutivaDoItem(item, janelas)]}.`,
-      opcaoA: troca ? `Trazer para dezembro no lugar de ${troca.codigo}` : 'Trazer para dezembro e aceitar a sobrecarga',
+      pergunta: `${item.codigo} (${item.titulo}) tem compromisso contratual para ${periodo.selo} e está em ${rotulosDasOndas(dossie)[ondaExecutivaDoItem(item, janelas)]}.`,
+      opcaoA: troca ? `Trazer para ${periodo.atual} no lugar de ${troca.codigo}` : `Trazer para ${periodo.atual} e aceitar a sobrecarga`,
       opcaoB: 'Negociar a nova data com o cliente',
     });
   }
@@ -83,16 +85,16 @@ export function decisoesBinarias(
   {
     decisoes.push({
       pergunta: limparTextoCena(alerta.texto),
-      opcaoA: 'Fatiar: versão mínima em dezembro, completa em janeiro',
-      opcaoB: 'Entregar completo e mover outra demanda para a virada',
+      opcaoA: `Fatiar: versão mínima em ${periodo.atual}, completa em ${periodo.seguinte}`,
+      opcaoB: 'Entregar completo e mover outra demanda para a próxima janela',
     });
   }
 
   for (const p of cargaPorPessoaNaJanela(dossie).pessoas.filter((pe) => pe.ocupacaoPct > 100))
   {
     decisoes.push({
-      pergunta: `${primeiroNome(p.nome)} está com ${p.ocupacaoPct}% do tempo planejável de dezembro ocupado.`,
-      opcaoA: 'Mover demandas não contratuais para a virada',
+      pergunta: `${primeiroNome(p.nome)} está com ${p.ocupacaoPct}% do tempo planejável de ${periodo.atual} ocupado.`,
+      opcaoA: 'Mover demandas não contratuais para a próxima janela',
       opcaoB: 'Manter e aceitar risco de atraso nas entregas da pessoa',
     });
   }
@@ -100,7 +102,7 @@ export function decisoesBinarias(
   for (const item of itens.filter((i) => i.bloqueioExterno && ondaExecutivaDoItem(i, janelas) === 'DEZ'))
   {
     decisoes.push({
-      pergunta: `${item.codigo} depende de ${terceiroDoItem(item)} e está em dezembro.`,
+      pergunta: `${item.codigo} depende de ${terceiroDoItem(item)} e está em ${periodo.atual}.`,
       opcaoA: `Exigir o material até ${janelas.DEZ.fim.slice(8, 10)}/${janelas.DEZ.fim.slice(5, 7)}`,
       opcaoB: 'Mover para espera até o terceiro entregar',
     });
@@ -110,7 +112,7 @@ export function decisoesBinarias(
   if (dez && dez.itens.length > dez.tetoSeguro)
   {
     decisoes.push({
-      pergunta: `Dezembro tem ${dez.itens.length} demandas para um teto seguro de ${dez.tetoSeguro} entregas.`,
+      pergunta: `${periodo.Atual} tem ${dez.itens.length} demandas para um teto seguro de ${dez.tetoSeguro} entregas.`,
       opcaoA: `Cortar ${dez.itens.length - dez.tetoSeguro} e prometer só o que cabe`,
       opcaoB: 'Manter tudo e comunicar o risco à diretoria',
     });
@@ -122,6 +124,7 @@ export function decisoesBinarias(
 export function matrizTradeOffs(dossie: DossiePdf, limite = 8): TradeOff[]
 {
   const janelas = janelasDasOndas(dossie);
+  const periodo = periodoDoDossie(dossie);
   const itens = Object.values(dossie.itens);
   const linhas: TradeOff[] = [];
   const usados = new Set<string>();
@@ -139,7 +142,7 @@ export function matrizTradeOffs(dossie: DossiePdf, limite = 8): TradeOff[]
       pessoa: primeiroNome(entra.responsavel),
       entra: desc(entra),
       sai: desc(sai),
-      efeito: `Cumpre o contrato DEZ/26; carga ${saldo >= 0 ? 'sobe' : 'cai'} ${fmt(Math.abs(saldo))} h`,
+      efeito: `Cumpre o contrato ${periodo.selo}; carga ${saldo >= 0 ? 'sobe' : 'cai'} ${fmt(Math.abs(saldo))} h`,
     });
   }
 
@@ -158,7 +161,7 @@ export function matrizTradeOffs(dossie: DossiePdf, limite = 8): TradeOff[]
       linhas.push({
         pessoa: primeiroNome(p.nome),
         entra: 'Folga para suporte',
-        sai: `${desc(sai)} para a virada`,
+        sai: `${desc(sai)} para a próxima janela`,
         efeito: `Ocupação vai para ${p.capacidadePlanejavel > 0 ? Math.round((horas / p.capacidadePlanejavel) * 100) : 0}%`,
       });
     }

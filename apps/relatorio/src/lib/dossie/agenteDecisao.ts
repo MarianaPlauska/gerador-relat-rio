@@ -10,6 +10,7 @@ import {
   contarDiasUteisDossie,
   somarDiasIsoDossie,
 } from './parserAvantExpandido.ts';
+import { nomeDoMes, periodoDoDossie, ultimoDiaDoMes, type PeriodoDossie } from './periodoDossie.ts';
 import {
   EQUIPE_PADRAO_DEV,
   ehParaTodos,
@@ -498,7 +499,7 @@ function calcularAnaliseFila(
   };
 }
 
-function selecionarCandidatasParaJaneiro(itensDezembro: ItemDossie[], quantidade: number): ItemDossie[]
+function selecionarCandidatasParaJaneiro(itensDezembro: ItemDossie[], quantidade: number, periodo: PeriodoDossie): ItemDossie[]
 {
   if (quantidade <= 0) return [];
   const pontuacaoRemocao = (item: ItemDossie): number =>
@@ -510,7 +511,7 @@ function selecionarCandidatasParaJaneiro(itensDezembro: ItemDossie[], quantidade
     if (estaEmAndamentoItem(item)) pontos -= 20;
     if (/refator/i.test(semAcento(item.titulo))) pontos += 40;
     if (item.semResponsavel) pontos += 25;
-    if (item.vencimento && item.vencimento >= '2026-12-15') pontos += 15;
+    if (item.vencimento && item.vencimento >= `${periodo.mesAtual}-15`) pontos += 15;
     if (prio === 'baixa' || prio === 'normal') pontos += 20;
     return pontos;
   };
@@ -557,16 +558,17 @@ function simularImpactoMutacoes(opcoes: {
   }
 
   const itensDepois = Object.values(copiaMapa).filter((i) => !itemForaDaCargaAtiva(i));
+  const periodo = periodoDoDossie({ dataReferencia, parametros });
   const itensDezDepois = itensDepois.filter((i) => i.onda === 'dezembro' || i.onda === 'estabilizacao');
   const dezembroDepois = simularMes({
-    mesReferencia: '2026-12',
+    mesReferencia: periodo.mesAtual,
     aPartirDeIso: inicioContagemDezembro,
     itensDoMes: itensDezDepois,
     dataReferencia,
     parametros,
     equipe: equipeBase,
     semente: 20261211,
-    ehDezembro: true,
+    ehDezembro: periodo.viraAno,
   });
   const equipeDepois = calcularCargaEquipe(itensDepois, equipeBase, parametros);
   const filaDepois = calcularAnaliseFila(itensDepois, equipeBase, parametros);
@@ -596,7 +598,7 @@ function simularImpactoMutacoes(opcoes: {
   const partes: string[] = [];
   if (dezembroDepois.chanceCumprimentoPct !== dezembroAntes.chanceCumprimentoPct)
   {
-    partes.push(`Chance em dezembro: ${dezembroAntes.chanceCumprimentoPct}% para ${dezembroDepois.chanceCumprimentoPct}%`);
+    partes.push(`Chance em ${periodo.atual}: ${dezembroAntes.chanceCumprimentoPct}% para ${dezembroDepois.chanceCumprimentoPct}%`);
   }
   if (horasLiberadas > 0)
   {
@@ -654,6 +656,7 @@ function detectarConflitosReais(opcoes: {
     itensComAnomaliaData,
   } = opcoes;
   const conflitos: ConflitoDossie[] = [];
+  const periodo = periodoDoDossie({ dataReferencia, parametros });
 
   // 1. Colisoes diretas de prazo na mesma pessoa em dezembro
   for (const pessoa of equipe)
@@ -705,9 +708,9 @@ function detectarConflitosReais(opcoes: {
       id: 'conflito-desvio-p2',
       tipo: 'desvio_p2',
       severidade: 'critico',
-      titulo: limpar(`Frentes futuras abertas desviando ${fmtNumero(horasProj)}h do fechamento de dezembro`),
+      titulo: limpar(`Frentes futuras abertas desviando ${fmtNumero(horasProj)}h do fechamento de ${periodo.atual}`),
       detalhe: limpar(
-        `${itensFuturosEmAndamento.map((i) => i.codigo).join(', ')} têm prazo a partir de fevereiro, mas estão em execução agora com ${donos.length ? donos.join(' e ') : 'a equipe'}.`,
+        `${itensFuturosEmAndamento.map((i) => i.codigo).join(', ')} têm prazo a partir de ${periodo.aPartirDoFuturo}, mas estão em execução agora com ${donos.length ? donos.join(' e ') : 'a equipe'}.`,
       ),
       codigos: itensFuturosEmAndamento.map((i) => i.codigo),
       pessoas: donos,
@@ -766,9 +769,9 @@ function detectarConflitosReais(opcoes: {
       id: 'conflito-sem-dono-dezembro',
       tipo: 'sem_responsavel',
       severidade: 'critico',
-      titulo: limpar(`${semDonoCriticas.length} ${semDonoCriticas.length === 1 ? 'entrega de dezembro está' : 'entregas de dezembro estão'} sem responsável`),
+      titulo: limpar(`${semDonoCriticas.length} ${semDonoCriticas.length === 1 ? `entrega de ${periodo.atual} está` : `entregas de ${periodo.atual} estão`} sem responsável`),
       detalhe: limpar(
-        `${semDonoCriticas.map((i) => `${i.codigo} (${i.titulo})`).join(', ')} precisa de dono definido para não virar atraso silencioso antes do recesso.`,
+        `${semDonoCriticas.map((i) => `${i.codigo} (${i.titulo})`).join(', ')} precisa de dono definido para não virar atraso silencioso ${periodo.antesDoFim}.`,
       ),
       codigos: semDonoCriticas.map((i) => i.codigo),
       pessoas: [],
@@ -820,13 +823,14 @@ export function compararPareceresDossie(antes: ParecerAgente, depois: ParecerAge
   }
 
   const trechos: string[] = [];
+  const mes = nomeDoMes(depois.dezembro.mesReferencia);
   if (deltaChanceDezembroPct !== 0)
   {
-    trechos.push(`Chance em dezembro: ${antes.dezembro.chanceCumprimentoPct}% para ${depois.dezembro.chanceCumprimentoPct}%`);
+    trechos.push(`Chance em ${mes}: ${antes.dezembro.chanceCumprimentoPct}% para ${depois.dezembro.chanceCumprimentoPct}%`);
   }
   if (deltaEntregasDezembro !== 0)
   {
-    trechos.push(`Escopo de dezembro: ${antes.dezembro.entregasPlanejadas} para ${depois.dezembro.entregasPlanejadas} entregas`);
+    trechos.push(`Escopo de ${mes}: ${antes.dezembro.entregasPlanejadas} para ${depois.dezembro.entregasPlanejadas} entregas`);
   }
   if (Math.abs(deltaHorasAtivas) >= 0.1)
   {
@@ -856,34 +860,38 @@ export function gerarParecerAgente(
   const dataRef = dossie.dataReferencia || '2026-12-10';
   const itens = Object.values(dossie.itens).filter((item) => !itemForaDaCargaAtiva(item));
   const inicioContagemDezembro = somarDiasIsoDossie(dataRef, 1);
+  const periodo = periodoDoDossie({ dataReferencia: dataRef, parametros });
 
   const itensDezembro = itens.filter((i) => i.onda === 'dezembro' || i.onda === 'estabilizacao');
-  const itensJaneiro = itens.filter((i) => i.onda === 'janeiro');
+  // com período longo, o que vence depois do mês seguinte não disputa a capacidade dele
+  const cabeNoMesSeguinte = (i: ItemDossie) => !parametros.periodoFim
+    || (i.ondaPlanejada ? i.ondaPlanejada !== 'Q1' : (i.vencimento ?? i.inicio ?? '') <= ultimoDiaDoMes(periodo.mesSeguinte));
+  const itensJaneiro = itens.filter((i) => i.onda === 'janeiro' && cabeNoMesSeguinte(i));
   const itensEmEspera = itens.filter((i) => i.onda === 'espera' || Boolean(i.bloqueioExterno));
   const itensComAnomaliaData = itens.filter((i) => Boolean(i.anomaliaData));
   const itensSemResponsavel = itens.filter((i) => Boolean(i.semResponsavel) && i.onda !== 'pausado_p2');
   const itensFuturosEmAndamento = itens.filter((i) => ehFuturaEmAndamento(i));
 
   const dezembro = simularMes({
-    mesReferencia: '2026-12',
+    mesReferencia: periodo.mesAtual,
     aPartirDeIso: inicioContagemDezembro,
     itensDoMes: itensDezembro,
     dataReferencia: dataRef,
     parametros,
     equipe: equipeBase,
     semente: 20261211,
-    ehDezembro: true,
+    ehDezembro: periodo.viraAno,
   });
 
   const janeiro = simularMes({
-    mesReferencia: '2027-01',
-    aPartirDeIso: '2027-01-01',
+    mesReferencia: periodo.mesSeguinte,
+    aPartirDeIso: periodo.inicioSeguinte,
     itensDoMes: itensJaneiro,
     dataReferencia: dataRef,
     parametros,
     equipe: equipeBase,
     semente: 20270104,
-    ehDezembro: false,
+    ehDezembro: periodo.mesSeguinte.endsWith('-12'),
   });
 
   const equipe = calcularCargaEquipe(itens, equipeBase, parametros);
@@ -915,7 +923,7 @@ export function gerarParecerAgente(
     const verbo = itensFuturosEmAndamento.length === 1 ? 'já está aberta' : 'já estão abertas';
     gargalos.push(
       limpar(
-        `Desvio de foco em demandas futuras: ${itensFuturosEmAndamento.length} ${itensFuturosEmAndamento.length === 1 ? 'tarefa prevista' : 'tarefas previstas'} para fevereiro ou março ${verbo} ocupando ${fmtNumero(horasProjetadas)}h estimadas de ${donoTexto}.`,
+        `Desvio de foco em demandas futuras: ${itensFuturosEmAndamento.length} ${itensFuturosEmAndamento.length === 1 ? 'tarefa prevista' : 'tarefas previstas'} para ${periodo.futuros} ${verbo} ocupando ${fmtNumero(horasProjetadas)}h estimadas de ${donoTexto}.`,
       ),
     );
 
@@ -923,7 +931,7 @@ export function gerarParecerAgente(
       codigo: i.codigo,
       mudancas: {
         onda: 'pausado_p2',
-        notaDecisao: 'Pausada no plano até concluir as prioridades de dezembro.',
+        notaDecisao: `Pausada no plano até concluir as prioridades de ${periodo.atual}.`,
       },
     }));
 
@@ -959,8 +967,8 @@ export function gerarParecerAgente(
       ordem: recomendacoes.length + 1,
       tipoAcao: 'pausar_p2',
       eixoDecisao: 'foco_p2',
-      titulo: limpar(`Estancar ${itensFuturosEmAndamento.length} ${itensFuturosEmAndamento.length === 1 ? 'demanda futura' : 'demandas futuras'} (${listaCodigos}) até fechar dezembro`),
-      problemaCurto: limpar(`${donoTexto} tem ${itensFuturosEmAndamento.length} ${itensFuturosEmAndamento.length === 1 ? 'tarefa de Fev/Mar aberta' : 'tarefas de Fev/Mar abertas'} consumindo ${fmtNumero(horasProjetadas)}h da semana (${listaCodigos}).`),
+      titulo: limpar(`Estancar ${itensFuturosEmAndamento.length} ${itensFuturosEmAndamento.length === 1 ? 'demanda futura' : 'demandas futuras'} (${listaCodigos}) até fechar ${periodo.atual}`),
+      problemaCurto: limpar(`${donoTexto} tem ${itensFuturosEmAndamento.length} ${itensFuturosEmAndamento.length === 1 ? `tarefa de ${periodo.futurosCurtos} aberta` : `tarefas de ${periodo.futurosCurtos} abertas`} consumindo ${fmtNumero(horasProjetadas)}h da semana (${listaCodigos}).`),
       ganhoAntesDepois: limpar(ganhosP2.join(' · ')),
       impactoEsperado: limpar(
         `Libera ${fmtNumero(horasProjetadas)}h projetadas de ${donoTexto} e reduz a espera média por entrega de ${fmtNumero(impactoSimulado.tempoFilaAntesDias)} para ${fmtNumero(impactoSimulado.tempoFilaDepoisDias)} dias úteis.`,
@@ -976,13 +984,14 @@ export function gerarParecerAgente(
   {
     gargalos.unshift(
       limpar(
-        `Calendário apertado em dezembro: há ${dezembro.entregasPlanejadas} entregas (${fmtNumero(dezembro.horasProjetadasPlanejadas)}h projetadas) para ${dezembro.diasUteis} dias úteis, mas cabem com alta segurança até ${dezembro.limiteSeguroEntregas} (chance atual de ${dezembro.chanceCumprimentoPct}%).`,
+        `Calendário apertado em ${periodo.atual}: há ${dezembro.entregasPlanejadas} entregas (${fmtNumero(dezembro.horasProjetadasPlanejadas)}h projetadas) para ${dezembro.diasUteis} dias úteis, mas cabem com alta segurança até ${dezembro.limiteSeguroEntregas} (chance atual de ${dezembro.chanceCumprimentoPct}%).`,
       ),
     );
 
     const candidatas = selecionarCandidatasParaJaneiro(
       itens.filter((i) => i.onda === 'dezembro'),
       dezembro.excessoEntregas,
+      periodo,
     );
     if (candidatas.length > 0)
     {
@@ -992,7 +1001,7 @@ export function gerarParecerAgente(
         codigo: c.codigo,
         mudancas: {
           onda: 'janeiro',
-          notaDecisao: 'Movida para janeiro para preservar a previsibilidade das entregas de dezembro.',
+          notaDecisao: `Movida para ${periodo.seguinte} para preservar a previsibilidade das entregas de ${periodo.atual}.`,
         },
       }));
 
@@ -1011,7 +1020,7 @@ export function gerarParecerAgente(
       const listaCodigos = candidatas.map((c) => c.codigo).join(', ');
       const ganhosCorte = [
         `Chance: ${dezembro.chanceCumprimentoPct}% -> ${impactoSimulado.chanceDezembroDepoisPct}%`,
-        `Entregas Dez: ${impactoSimulado.entregasDezembroAntes} -> ${impactoSimulado.entregasDezembroDepois}`,
+        `Entregas ${periodo.curtoAtual}: ${impactoSimulado.entregasDezembroAntes} -> ${impactoSimulado.entregasDezembroDepois}`,
       ];
       if (impactoSimulado.horasLiberadas > 0)
       {
@@ -1023,11 +1032,11 @@ export function gerarParecerAgente(
         ordem: recomendacoes.length + 1,
         tipoAcao: 'mover_excesso_janeiro',
         eixoDecisao: 'escopo_dezembro',
-        titulo: limpar(`Reprogramar ${candidatas.length} ${candidatas.length === 1 ? 'entrega' : 'entregas'} sem trava contratual para janeiro (${listaCodigos})`),
-        problemaCurto: limpar(`Dezembro tem ${dezembro.entregasPlanejadas} entregas para um teto seguro de ${dezembro.limiteSeguroEntregas} nos ${dezembro.diasUteis} dias úteis restantes (${listaCodigos} podem ir para janeiro).`),
+        titulo: limpar(`Reprogramar ${candidatas.length} ${candidatas.length === 1 ? 'entrega' : 'entregas'} sem trava contratual para ${periodo.seguinte} (${listaCodigos})`),
+        problemaCurto: limpar(`${periodo.Atual} tem ${dezembro.entregasPlanejadas} entregas para um teto seguro de ${dezembro.limiteSeguroEntregas} nos ${dezembro.diasUteis} dias úteis restantes (${listaCodigos} podem ir para ${periodo.seguinte}).`),
         ganhoAntesDepois: limpar(ganhosCorte.join(' · ')),
         impactoEsperado: limpar(
-          `Eleva a chance de cumprir dezembro de ${dezembro.chanceCumprimentoPct}% para ${impactoSimulado.chanceDezembroDepoisPct}% e alivia ${fmtNumero(impactoSimulado.horasLiberadas)}h projetadas da janela pré-recesso.`,
+          `Eleva a chance de cumprir ${periodo.atual} de ${dezembro.chanceCumprimentoPct}% para ${impactoSimulado.chanceDezembroDepoisPct}% e alivia ${fmtNumero(impactoSimulado.horasLiberadas)}h projetadas da janela${periodo.viraAno ? ' pré-recesso' : ' atual'}.`,
         ),
         codigosAfetados: candidatas.map((c) => c.codigo),
         mutacoes: mutacoesCorte,
@@ -1079,7 +1088,7 @@ export function gerarParecerAgente(
           codigo: itemTransferir.codigo,
           mudancas: {
             responsavel: destinoLivre.nome,
-            notaDecisao: `Transferida de ${origemSobrecarregada.nome.split(' ')[0]} para ${destinoLivre.nome.split(' ')[0]} para destravar gargalo de dezembro.`,
+            notaDecisao: `Transferida de ${origemSobrecarregada.nome.split(' ')[0]} para ${destinoLivre.nome.split(' ')[0]} para destravar gargalo de ${periodo.atual}.`,
           },
         },
       ];
@@ -1108,7 +1117,7 @@ export function gerarParecerAgente(
         problemaCurto: limpar(`${origemSobrecarregada.nome.split(' ')[0]} está acima do limite semanal (${fmtNumero(origemSobrecarregada.horasProjetadasAtivas)}h / ${fmtNumero(origemSobrecarregada.capacidadeSaudavelHoras)}h) enquanto ${destinoLivre.nome.split(' ')[0]} tem margem disponível.`),
         ganhoAntesDepois: limpar(ganhosTroca || `${origemSobrecarregada.nome.split(' ')[0]}: menos ${fmtNumero(horasItemProj)}h`),
         impactoEsperado: limpar(
-          `Redistribui ${fmtNumero(horasItemProj)}h projetadas na semana sem adiar a entrega de dezembro (${impactoSimulado.resumoDelta}).`,
+          `Redistribui ${fmtNumero(horasItemProj)}h projetadas na semana sem adiar a entrega de ${periodo.atual} (${impactoSimulado.resumoDelta}).`,
         ),
         codigosAfetados: [itemTransferir.codigo],
         mutacoes: mutacoesTroca,
@@ -1145,8 +1154,8 @@ export function gerarParecerAgente(
       const codigos = semDonoDezembro.map((i) => i.codigo).join(', ');
       const pDestino = impactoSimulado.pessoasAfetadas.find((p) => mesmoResponsavelDossie(p.nome, destino.nome));
       const ganhoAlocar = pDestino
-        ? `Sem dono em Dez: ${semDonoDezembro.length} -> 0 · ${destino.nome.split(' ')[0]}: ${fmtNumero(pDestino.horasAntes)}h -> ${fmtNumero(pDestino.horasDepois)}h`
-        : `Sem dono em Dez: ${semDonoDezembro.length} -> 0`;
+        ? `Sem dono em ${periodo.curtoAtual}: ${semDonoDezembro.length} -> 0 · ${destino.nome.split(' ')[0]}: ${fmtNumero(pDestino.horasAntes)}h -> ${fmtNumero(pDestino.horasDepois)}h`
+        : `Sem dono em ${periodo.curtoAtual}: ${semDonoDezembro.length} -> 0`;
 
       recomendacoes.push({
         id: 'rec-alocar-sem-dono',
@@ -1154,10 +1163,10 @@ export function gerarParecerAgente(
         tipoAcao: 'alocar_sem_dono',
         eixoDecisao: 'equilibrio_equipe',
         titulo: limpar(`Atribuir ${codigos} para ${destino.nome}`),
-        problemaCurto: limpar(`${codigos} está prevista para dezembro sem responsável definido e pode travar antes do recesso.`),
+        problemaCurto: limpar(`${codigos} está prevista para ${periodo.atual} sem responsável definido e pode travar ${periodo.antesDoFim}.`),
         ganhoAntesDepois: limpar(ganhoAlocar),
         impactoEsperado: limpar(
-          `Elimina demanda sem responsável em dezembro aproveitando a disponibilidade de ${destino.nome.split(' ')[0]} (${destino.percentualUso}% de uso atual).`,
+          `Elimina demanda sem responsável em ${periodo.atual} aproveitando a disponibilidade de ${destino.nome.split(' ')[0]} (${destino.percentualUso}% de uso atual).`,
         ),
         codigosAfetados: semDonoDezembro.map((i) => i.codigo),
         mutacoes: mutacoesAlocar,
@@ -1186,7 +1195,7 @@ export function gerarParecerAgente(
     {
       const baseData = item.inicio && item.vencimento && item.vencimento >= item.inicio
         ? item.inicio
-        : (item.vencimento ?? '2027-01-04');
+        : (item.vencimento ?? `${periodo.mesSeguinte}-04`);
       const novoInicio = proximoDiaUtil(baseData, parametros.incluirFeriadoRj);
       const novoFim = proximoDiaUtil(somarDiasIsoDossie(novoInicio, 1), parametros.incluirFeriadoRj);
       return {
@@ -1250,33 +1259,33 @@ export function gerarParecerAgente(
 
   // Cruzamento vivo entre Dezembro e Janeiro com horas, compromissos e capacidade
   const saldoJanTexto = janeiro.folgaEntregas > 0
-    ? `Janeiro ainda absorve até ${janeiro.folgaEntregas} ${janeiro.folgaEntregas === 1 ? 'entrega adicional' : 'entregas adicionais'} (${fmtNumero(janeiro.horasProjetadasPlanejadas)}h comprometidas de ${fmtNumero(janeiro.capacidadePlanejavelHoras)}h disponíveis nos ${janeiro.diasUteis} dias úteis).`
-    : `Janeiro já está no teto seguro (${janeiro.entregasPlanejadas} entregas para limite de ${janeiro.limiteSeguroEntregas} em ${janeiro.diasUteis} dias úteis), exigindo triagem rigorosa de novas entradas.`;
+    ? `${periodo.Seguinte} ainda absorve até ${janeiro.folgaEntregas} ${janeiro.folgaEntregas === 1 ? 'entrega adicional' : 'entregas adicionais'} (${fmtNumero(janeiro.horasProjetadasPlanejadas)}h comprometidas de ${fmtNumero(janeiro.capacidadePlanejavelHoras)}h disponíveis nos ${janeiro.diasUteis} dias úteis).`
+    : `${periodo.Seguinte} já está no teto seguro (${janeiro.entregasPlanejadas} entregas para limite de ${janeiro.limiteSeguroEntregas} em ${janeiro.diasUteis} dias úteis), exigindo triagem rigorosa de novas entradas.`;
 
   const cruzamentoDezJan = limpar(
-    `Dezembro concentra ${dezembro.entregasPlanejadas} ${dezembro.entregasPlanejadas === 1 ? 'entrega ativa' : 'entregas ativas'} (${fmtNumero(dezembro.horasProjetadasPlanejadas)}h projetadas contra ${fmtNumero(dezembro.capacidadePlanejavelHoras)}h úteis em ${dezembro.diasUteis} dias úteis${dezembro.compromissosCount > 0 ? `, sendo ${dezembro.compromissosCount} com compromisso firme` : ''}${dezembro.atrasadasCount > 0 ? ` e ${dezembro.atrasadasCount} já vencidas` : ''}). ${saldoJanTexto}`,
+    `${periodo.Atual} concentra ${dezembro.entregasPlanejadas} ${dezembro.entregasPlanejadas === 1 ? 'entrega ativa' : 'entregas ativas'} (${fmtNumero(dezembro.horasProjetadasPlanejadas)}h projetadas contra ${fmtNumero(dezembro.capacidadePlanejavelHoras)}h úteis em ${dezembro.diasUteis} dias úteis${dezembro.compromissosCount > 0 ? `, sendo ${dezembro.compromissosCount} com compromisso firme` : ''}${dezembro.atrasadasCount > 0 ? ` e ${dezembro.atrasadasCount} já vencidas` : ''}). ${saldoJanTexto}`,
   );
 
   let resumoCenario = '';
   if (dezembro.nivel === 'seguro')
   {
     const pluralDez = dezembro.entregasPlanejadas === 1
-      ? 'a entrega ativa de dezembro cabe'
-      : `as ${dezembro.entregasPlanejadas} entregas de dezembro (${fmtNumero(dezembro.horasProjetadasPlanejadas)}h projetadas) cabem`;
+      ? `a entrega ativa de ${periodo.atual} cabe`
+      : `as ${dezembro.entregasPlanejadas} entregas de ${periodo.atual} (${fmtNumero(dezembro.horasProjetadasPlanejadas)}h projetadas) cabem`;
     resumoCenario = limpar(
-      `Plano em zona segura (${dezembro.chanceCumprimentoPct}% de chance de cumprimento): ${pluralDez} nos ${dezembro.diasUteis} dias úteis disponíveis. Em janeiro, há ${janeiro.entregasPlanejadas} ${janeiro.entregasPlanejadas === 1 ? 'entrega planejada' : 'entregas planejadas'} para um teto seguro de ${janeiro.limiteSeguroEntregas} nos ${janeiro.diasUteis} dias úteis.`,
+      `Plano em zona segura (${dezembro.chanceCumprimentoPct}% de chance de cumprimento): ${pluralDez} nos ${dezembro.diasUteis} dias úteis disponíveis. Em ${periodo.seguinte}, há ${janeiro.entregasPlanejadas} ${janeiro.entregasPlanejadas === 1 ? 'entrega planejada' : 'entregas planejadas'} para um teto seguro de ${janeiro.limiteSeguroEntregas} nos ${janeiro.diasUteis} dias úteis.`,
     );
   }
   else if (dezembro.nivel === 'atencao')
   {
     resumoCenario = limpar(
-      `Plano em atenção (${dezembro.chanceCumprimentoPct}% de chance de cumprimento): dezembro soma ${dezembro.entregasPlanejadas} entregas (${fmtNumero(dezembro.horasProjetadasPlanejadas)}h projetadas) para um teto seguro de ${dezembro.limiteSeguroEntregas} em ${dezembro.diasUteis} dias úteis. Reprogramar ${Math.max(1, dezembro.excessoEntregas)} ${dezembro.excessoEntregas === 1 ? 'entrega' : 'entregas'} para janeiro ou pausar frentes paralelas restabelece a margem antes do recesso.`,
+      `Plano em atenção (${dezembro.chanceCumprimentoPct}% de chance de cumprimento): ${periodo.atual} soma ${dezembro.entregasPlanejadas} entregas (${fmtNumero(dezembro.horasProjetadasPlanejadas)}h projetadas) para um teto seguro de ${dezembro.limiteSeguroEntregas} em ${dezembro.diasUteis} dias úteis. Reprogramar ${Math.max(1, dezembro.excessoEntregas)} ${dezembro.excessoEntregas === 1 ? 'entrega' : 'entregas'} para ${periodo.seguinte} ou pausar frentes paralelas restabelece a margem ${periodo.antesDoFim}.`,
     );
   }
   else
   {
     resumoCenario = limpar(
-      `Risco alto de atraso em dezembro (${dezembro.chanceCumprimentoPct}% de chance de entregar tudo): há ${dezembro.entregasPlanejadas} entregas (${fmtNumero(dezembro.horasProjetadasPlanejadas)}h projetadas) disputando ${dezembro.diasUteis} dias úteis, onde cabem com segurança até ${dezembro.limiteSeguroEntregas}. Janeiro dispõe de ${janeiro.diasUteis} dias úteis (teto seguro de ${janeiro.limiteSeguroEntregas} entregas, hoje com ${janeiro.entregasPlanejadas}) para absorver o excedente sem trava contratual.`,
+      `Risco alto de atraso em ${periodo.atual} (${dezembro.chanceCumprimentoPct}% de chance de entregar tudo): há ${dezembro.entregasPlanejadas} entregas (${fmtNumero(dezembro.horasProjetadasPlanejadas)}h projetadas) disputando ${dezembro.diasUteis} dias úteis, onde cabem com segurança até ${dezembro.limiteSeguroEntregas}. ${periodo.Seguinte} dispõe de ${janeiro.diasUteis} dias úteis (teto seguro de ${janeiro.limiteSeguroEntregas} entregas, hoje com ${janeiro.entregasPlanejadas}) para absorver o excedente sem trava contratual.`,
     );
   }
 
@@ -1390,15 +1399,15 @@ export interface PlanoReorganizacao
 }
 
 type MudancasPlano = MutacaoItemRecomendada['mudancas'];
-const ROTULOS_ONDA_PLANO: Record<OndaPlanoDossie, string> = { DEZ: 'Dez/26', VIRADA: 'Virada', MEIO_JAN: 'Meio Jan/27', Q1: '1º TRI/27' };
+const rotuloDaOndaPlano = (periodo: PeriodoDossie, onda: OndaPlanoDossie) => periodo.janelas[onda].rotulo.replace(' (agora)', '');
 
-const ROTULO_CURTO_ONDA: Record<ItemDossie['onda'], string> = {
+const rotuloCurtoOnda = (periodo: PeriodoDossie, onda: ItemDossie['onda']): string => ({
   estabilizacao: 'Base',
-  dezembro: 'Dez',
+  dezembro: periodo.curtoAtual,
   espera: 'Em espera',
-  janeiro: 'Jan',
+  janeiro: periodo.depoisCurto,
   pausado_p2: 'Pausada',
-};
+})[onda];
 
 function ehDiaUtilPlano(iso: string, parametros: ParametrosSimulacao): boolean
 {
@@ -1459,9 +1468,9 @@ function proximoDiaUtilPlano(iso: string, parametros: ParametrosSimulacao): stri
   return atual;
 }
 
-function ultimoDiaUtilDezembro(ano: number, parametros: ParametrosSimulacao): string
+function ultimoDiaUtilDoMes(fimDoMes: string, parametros: ParametrosSimulacao): string
 {
-  let atual = `${ano}-12-31`;
+  let atual = fimDoMes;
   for (let i = 0; i < 31 && !ehDiaUtilPlano(atual, parametros); i++) atual = somarDiasIsoDossie(atual, -1);
   return atual;
 }
@@ -1584,17 +1593,15 @@ export function planejarReorganizacao(
   const equipeBase = dossie.equipe?.length ? dossie.equipe : EQUIPE_PADRAO_DEV;
   const dataRef = dossie.dataReferencia || '2026-12-10';
   const amanha = somarDiasIsoDossie(dataRef, 1);
-  const ano = Number(dataRef.slice(0, 4));
-  const emDezembro = dataRef.slice(5, 7) === '12';
-  const inicioJaneiro = emDezembro ? proximoDiaUtilPlano(`${ano + 1}-01-01`, parametros) : amanha;
-  const fimDezembro = ultimoDiaUtilDezembro(ano, parametros);
+  const periodoPlano = periodoDoDossie({ dataReferencia: dataRef, parametros });
+  const inicioJaneiro = proximoDiaUtilPlano(periodoPlano.inicioSeguinte, parametros);
+  const fimDezembro = ultimoDiaUtilDoMes(periodoPlano.fimAtual, parametros);
   const itensAntes = Object.values(dossie.itens);
-  const inicioJaneiroAno = emDezembro ? ano + 1 : ano;
   const janelasPlano: Array<{ onda: OndaPlanoDossie; inicio: string; fim: string }> = [
-    { onda: 'DEZ', inicio: `${ano}-12-${dataRef.slice(8, 10)}`, fim: `${ano}-12-23` },
-    { onda: 'VIRADA', inicio: `${inicioJaneiroAno - 1}-12-28`, fim: `${inicioJaneiroAno}-01-08` },
-    { onda: 'MEIO_JAN', inicio: `${inicioJaneiroAno}-01-11`, fim: `${inicioJaneiroAno}-01-22` },
-    { onda: 'Q1', inicio: `${inicioJaneiroAno}-01-25`, fim: `${inicioJaneiroAno}-03-31` },
+    { onda: 'DEZ', inicio: dataRef, fim: periodoPlano.janelas.DEZ.fim },
+    { onda: 'VIRADA', ...periodoPlano.janelas.VIRADA },
+    { onda: 'MEIO_JAN', ...periodoPlano.janelas.MEIO_JAN },
+    { onda: 'Q1', ...periodoPlano.janelas.Q1 },
   ];
   const ondaDoItem = (item: ItemDossie): OndaPlanoDossie =>
   {
@@ -1615,14 +1622,14 @@ export function planejarReorganizacao(
     itensAntes.map((i) => (mudancas.has(i.codigo) ? recalcularItemDossie({ ...i, ...mudancas.get(i.codigo) }, parametros, dataRef) : i));
 
   const simularDezembro = (itens: ItemDossie[]): AnaliseMesAgente => simularMes({
-    mesReferencia: `${ano}-12`,
+    mesReferencia: periodoPlano.mesAtual,
     aPartirDeIso: amanha,
     itensDoMes: itens.filter((i) => !itemForaDaCargaAtiva(i) && (i.onda === 'dezembro' || i.onda === 'estabilizacao')),
     dataReferencia: dataRef,
     parametros,
     equipe: equipeBase,
     semente: 20261211,
-    ehDezembro: true,
+    ehDezembro: periodoPlano.viraAno,
   });
 
   const dezembroAntes = simularDezembro(itensAntes);
@@ -1634,10 +1641,11 @@ export function planejarReorganizacao(
     const candidatas = selecionarCandidatasParaJaneiro(
       itensAntes.filter((i) => !itemForaDaCargaAtiva(i) && i.onda === 'dezembro' && !i.compromissoDezembro && !i.bloqueioExterno),
       dezembroAntes.excessoEntregas,
+      periodoPlano,
     );
     for (const c of candidatas)
     {
-      mudar(c.codigo, { onda: 'janeiro', ondaPlanejada: 'VIRADA', motivoAlocacao: 'Movido por teto P85', notaDecisao: 'Movida para a virada para manter dezembro no limite seguro.' });
+      mudar(c.codigo, { onda: 'janeiro', ondaPlanejada: 'VIRADA', motivoAlocacao: 'Movido por teto P85', notaDecisao: 'Movida para a próxima janela para manter o mês atual no limite seguro.' });
     }
 
     const alvos: Array<{ item: ItemDossie; inicioMinimo: string }> = [];
@@ -1670,7 +1678,7 @@ export function planejarReorganizacao(
     for (const i of itensAntes)
     {
       if (itemForaDaCargaAtiva(i) || !ehFuturaEmAndamento(i) || !sobrecarregados.some((p) => mesmoResponsavelDossie(i.responsavel, p.nome))) continue;
-      mudar(i.codigo, { onda: 'pausado_p2', notaDecisao: 'Pausada no plano até concluir as prioridades de dezembro.' });
+      mudar(i.codigo, { onda: 'pausado_p2', notaDecisao: `Pausada no plano até concluir as prioridades de ${periodoPlano.atual}.` });
     }
 
     const movidos = new Set<string>();
@@ -1849,7 +1857,7 @@ export function planejarReorganizacao(
   {
     const janela = janelasPlano[idx]!;
     const dias = contarDiasUteisDossie(janela.inicio, janela.fim, { ...calendarioDe(parametros), considerarRecesso: true });
-    const teto = limiteSeguroNaJanela(dias, parametros, equipeBase, janela.onda === 'DEZ', 20261211 + idx);
+    const teto = limiteSeguroNaJanela(dias, parametros, equipeBase, janela.onda === 'DEZ' && periodoPlano.viraAno, 20261211 + idx);
     const ocupantes = estadoAtual().filter((i) => !itemForaDaCargaAtiva(i) && i.onda !== 'pausado_p2' && ondaDoItem(i) === janela.onda)
       .sort((a, b) => PESO_PRIORIDADE[classificarPrioridade(b)] - PESO_PRIORIDADE[classificarPrioridade(a)] || (b.horasNominais ?? 0) - (a.horasNominais ?? 0));
     while (ocupantes.length > teto)
@@ -1861,7 +1869,7 @@ export function planejarReorganizacao(
       mudar(movel.codigo, {
         onda: 'janeiro', ondaPlanejada: proxima.onda, motivoAlocacao: 'Movido por teto P85',
         ...(datas ? { inicio: datas.inicio, vencimento: datas.vencimento } : { inicio: proxima.inicio }),
-        notaDecisao: `Movida para ${proxima.onda} pelo teto P${parametros.metaConfiancaPct ?? 85} da janela.`,
+        notaDecisao: `Movida para ${rotuloDaOndaPlano(periodoPlano, proxima.onda)} pelo teto P${parametros.metaConfiancaPct ?? 85} da janela.`,
       });
       ocupantes.splice(ocupantes.findIndex((i) => i.codigo === movel.codigo), 1);
     }
@@ -1878,10 +1886,7 @@ export function agendarEmJaneiroDossie(
 {
   const parametros = dossie.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
   const dataRef = dossie.dataReferencia || '2026-12-10';
-  const ano = Number(dataRef.slice(0, 4));
-  const inicioJaneiro = dataRef.slice(5, 7) === '12'
-    ? proximoDiaUtilPlano(`${ano + 1}-01-01`, parametros)
-    : somarDiasIsoDossie(dataRef, 1);
+  const inicioJaneiro = proximoDiaUtilPlano(periodoDoDossie({ dataReferencia: dataRef, parametros }).inicioSeguinte, parametros);
   return agendarEmDiasUteis({
     alvos: itens.map((item) => ({ item: { ...item, onda: 'janeiro' }, inicioMinimo: inicioJaneiro })),
     todos: Object.values(dossie.itens),
@@ -1901,17 +1906,17 @@ export function montarPreviaReorganizacao(
   const parametros = dossie.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
   const equipeBase = dossie.equipe?.length ? dossie.equipe : EQUIPE_PADRAO_DEV;
   const dataRef = dossie.dataReferencia || '2026-12-10';
-  const ano = Number(dataRef.slice(0, 4));
+  const periodo = periodoDoDossie({ dataReferencia: dataRef, parametros });
   const itensAntes = Object.values(dossie.itens);
   const simularDezembro = (itens: ItemDossie[]): AnaliseMesAgente => simularMes({
-    mesReferencia: `${ano}-12`,
+    mesReferencia: periodo.mesAtual,
     aPartirDeIso: somarDiasIsoDossie(dataRef, 1),
     itensDoMes: itens.filter((i) => !itemForaDaCargaAtiva(i) && (i.onda === 'dezembro' || i.onda === 'estabilizacao')),
     dataReferencia: dataRef,
     parametros,
     equipe: equipeBase,
     semente: 20261211,
-    ehDezembro: true,
+    ehDezembro: periodo.viraAno,
   });
 
   const itensDepois = itensAntes.map((i) =>
@@ -1940,16 +1945,16 @@ export function montarPreviaReorganizacao(
 
     if (antes.onda !== depois.onda)
     {
-      partesAntes.push(ROTULO_CURTO_ONDA[antes.onda]);
-      partesDepois.push(ROTULO_CURTO_ONDA[depois.onda]);
+      partesAntes.push(rotuloCurtoOnda(periodo, antes.onda));
+      partesDepois.push(rotuloCurtoOnda(periodo, depois.onda));
       if (depois.onda === 'espera') vaoParaEspera += 1;
       else if (depois.onda === 'pausado_p2') pausadas += 1;
       else mudamDeMes += 1;
     }
     if (antes.ondaPlanejada !== depois.ondaPlanejada && depois.ondaPlanejada)
     {
-      partesAntes.push(antes.ondaPlanejada ? ROTULOS_ONDA_PLANO[antes.ondaPlanejada] : 'Alocação atual');
-      partesDepois.push(ROTULOS_ONDA_PLANO[depois.ondaPlanejada]);
+      partesAntes.push(antes.ondaPlanejada ? rotuloDaOndaPlano(periodo, antes.ondaPlanejada) : 'Alocação atual');
+      partesDepois.push(rotuloDaOndaPlano(periodo, depois.ondaPlanejada));
     }
     if (antes.motivoAlocacao !== depois.motivoAlocacao && depois.motivoAlocacao)
     {
@@ -2080,6 +2085,7 @@ export function gerarDiretrizesPorPessoa(
 {
   const parametros = dossie.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
   const equipeBase = dossie.equipe?.length ? dossie.equipe : EQUIPE_PADRAO_DEV;
+  const periodo = periodoDoDossie(dossie);
   const itens = Object.values(dossie.itens).filter((item) => !itemForaDaCargaAtiva(item));
   const carga = calcularCargaEquipe(itens, equipeBase, parametros);
 
@@ -2104,7 +2110,7 @@ export function gerarDiretrizesPorPessoa(
 
     if (futuras.length)
     {
-      frases.push(`Estancar ${futuras.length} ${futuras.length === 1 ? 'item futuro aberto' : 'itens futuros abertos'} (${codigos(futuras)}) até fechar dezembro.`);
+      frases.push(`Estancar ${futuras.length} ${futuras.length === 1 ? 'item futuro aberto' : 'itens futuros abertos'} (${codigos(futuras)}) até fechar ${periodo.atual}.`);
     }
     if (pessoa.status === 'sobrecarregado')
     {
@@ -2153,6 +2159,7 @@ export function explicarMetodologia(parecer: ParecerAgente, parametros: Parametr
   const { fila, dezembro } = parecer;
   const ritmoDia = fila.tempoMedioAtualDias > 0 ? fila.tarefasSimultaneasAtual / fila.tempoMedioAtualDias : 0;
   const reserva = parametros.reservaSuportePct;
+  const mes = nomeDoMes(dezembro.mesReferencia);
 
   return [
     {
@@ -2172,7 +2179,7 @@ export function explicarMetodologia(parecer: ParecerAgente, parametros: Parametr
       titulo: 'Probabilidade de entrega: por que o teto seguro usa 85% de confiança',
       formula: 'Chance = simulações em que todo o escopo cabe / total de simulações',
       conta: limpar(
-        `Dezembro tem ${dezembro.diasUteis} dias úteis reais (já sem recesso e feriados) e ${reserva}% da capacidade reservada para suporte e imprevistos. `
+        `${mes[0]!.toUpperCase()}${mes.slice(1)} tem ${dezembro.diasUteis} dias úteis reais (já sem recesso e feriados) e ${reserva}% da capacidade reservada para suporte e imprevistos. `
         + `Em 10.000 cenários sorteados a partir do ritmo semanal histórico, a equipe entrega pelo menos ${dezembro.limiteSeguroEntregas} itens em 85% deles; na metade dos cenários chega a ${dezembro.entregasMediana}. `
         + `Com ${dezembro.entregasPlanejadas} entregas planejadas, a chance de cumprir tudo é ${dezembro.chanceCumprimentoPct}%.`,
       ),
@@ -2201,7 +2208,7 @@ export function legendaReguaCarga(parametros: ParametrosSimulacao): Array<{ tipo
 {
   const reserva = parametros.reservaSuportePct;
   return [
-    { tipo: 'dez', rotulo: 'Verde (Dezembro)', texto: 'Trabalho dentro do limite saudável semanal da pessoa.' },
+    { tipo: 'dez', rotulo: 'Verde (Mês atual)', texto: 'Trabalho dentro do limite saudável semanal da pessoa.' },
     { tipo: 'estouro', rotulo: 'Vermelho (Estouro)', texto: 'Horas que passam da linha de corte e aumentam o risco de atraso.' },
     { tipo: 'p2', rotulo: 'Âmbar (Desvio futuro ou espera)', texto: 'Itens de meses futuros ou bloqueados que não deveriam consumir a semana atual.' },
     {

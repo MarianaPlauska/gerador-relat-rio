@@ -1,7 +1,7 @@
-import { janelasDasAncoras } from '../../inteligencia/parserAnotacoesGestao.ts';
 import { classificarPrioridade, limiteSeguroNaJanela, cabeAoResponsavel } from '../agenteDecisao.ts';
 import { dependenciasDoItem as dependenciasBase } from '../dependencias.ts';
-import { calendarioDe, contarDiasUteisDossie, descreverDiaNaoUtilBrRj, somarDiasIsoDossie } from '../parserAvantExpandido.ts';
+import { periodoDoDossie, type BasePeriodo } from '../periodoDossie.ts';
+import { calendarioDe, contarDiasUteisDossie, descreverDiaNaoUtilBrRj } from '../parserAvantExpandido.ts';
 import { ehParaTodos, itemCanceladoOuProrrogado, itemForaDaCargaAtiva, type DossieVivo, type ItemDossie } from '../typesDossie.ts';
 import { PALETA_IMPRESSAO, type CorImpressao } from './cena.ts';
 
@@ -9,12 +9,11 @@ export type OndaExecutiva = 'DEZ' | 'VIRADA' | 'MEIO_JAN' | 'Q1';
 
 export const ORDEM_ONDAS_EXECUTIVAS: OndaExecutiva[] = ['DEZ', 'VIRADA', 'MEIO_JAN', 'Q1'];
 
-export const ROTULOS_ONDA_EXECUTIVA: Record<OndaExecutiva, string> = {
-  DEZ: 'Dez/26 (agora)',
-  VIRADA: 'Virada',
-  MEIO_JAN: 'Meio Jan/27',
-  Q1: '1º TRI/27',
-};
+export function rotulosDasOndas(dossie: BasePeriodo): Record<OndaExecutiva, string>
+{
+  const { DEZ, VIRADA, MEIO_JAN, Q1 } = periodoDoDossie(dossie).janelas;
+  return { DEZ: DEZ.rotulo, VIRADA: VIRADA.rotulo, MEIO_JAN: MEIO_JAN.rotulo, Q1: Q1.rotulo };
+}
 
 export const CORES_ONDA: Record<OndaExecutiva, { cor: CorImpressao; op: number }> = {
   DEZ: { cor: PALETA_IMPRESSAO.seguro, op: 1 },
@@ -39,20 +38,13 @@ export const primeiroNome = (nome: string) => (nome.trim() ? nome.trim().split(/
 
 export function janelasDasOndas(dossie: Pick<DossiePdf, 'dataReferencia' | 'parametros'>): Record<OndaExecutiva, JanelaOnda>
 {
-  const a = janelasDasAncoras(dossie.dataReferencia);
-  let inicioQ1 = somarDiasIsoDossie(a.MEIO_JAN_27.fim, 1);
-  while (new Date(`${inicioQ1}T12:00:00Z`).getUTCDay() !== 1) inicioQ1 = somarDiasIsoDossie(inicioQ1, 1);
+  const { janelas } = periodoDoDossie(dossie);
   const dias = (inicio: string, fim: string) => contarDiasUteisDossie(inicio, fim, {
     ...calendarioDe(dossie.parametros),
     considerarRecesso: true,
   });
-  const montar = (onda: OndaExecutiva, inicio: string, fim: string): JanelaOnda => ({ onda, inicio, fim, diasUteis: dias(inicio, fim) });
-  return {
-    DEZ: montar('DEZ', a.DEZ_IMEDIATO.inicio, a.DEZ_IMEDIATO.fim),
-    VIRADA: montar('VIRADA', a.VIRADA_DEZ_JAN.inicio, a.VIRADA_DEZ_JAN.fim),
-    MEIO_JAN: montar('MEIO_JAN', a.MEIO_JAN_27.inicio, a.MEIO_JAN_27.fim),
-    Q1: montar('Q1', inicioQ1, a.Q1_2027.fim),
-  };
+  const montar = (onda: OndaExecutiva): JanelaOnda => ({ onda, inicio: janelas[onda].inicio, fim: janelas[onda].fim, diasUteis: dias(janelas[onda].inicio, janelas[onda].fim) });
+  return { DEZ: montar('DEZ'), VIRADA: montar('VIRADA'), MEIO_JAN: montar('MEIO_JAN'), Q1: montar('Q1') };
 }
 
 export function ondaExecutivaDoItem(item: ItemDossie, janelas: Record<OndaExecutiva, JanelaOnda>): OndaExecutiva
@@ -107,6 +99,7 @@ export interface ResumoOnda
 export function resumirOndas(dossie: DossiePdf): ResumoOnda[]
 {
   const janelas = janelasDasOndas(dossie);
+  const { viraAno } = periodoDoDossie(dossie);
   const horasSemanaEquipe = dossie.equipe.reduce((s, p) => s + p.horasSemanais, 0);
   const fracao = 1 - dossie.parametros.reservaSuportePct / 100;
   const itens = (dossie.ordemCodigos.length ? dossie.ordemCodigos : Object.keys(dossie.itens))
@@ -127,7 +120,7 @@ export function resumirOndas(dossie: DossiePdf): ResumoOnda[]
       horas,
       capacidadeHoras,
       ocupacaoPct: capacidadeHoras > 0 ? Math.round((horas / capacidadeHoras) * 100) : 0,
-      tetoSeguro: limiteSeguroNaJanela(janela.diasUteis, dossie.parametros, dossie.equipe, onda === 'DEZ', 20261211 + idx),
+      tetoSeguro: limiteSeguroNaJanela(janela.diasUteis, dossie.parametros, dossie.equipe, onda === 'DEZ' && viraAno, 20261211 + idx),
     };
   });
 }

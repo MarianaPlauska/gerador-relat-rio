@@ -7,7 +7,7 @@ import { OPACIDADE_SECUNDARIA, PALETA_IMPRESSAO as P, truncarPorPalavra, type Ce
 import { desenharCena, type FamiliasPdf } from './pdfVetorial/desenharCena.ts';
 import { carregarFontesPdf, registrarFontesPdf, type FontesPdf } from './pdfVetorial/fontesPdf.ts';
 import { cenaMarcaOrbis, graficoCapacidade, graficoGantt, graficoKanban, graficoLinhaTempo } from './pdfVetorial/graficos.ts';
-import { cargaPorPessoaNaJanela, horasProjetadas, janelasDasOndas, ondaExecutivaDoItem, resumirOndas, ROTULOS_ONDA_EXECUTIVA } from './pdfVetorial/ondas.ts';
+import { cargaPorPessoaNaJanela, horasProjetadas, janelasDasOndas, ondaExecutivaDoItem, resumirOndas, rotulosDasOndas } from './pdfVetorial/ondas.ts';
 import { motivoDecisaoPdf, tituloLimpoDemanda } from './guiaDossie.ts';
 import { gerarResumoExecutivoPadrao } from './resumoExecutivo.ts';
 import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, ROTULOS_SITUACAO_ITEM, situacaoDoItem, type AlertaAnotacaoDossie, type DossieVivo, type ItemDossie, type ResumoExecutivoDossie } from './typesDossie.ts';
@@ -324,7 +324,7 @@ export function montarPdfDossie(
     fazer: acaoDe(onda.onda),
     tarefa: `${item.codigo} ${tituloLimpoDemanda(item.titulo)}`,
     prazo: formatarDataBrDossie(item.vencimento).slice(0, 5) || 'Sem data',
-    motivo: motivoDecisaoPdf(item.notaDecisao, onda.onda),
+    motivo: motivoDecisaoPdf(item.notaDecisao, rotulosDasOndas(dossie)[onda.onda], onda.onda === 'DEZ'),
   }))).slice(0, 8);
   const colunasDecisao = [0, 58, 262, 320];
   const cabecalhoDecisao = ['O que fazer', 'Tarefa AVANT', 'Novo prazo', 'Motivo'];
@@ -457,7 +457,7 @@ export function montarPdfDossie(
       bloco.forEach((item, i) => desenharLinha([
         item.codigo,
         tituloLimpoDemanda(item.titulo),
-        ROTULOS_ONDA_EXECUTIVA[ondaExecutivaDoItem(item, janelas)],
+        rotulosDasOndas(dossie)[ondaExecutivaDoItem(item, janelas)],
         item.responsavel.trim() || 'Sem responsável',
         `${fmt(horasProjetadas(item, dossie))} h`,
       ], i + 1));

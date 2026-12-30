@@ -26,6 +26,7 @@
     itemCanceladoOuProrrogado,
     montarDadosResumoExecutivo,
     RESPONSAVEL_TODOS,
+    periodoDoDossie,
     planejarReorganizacao,
     rotuloMesCurto,
     situacaoDoItem,
@@ -49,7 +50,7 @@
   import CenaSvg from '#lib/dossie/CenaSvg.svelte';
   import PainelAnotacoesGestao from '#lib/dossie/PainelAnotacoesGestao.svelte';
   import { analisarAnotacoesGestao } from '#lib/inteligencia/parserAnotacoesGestao.ts';
-  import { janelasDasOndas, ROTULOS_ONDA_EXECUTIVA, type OndaExecutiva } from '#lib/dossie/pdfVetorial/ondas.ts';
+  import { janelasDasOndas, rotulosDasOndas, type OndaExecutiva } from '#lib/dossie/pdfVetorial/ondas.ts';
   import { graficoGantt, graficoLinhaTempo } from '#lib/dossie/pdfVetorial/graficos.ts';
   import type { ResultadoAnotacoes } from '#lib/inteligencia/parserAnotacoesGestao.ts';
   import ParametrosDossie from '#lib/dossie/ParametrosDossie.svelte';
@@ -480,9 +481,9 @@
         onda: 'janeiro',
         ondaPlanejada: 'VIRADA',
         motivoAlocacao: 'Movido por teto P85',
-        notaDecisao: 'Movida para janeiro na mesa de equilíbrio.',
+        notaDecisao: 'Movida para a próxima janela na mesa de equilíbrio.',
       },
-      `${item.codigo} movida para janeiro`,
+      `${item.codigo} movida para a próxima janela`,
     );
   }
 
@@ -492,9 +493,9 @@
       item.codigo,
       {
         onda: 'pausado_p2',
-        notaDecisao: 'Pausada no plano até concluir as prioridades de dezembro.',
+        notaDecisao: `Pausada no plano até concluir as prioridades de ${periodoDoDossie(dossie!).atual}.`,
       },
-      `${item.codigo} pausada até fechar dezembro`,
+      `${item.codigo} pausada até fechar ${periodoDoDossie(dossie!).atual}`,
     );
   }
 
@@ -519,9 +520,9 @@
       ondaPlanejada: onda,
       inicio,
       vencimento: item.vencimento && item.vencimento > inicio ? item.vencimento : inicio,
-      motivoAlocacao: item.compromissoDezembro && onda === 'DEZ' ? 'Compromisso DEZ/26' : 'Realocação manual',
+      motivoAlocacao: item.compromissoDezembro && onda === 'DEZ' ? `Compromisso ${periodoDoDossie(dossie!).selo}` : 'Realocação manual',
     };
-    simularMudancaIndividual(item.codigo, mudancas, `${item.codigo} movido para ${ROTULOS_ONDA_EXECUTIVA[onda]}`);
+    simularMudancaIndividual(item.codigo, mudancas, `${item.codigo} movido para ${rotulosDasOndas(dossie!)[onda]}`);
   }
 
   function importarMudancasDeTexto(texto: string): void
@@ -896,6 +897,8 @@
           {#each itensInativos as item (item.codigo)}
             <CardOnda
               {item}
+              periodo={periodoDoDossie(dossie)}
+              rotulosOnda={rotulosDasOndas(dossie)}
               fatorMargem={dossie.parametros.fatorMargem}
               responsaveis={opcoesResponsaveis}
               aoTrocarResponsavel={trocarResponsavelBloco}

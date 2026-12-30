@@ -45,10 +45,10 @@ describe('guia do dossiê', () =>
 
   it('troca a anotação colada por um motivo curto e preserva os motivos normais', () =>
   {
-    const limpo = 'Realocado para janeiro conforme alinhamento da gestão';
-    expect(motivoDecisaoPdf('Anotação da gestão: "Douglas: DEV-045 (Vacinas) COLOCAR PARA FIM DE JANEIRO".', 'MEIO_JAN')).toBe(limpo);
-    expect(motivoDecisaoPdf('Douglas: DEV-045 (Vacinas) colocar para janeiro', 'MEIO_JAN')).toBe(limpo);
-    expect(motivoDecisaoPdf('Transferida para Rodrigo Cinelli na mesa de capacidade.', 'DEZ')).toBe('Transferida para Rodrigo Cinelli na mesa de capacidade.');
-    expect(motivoDecisaoPdf(undefined, 'VIRADA')).toBe('Planejada para Virada');
+    const limpo = 'Realocado para Meio Jan/27 conforme alinhamento da gestão';
+    expect(motivoDecisaoPdf('Anotação da gestão: "Douglas: DEV-045 (Vacinas) COLOCAR PARA FIM DE JANEIRO".', 'Meio Jan/27', false)).toBe(limpo);
+    expect(motivoDecisaoPdf('Douglas: DEV-045 (Vacinas) colocar para janeiro', 'Meio Jan/27', false)).toBe(limpo);
+    expect(motivoDecisaoPdf('Transferida para Rodrigo Cinelli na mesa de capacidade.', 'Dez/26 (agora)', true)).toBe('Transferida para Rodrigo Cinelli na mesa de capacidade.');
+    expect(motivoDecisaoPdf(undefined, 'Virada', false)).toBe('Planejada para Virada');
   });
 });

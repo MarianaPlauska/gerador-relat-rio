@@ -6,4 +6,5 @@ export * from './exportarPdfDossie.ts';
 export * from './pdfVetorial/exportarPdfResumoExecutivo.ts';
 export { storeDossie, gerarUuidDossie, type EstadoStoreDossie } from './storeDossie.svelte.ts';
 export * from './interpretadorDiretrizes.ts';
+export * from './periodoDossie.ts';
 export * from './dependencias.ts';

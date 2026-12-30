@@ -8,6 +8,7 @@ import {
   type Pessoa,
 } from '@supervisao/core';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
+import { periodoDoDossie, type PeriodoDossie } from './periodoDossie.ts';
 import {
   ehParaTodos,
   PARAMETROS_SIMULACAO_PADRAO,
@@ -599,13 +600,14 @@ function extrairVencimentoContextual(opcoes: {
   const descNorm = semAcento(opcoes.descricaoBruta);
   const sitNorm = semAcento(`${opcoes.statusBruto} ${opcoes.situacaoBruta}`).toLowerCase();
 
-  let compromissoDezembro = /compromisso.*dez\/26|\bdez\/26\b|dezembro\s*(?:de\s*)?2026/i.test(descNorm);
+  const { fimAtual, mesAtual } = periodoDoDossie({ dataReferencia: opcoes.dataReferencia });
+  let compromissoDezembro = mesAtual === '2026-12' && /compromisso.*dez\/26|\bdez\/26\b|dezembro\s*(?:de\s*)?2026/i.test(descNorm);
   let urgenteDezembro = false;
 
   const direto = parseDataParaIso(opcoes.vencimentoColuna, true);
   if (direto)
   {
-    if (direto <= '2026-12-31' && /compromisso|fixada|★|\*/i.test(`${opcoes.vencimentoColuna} ${opcoes.descricaoBruta}`))
+    if (direto <= fimAtual && /compromisso|fixada|★|\*/i.test(`${opcoes.vencimentoColuna} ${opcoes.descricaoBruta}`))
     {
       compromissoDezembro = true;
     }
@@ -617,7 +619,7 @@ function extrairVencimentoContextual(opcoes: {
   const temDataDiaMesNaDescricao = /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/.test(opcoes.descricaoBruta);
   if (sinais.prazo && temDataDiaMesNaDescricao)
   {
-    if (sinais.dataFixada && sinais.prazo <= '2026-12-31') compromissoDezembro = true;
+    if (sinais.dataFixada && sinais.prazo <= fimAtual) compromissoDezembro = true;
     return { vencimento: sinais.prazo, compromissoDezembro, urgenteDezembro };
   }
 
@@ -752,6 +754,7 @@ function detectarVazamentoP2(
   vencimento: string | undefined,
   dataReferencia: string,
   ondaColuna?: string,
+  periodoFim?: string,
 ): boolean
 {
   const ondaNorm = semAcento(ondaColuna ?? '').toLowerCase();
@@ -761,7 +764,8 @@ function detectarVazamentoP2(
   if (ondaFuturaAvant && !vencimento) return true;
   if (!vencimento) return false;
 
-  if (vencimento >= '2027-02-01') return true;
+  if (vencimento > periodoDoDossie({ dataReferencia, parametros: periodoFim ? { periodoFim } : {} }).limite) return true;
+  if (periodoFim) return false;
   const diffDias = Math.round((Date.parse(`${vencimento}T12:00:00Z`) - Date.parse(`${dataReferencia}T12:00:00Z`)) / 86_400_000);
   return diffDias >= 45;
 }
@@ -860,8 +864,10 @@ function classificarOndaInicial(opcoes: {
   vazamentoP2: boolean;
   compromissoDezembro: boolean;
   urgenteDezembro?: boolean;
+  periodo: PeriodoDossie;
 }): OndaDossie
 {
+  const { fimAtual, inicioSeguinte, limite } = opcoes.periodo;
   const explicita = parseOndaExplicita(opcoes.ondaExplicita);
   if (explicita) return explicita;
 
@@ -877,10 +883,10 @@ function classificarOndaInicial(opcoes: {
     return 'estabilizacao';
   }
 
-  // Demandas explicitamente agendadas a partir de fevereiro de 2027 ficam na faixa futura, nao inchando janeiro
+  // Demandas agendadas para depois do período ficam na faixa futura
   if (
-    (opcoes.vencimento && opcoes.vencimento >= '2027-02-01')
-    || (!opcoes.vencimento && opcoes.inicio && opcoes.inicio >= '2027-02-01')
+    (opcoes.vencimento && opcoes.vencimento > limite)
+    || (!opcoes.vencimento && opcoes.inicio && opcoes.inicio > limite)
   )
   {
     return 'pausado_p2';
@@ -889,23 +895,23 @@ function classificarOndaInicial(opcoes: {
   if (
     opcoes.compromissoDezembro
     || opcoes.urgenteDezembro
-    || (opcoes.vencimento && opcoes.vencimento <= '2026-12-31')
+    || (opcoes.vencimento && opcoes.vencimento <= fimAtual)
   )
   {
     return 'dezembro';
   }
 
-  if (opcoes.vencimento && opcoes.vencimento >= '2027-01-01' && opcoes.vencimento <= '2027-01-31')
+  if (opcoes.vencimento && opcoes.vencimento >= inicioSeguinte)
   {
     return 'janeiro';
   }
 
-  if (opcoes.inicio && opcoes.inicio >= '2027-01-01' && opcoes.inicio <= '2027-01-31')
+  if (opcoes.inicio && opcoes.inicio >= inicioSeguinte && opcoes.inicio <= limite)
   {
     return 'janeiro';
   }
 
-  // Sem data futura de janeiro+: demandas ja em execucao, de suporte ou criticas/altas abertas em 2026 pertencem ao ciclo imediato de dezembro
+  // Sem data futura: demandas em execucao, de suporte ou criticas/altas pertencem ao mes atual
   const prioNorm = semAcento(opcoes.prioridade).toLowerCase();
   const modNorm = semAcento(opcoes.modulo).toLowerCase();
   const emAndamentoAgora = estaEmExecucao(opcoes.status, opcoes.situacao);
@@ -1001,6 +1007,8 @@ export function recalcularItemDossie(
       item.situacaoOriginal ?? '',
       item.vencimento,
       dataReferencia,
+      undefined,
+      parametros.periodoFim,
     ),
   );
 
@@ -1081,6 +1089,7 @@ export function parseCsvAvantExpandido(
 {
   const parametros = opcoes.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
   const dataReferencia = opcoes.dataReferencia ?? '2026-12-10';
+  const periodo = periodoDoDossie({ dataReferencia, parametros });
   const prefixoPadrao = (opcoes.prefixo ?? 'DEV').toUpperCase();
   const textoLimpo = csvTexto.replace(/^\uFEFF/, '');
 
@@ -1335,6 +1344,7 @@ export function parseCsvAvantExpandido(
       vazamentoP2,
       compromissoDezembro: prazoCtx.compromissoDezembro,
       urgenteDezembro: prazoCtx.urgenteDezembro,
+      periodo,
     });
 
     const notaRaw = limparTexto(cel(linha, col.nota));
@@ -1451,6 +1461,7 @@ export function converterCardsSnapshotParaItensDossie(
 {
   const parametros = opcoes.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
   const dataReferencia = opcoes.dataReferencia ?? '2026-12-10';
+  const periodo = periodoDoDossie({ dataReferencia, parametros });
   const prefixoPadrao = (opcoes.prefixo ?? 'DEV').toUpperCase();
   const porNumero = new Map<number, ItemDossie>();
 
@@ -1501,11 +1512,11 @@ export function converterCardsSnapshotParaItensDossie(
     );
     const { modulo, referenciaSst } = normalizarModuloEReferencia(card.sistema ?? 'Kitu Sistema', texto, '');
     const compromissoDezembro = Boolean(
-      (card.dataFixada && vencimento && vencimento <= '2026-12-31')
-      || /compromisso.*dez\/26|\bdez\/26\b|dezembro\s*2026/i.test(semAcento(texto)),
+      (card.dataFixada && vencimento && vencimento <= periodo.fimAtual)
+      || (periodo.mesAtual === '2026-12' && /compromisso.*dez\/26|\bdez\/26\b|dezembro\s*2026/i.test(semAcento(texto))),
     );
     const urgenteDezembro = card.situacao === 'atrasado' || card.situacao === 'vence_15_dias';
-    const vazamentoP2 = detectarVazamentoP2(prioridadeOriginal, statusOriginal, situacaoOriginal, vencimento, dataReferencia);
+    const vazamentoP2 = detectarVazamentoP2(prioridadeOriginal, statusOriginal, situacaoOriginal, vencimento, dataReferencia, undefined, parametros.periodoFim);
 
     const titulo = limparTexto(card.titulo) || limparTexto(card.assunto) || `Demanda ${chave.codigo}`;
 
@@ -1522,6 +1533,7 @@ export function converterCardsSnapshotParaItensDossie(
       vazamentoP2,
       compromissoDezembro,
       urgenteDezembro,
+      periodo,
     });
 
     const progressoEtapas = card.etapasTotal && card.etapasConcluidas !== undefined

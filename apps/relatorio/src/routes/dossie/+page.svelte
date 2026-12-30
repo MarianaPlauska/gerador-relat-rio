@@ -1,31 +1,75 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import { agoraLocal } from '@supervisao/core';
   import { carregar } from '#lib/armazenamento.ts';
   import {
+    dataDePartida,
     formatarDataBrDossie,
+    mesCurto,
+    PARAMETROS_SIMULACAO_PADRAO,
+    periodosSugeridos,
+    rotuloDoPeriodo,
+    somarMeses,
     storeDossie,
+    ultimoDiaDoMes,
     type DossieVivo,
   } from '#lib/dossie/index.ts';
-  import { Button, Icon, IconButton, SegmentedControl, SideDrawer } from '#lib/ui/index.ts';
+  import { projetoAtivo } from '#lib/minhasDemandas.ts';
+  import { listarProjetos } from '#lib/shell/contexto.ts';
+  import { Button, Icon, IconButton, Input, SegmentedControl, Select, SideDrawer } from '#lib/ui/index.ts';
+  import { fotosDoProjeto, juntarLeituras } from '#lib/visao.ts';
 
   let dossies = $state<DossieVivo[]>([]);
   let carregando = $state(true);
   let criando = $state(false);
   let filtroSituacao = $state('todos');
   const visiveis = $derived(dossies.filter((d) => filtroSituacao === 'todos' || (d.situacao ?? 'aberto') === filtroSituacao));
-  let gavetaNovo = $state(false);
+  let gavetaNovo = $state(page.url.searchParams.get('novo') === '1');
   let erro = $state<string | undefined>(undefined);
 
-  let tituloNovo = $state('Dossiê Executivo DEV/KITU');
-  let periodoNovo = $state('Dez/26 e Jan/27');
-  let projetoNovo = $state('DEV/KITU');
-  let origemNovo = $state<'baseline' | 'leitura' | 'csv'>('baseline');
+  const dadosLocais = carregar();
+  const hoje = agoraLocal().slice(0, 10);
+  const sugestoes = periodosSugeridos(hoje);
+  const meses = Array.from({ length: 19 }, (_, i) => somarMeses(hoje.slice(0, 7), i - 6)).map((mes) => ({ id: mes, label: mesCurto(mes) }));
+  const datasMarcadas = (page.url.searchParams.get('leituras') ?? '').split(',').filter(Boolean);
+
+  let projetoNovo = $state(page.url.searchParams.get('projeto') || projetoAtivo(dadosLocais));
+  let escolhaPeriodo = $state('virada');
+  let mesDe = $state(hoje.slice(0, 7));
+  let mesAte = $state(somarMeses(hoje.slice(0, 7), 2));
+  let origemEscolhida = $state('');
+  let partidaEscolhida = $state<string | undefined>();
+  let tituloEscrito = $state('');
   let csvTexto = $state('');
   let nomeArquivoCsv = $state('');
-  let dataRefCsv = $state<string | undefined>(undefined);
 
-  const dadosLocais = $derived(carregar());
-  const cardsUltimaFoto = $derived(dadosLocais.fotos.at(-1)?.cards ?? []);
+  const projetos = listarProjetos(dadosLocais, projetoAtivo(dadosLocais)).map((nome) => ({ id: nome, label: nome }));
+  const sugestao = $derived(sugestoes.find((s) => s.id === escolhaPeriodo));
+  const de = $derived(sugestao?.de ?? mesDe);
+  const ate = $derived(sugestao?.ate ?? (mesAte < mesDe ? mesDe : mesAte));
+  const leituras = $derived(fotosDoProjeto(dadosLocais, projetoNovo, true).toSorted((a, b) => b.data.localeCompare(a.data)));
+  const marcadas = $derived(leituras.filter((f) => datasMarcadas.includes(f.data)));
+  const conta = (n: number) => `${n} ${n === 1 ? 'demanda' : 'demandas'}`;
+  const origens = $derived([
+    ...(marcadas.length > 1 ? [{ id: 'marcadas', label: `Registros marcados no Diário (${conta(juntarLeituras(marcadas).length)})` }] : []),
+    ...leituras.slice(0, 12).map((f) => ({ id: f.data, label: `Leitura de ${formatarDataBrDossie(f.data)} (${conta(f.cards?.length ?? 0)})` })),
+    ...(leituras.length > 1 ? [{ id: 'todas', label: `Todas as leituras, a mais recente de cada demanda (${conta(juntarLeituras(leituras).length)})` }] : []),
+    { id: 'csv', label: 'Arquivo CSV do AVANT' },
+    { id: 'baseline', label: 'Base auditada DEV/KITU (Dez/26 e Jan/27)' },
+  ]);
+  const origem = $derived(origens.some((o) => o.id === origemEscolhida)
+    ? origemEscolhida
+    : origens.find((o) => o.id === 'marcadas' || datasMarcadas.includes(o.id))?.id ?? origens[0]!.id);
+  const cardsDaOrigem = $derived(origem === 'marcadas'
+    ? juntarLeituras(marcadas)
+    : origem === 'todas'
+      ? juntarLeituras(leituras)
+      : leituras.find((f) => f.data === origem)?.cards ?? []);
+  const fimPeriodo = $derived(ultimoDiaDoMes(ate));
+  const partida = $derived(partidaEscolhida ?? dataDePartida(de, ate, hoje));
+  const partidaValida = $derived(partida >= `${de}-01` && partida <= fimPeriodo);
+  const tituloSugerido = $derived(`Dossiê ${projetoNovo}, ${rotuloDoPeriodo(de, ate)}`);
 
   $effect(() =>
   {
@@ -52,14 +96,10 @@
 
   async function aoEscolherCsv(evento: Event): Promise<void>
   {
-    const input = evento.currentTarget as HTMLInputElement;
-    const arquivo = input.files?.[0];
+    const arquivo = (evento.currentTarget as HTMLInputElement).files?.[0];
     if (!arquivo) return;
     nomeArquivoCsv = arquivo.name;
-    const matchData = arquivo.name.match(/(\d{4}-\d{2}-\d{2})/);
-    dataRefCsv = matchData ? matchData[1] : undefined;
     csvTexto = await arquivo.text();
-    origemNovo = 'csv';
   }
 
   async function criarDossie(): Promise<void>
@@ -68,21 +108,24 @@
     erro = undefined;
     try
     {
-      const resultado = await storeDossie.criarNovoDossie({
-        titulo: tituloNovo,
-        periodo: periodoNovo,
+      const base = {
+        titulo: tituloEscrito.trim() || tituloSugerido,
+        periodo: rotuloDoPeriodo(de, ate),
         projeto: projetoNovo,
-        ...(origemNovo === 'csv' && dataRefCsv ? { dataReferencia: dataRefCsv } : {}),
-        ...(origemNovo === 'csv' && csvTexto.trim()
-          ? { csvTexto, usarBaselineDevKitu: false }
-          : origemNovo === 'leitura' && cardsUltimaFoto.length > 0
-            ? {
-                cardsSnapshot: cardsUltimaFoto,
-                pessoasProjeto: dadosLocais.pessoas,
-                usarBaselineDevKitu: false,
-              }
-            : { usarBaselineDevKitu: true }),
-      });
+        dataReferencia: partida,
+        parametros: { ...PARAMETROS_SIMULACAO_PADRAO, periodoFim: fimPeriodo },
+        usarBaselineDevKitu: false,
+      };
+      const alvo = projetoNovo.toUpperCase();
+      const resultado = await storeDossie.criarNovoDossie(origem === 'baseline'
+        ? { titulo: tituloEscrito.trim() || 'Dossiê Executivo DEV/KITU', periodo: 'Dez/26 e Jan/27', projeto: 'DEV/KITU', usarBaselineDevKitu: true }
+        : origem === 'csv'
+          ? { ...base, csvTexto }
+          : {
+              ...base,
+              cardsSnapshot: cardsDaOrigem,
+              pessoasProjeto: dadosLocais.pessoas.filter((p) => !p.pastas?.length || p.pastas.some((pasta) => pasta.toUpperCase() === alvo)),
+            });
       gavetaNovo = false;
       await goto(`/dossie/${resultado.dossie.id}`);
     }
@@ -111,10 +154,10 @@
 <main class="pagina-lista">
   <header class="cabecalho-pagina">
     <div>
-      <h1>Dossiê Executivo Vivo</h1>
+      <h1>Dossiês</h1>
     </div>
     <Button variant="primary" onclick={() => (gavetaNovo = true)}>
-      Novo Dossiê Executivo
+      Novo dossiê
     </Button>
   </header>
 
@@ -187,7 +230,7 @@
   {/if}
 </main>
 
-<SideDrawer bind:open={gavetaNovo} title="Novo Dossiê Executivo">
+<SideDrawer bind:open={gavetaNovo} title="Novo dossiê">
   <form
     class="form-novo"
     onsubmit={(e) =>
@@ -196,49 +239,26 @@
       void criarDossie();
     }}
   >
-    <label class="campo-form">
-      <span>Título do dossiê</span>
-      <input type="text" bind:value={tituloNovo} required />
-    </label>
+    <Select label="Projeto" bind:value={projetoNovo} options={projetos} disabled={origem === 'baseline'} />
 
-    <label class="campo-form">
-      <span>Projeto</span>
-      <input type="text" bind:value={projetoNovo} required />
-    </label>
+    {#if origem !== 'baseline'}
+      <Select
+        label="Período"
+        bind:value={escolhaPeriodo}
+        options={[...sugestoes.map((s) => ({ id: s.id, label: s.rotulo })), { id: 'meses', label: 'Escolher os meses' }]}
+        aomudar={() => (partidaEscolhida = undefined)}
+      />
+      {#if escolhaPeriodo === 'meses'}
+        <div class="par-meses">
+          <Select label="De" bind:value={mesDe} options={meses} aomudar={() => (partidaEscolhida = undefined)} />
+          <Select label="Até" value={ate} options={meses.filter((m) => m.id >= mesDe)} aomudar={(mes) => { mesAte = mes; partidaEscolhida = undefined; }} />
+        </div>
+      {/if}
+    {/if}
 
-    <label class="campo-form">
-      <span>Período de referência</span>
-      <input type="text" bind:value={periodoNovo} required />
-    </label>
+    <Select label="De onde vêm as demandas" value={origem} options={origens} aomudar={(id) => (origemEscolhida = id)} />
 
-    <fieldset class="grupo-origem">
-      <legend>Origem dos dados</legend>
-
-      <label class="opcao-radio">
-        <input type="radio" name="origem" value="baseline" bind:group={origemNovo} />
-        <span>Base auditada DEV/KITU (Dez/26 e Jan/27, pronta para simulação)</span>
-      </label>
-
-      <label class="opcao-radio">
-        <input
-          type="radio"
-          name="origem"
-          value="leitura"
-          bind:group={origemNovo}
-          disabled={cardsUltimaFoto.length === 0}
-        />
-        <span>
-          Leitura atual do projeto no OrbisOS ({cardsUltimaFoto.length} demandas na última foto)
-        </span>
-      </label>
-
-      <label class="opcao-radio">
-        <input type="radio" name="origem" value="csv" bind:group={origemNovo} />
-        <span>Importar CSV expandido do AVANT</span>
-      </label>
-    </fieldset>
-
-    {#if origemNovo === 'csv'}
+    {#if origem === 'csv'}
       <label class="campo-form">
         <span>Arquivo CSV (.csv)</span>
         <input type="file" accept=".csv,.txt" onchange={aoEscolherCsv} />
@@ -248,13 +268,31 @@
       </label>
     {/if}
 
+    {#if origem !== 'baseline'}
+      <Input
+        label="Calcular a partir de"
+        type="date"
+        value={partida}
+        min={`${de}-01`}
+        max={fimPeriodo}
+        hint="Os dias livres contam deste dia até o fim do período."
+        error={partidaValida ? '' : 'Escolha um dia dentro do período.'}
+        aodigitar={(data) => (partidaEscolhida = data)}
+      />
+    {/if}
+    <Input label="Título" bind:value={tituloEscrito} placeholder={origem === 'baseline' ? 'Dossiê Executivo DEV/KITU' : tituloSugerido} />
+
+    {#if erro}
+      <p class="mensagem-erro" role="alert">{erro}</p>
+    {/if}
+
     <div class="rodape-form">
       <Button variant="ghost" onclick={() => (gavetaNovo = false)}>Cancelar</Button>
       <Button
         variant="primary"
         type="submit"
         loading={criando}
-        disabled={origemNovo === 'csv' && !csvTexto.trim()}
+        disabled={origem === 'baseline' ? false : !partidaValida || (origem === 'csv' && !csvTexto.trim())}
       >
         Criar e abrir
       </Button>
@@ -445,51 +483,11 @@
     color: var(--color-muted);
   }
 
-  .campo-form input[type='text']
+  .par-meses
   {
-    height: var(--size-control);
-    padding: 0 var(--space-8);
-    background: var(--color-field);
-    color: var(--color-ink);
-    border: 1px solid var(--color-line-strong);
-    border-radius: var(--radius-control);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-ui);
-  }
-
-  .campo-form input:focus-visible
-  {
-    outline: none;
-    box-shadow: var(--shadow-focus);
-  }
-
-  .grupo-origem
-  {
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-control);
-    padding: var(--space-12);
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
-  }
-
-  .grupo-origem legend
-  {
-    padding: 0 var(--space-4);
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    color: var(--color-muted);
-  }
-
-  .opcao-radio
-  {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-8);
-    font-size: var(--font-size-ui);
-    color: var(--color-ink);
-    cursor: pointer;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-12);
   }
 
   .hint-arquivo

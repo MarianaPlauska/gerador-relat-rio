@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { analisarAnotacoesGestao, ROTULOS_JANELA, type ResultadoAnotacoes, type TipoAlertaAnotacao } from '../inteligencia/parserAnotacoesGestao.ts';
+  import { analisarAnotacoesGestao, rotulosDasJanelas, type ResultadoAnotacoes, type TipoAlertaAnotacao } from '../inteligencia/parserAnotacoesGestao.ts';
   import { Button } from '../ui/index.ts';
+  import { periodoDoDossie } from './periodoDossie.ts';
   import { storeDossie } from './storeDossie.svelte.ts';
   import type { DossieVivo } from './typesDossie.ts';
 
@@ -18,6 +19,7 @@
 
   let estimativas = $state<Record<string, number>>({});
 
+  const rotulos = $derived(rotulosDasJanelas(dossie));
   const texto = $derived(dossie.narrativaExecutiva.anotacoesGestao ?? '');
   const resultado = $derived(texto.trim() ? analisarAnotacoesGestao(texto, dossie, { estimativasHoras: estimativas }) : undefined);
   const daAnotacao = $derived(resultado?.movimentos.filter((m) => m.origem === 'anotacao') ?? []);
@@ -25,14 +27,14 @@
   const aplicaveis = $derived(resultado?.movimentos.filter((m) => dossie.itens[m.codigo] && Object.keys(m.mudancas).length) ?? []);
   const foraDoDossie = $derived(daAnotacao.filter((m) => !dossie.itens[m.codigo]));
 
-  const ROTULO_ALERTA: Record<TipoAlertaAnotacao, string> = {
-    choque_contratual: 'Compromisso DEZ/26',
+  const ROTULO_ALERTA: Record<TipoAlertaAnotacao, string> = $derived({
+    choque_contratual: `Compromisso ${periodoDoDossie(dossie).selo}`,
     escopo_mvp: 'Versão mínima ou completa',
     bloqueio_externo: 'Dependência de terceiro',
     deslocamento_capacidade: 'Ocupação acima de 85%',
     pausa_p2: 'Pausar prazo futuro',
     card_fora_do_dossie: 'Fora do dossiê',
-  };
+  });
   const fmt = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
   const flagsTexto = (m: { codigo: string }) =>
   {
@@ -84,7 +86,7 @@
           {#if m.acao === 'concluir'}
             <span class="mono janela muda">Concluída</span>
           {:else}
-            <span class="mono janela" class:muda={m.moveu}>{ROTULOS_JANELA[m.antes]} -> <strong>{ROTULOS_JANELA[m.depois]}</strong></span>
+            <span class="mono janela" class:muda={m.moveu}>{rotulos[m.antes]} -> <strong>{rotulos[m.depois]}</strong></span>
           {/if}
           <span class="meta">
             {m.responsavel ? m.responsavel.split(' ')[0] : 'Sem dono'}{m.origemDono === 'dossie' ? ' (do AVANT)' : ''}
@@ -100,7 +102,7 @@
         <li>
           <span class="mono">{m.codigo}</span>
           <span class="titulo">{m.titulo}</span>
-          <span class="mono janela muda">{ROTULOS_JANELA[m.antes]} -> <strong>{ROTULOS_JANELA[m.depois]}</strong></span>
+          <span class="mono janela muda">{rotulos[m.antes]} -> <strong>{rotulos[m.depois]}</strong></span>
           <span class="meta">Sugestão para caber: {m.motivo}</span>
         </li>
       {/each}

@@ -26,11 +26,12 @@ import {
   primeiroNome,
   problemaDeData,
   resumirOndas,
-  ROTULOS_ONDA_EXECUTIVA,
+  rotulosDasOndas,
   terceiroDoItem,
   type DossiePdf,
   type OndaExecutiva,
 } from './ondas.ts';
+import { periodoDoDossie } from '../periodoDossie.ts';
 
 const fmt = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const dataLocal = (iso: string) => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
@@ -306,7 +307,7 @@ export function graficoLinhaTempo(dossie: DossiePdf, largura = 770): Cena
     const j = janelas[onda];
     const x0 = x(j.inicio < inicio ? inicio : j.inicio);
     const x1 = x(somarDiasIsoDossie(j.fim, 1));
-    const rotuloOnda = truncarTexto(ROTULOS_ONDA_EXECUTIVA[onda], Math.max(8, x1 - x0 - 8), 6.8, 'bold');
+    const rotuloOnda = truncarTexto(rotulosDasOndas(dossie)[onda], Math.max(8, x1 - x0 - 8), 6.8, 'bold');
     const larguraRotulo = estimarLargura(rotuloOnda, 6.8, 'bold');
     prims.push({ t: 'rect', x: x0, y: 22, w: Math.max(1, x1 - x0), h: 12, fill: CORES_ONDA[onda].cor, op: 0.22 * CORES_ONDA[onda].op + 0.1 });
     if (x1 - x0 >= larguraRotulo + 8) prims.push(texto(x0 + Math.max(4, (x1 - x0 - larguraRotulo) / 2), 30.5, rotuloOnda, 6.8, { peso: 'bold' }));
@@ -424,7 +425,7 @@ export function graficoGantt(dossie: DossiePdf, largura = 770, linhasPorPagina =
         const r = resumo.find((g) => g.onda === l.onda)!;
         prims.push({ t: 'rect', x: 0, y, w: largura, h: alturaGrupo, fill: P.estrutura, op: 0.3 });
         prims.push({ t: 'rect', x: 0, y, w: 3, h: alturaGrupo, fill: CORES_ONDA[l.onda].cor, op: CORES_ONDA[l.onda].op });
-        prims.push(texto(8, y + 11, `${ROTULOS_ONDA_EXECUTIVA[l.onda]}${l.continua ? ' (continuação)' : ''} · ${r.itens.length} ${r.itens.length === 1 ? 'demanda' : 'demandas'} · ${fmt(r.horas)} h`, 7.8, { peso: 'bold' }));
+        prims.push(texto(8, y + 11, `${rotulosDasOndas(dossie)[l.onda]}${l.continua ? ' (continuação)' : ''} · ${r.itens.length} ${r.itens.length === 1 ? 'demanda' : 'demandas'} · ${fmt(r.horas)} h`, 7.8, { peso: 'bold' }));
         y += alturaGrupo;
         continue;
       }
@@ -510,7 +511,7 @@ export function graficoKanban(dossie: DossiePdf, largura = 770, altura = 470): C
     const corOcup: CorImpressao = r.ocupacaoPct > 100 || r.itens.length > r.tetoSeguro ? P.estouro : r.ocupacaoPct >= 85 ? P.atencao : P.seguro;
     prims.push({ t: 'rect', x: x0, y: 0, w: colW, h: alturaCabecalho, fill: P.fundo, stroke: P.estrutura, sw: 0.75 });
     prims.push({ t: 'rect', x: x0, y: 0, w: colW, h: 3, fill: CORES_ONDA[r.onda].cor, op: CORES_ONDA[r.onda].op });
-    prims.push(texto(x0 + 8, 16, ROTULOS_ONDA_EXECUTIVA[r.onda], 9.6, { peso: 'bold' }));
+    prims.push(texto(x0 + 8, 16, rotulosDasOndas(dossie)[r.onda], 9.6, { peso: 'bold' }));
     prims.push(texto(x0 + 8, 27, `${ddmm(r.janela.inicio)} a ${ddmm(r.janela.fim)} · ${r.janela.diasUteis} dias úteis`, 7, { op: OPACIDADE_SECUNDARIA }));
     prims.push(texto(x0 + 8, 38, `Teto seguro: ${r.tetoSeguro} · Planejado: ${r.itens.length}`, 7.6, { peso: 'bold', cor: r.itens.length > r.tetoSeguro ? P.estouro : P.tinta }));
     prims.push(texto(x0 + 8, 48, `Ocupação: ${r.ocupacaoPct}% (${fmt(r.horas)} h de ${fmt(r.capacidadeHoras)} h)`, 7, { cor: corOcup }));
@@ -526,7 +527,7 @@ export function graficoKanban(dossie: DossiePdf, largura = 770, altura = 470): C
       quebrarTexto(item.titulo, colW - 16, 7.8, 2).forEach((linha, l) => prims.push(texto(x0 + 9, y + 23 + l * 9.4, linha, 7.8)));
 
       const selos: Array<{ rotulo: string; cor: CorImpressao }> = [];
-      if (item.compromissoDezembro) selos.push({ rotulo: 'DEZ/26', cor: ondaExecutivaDoItem(item, janelas) === 'DEZ' ? P.tinta : P.estouro });
+      if (item.compromissoDezembro) selos.push({ rotulo: periodoDoDossie(dossie).selo, cor: ondaExecutivaDoItem(item, janelas) === 'DEZ' ? P.tinta : P.estouro });
       const terceiro = terceiroDoItem(item);
       if (terceiro) selos.push({ rotulo: `Dep. ${terceiro}`, cor: P.atencao });
       let xs = x0 + 9;
@@ -559,7 +560,7 @@ export function graficoKanban(dossie: DossiePdf, largura = 770, altura = 470): C
     prims.push(texto(xl + 7, altura + 11, rotulo, 7.2));
     xl += estimarLargura(rotulo, 7.2) + 22;
   }
-  prims.push(texto(xl + 10, altura + 11, 'Selo DEZ/26 em vermelho: compromisso contratual fora de dezembro.', 7.2, { op: OPACIDADE_SECUNDARIA }));
+  prims.push(texto(xl + 10, altura + 11, `Selo ${periodoDoDossie(dossie).selo} em vermelho: compromisso contratual fora de ${periodoDoDossie(dossie).atual}.`, 7.2, { op: OPACIDADE_SECUNDARIA }));
 
   return { id: 'kanban', titulo: 'Kanban executivo por onda', largura, altura: altura + 16, prims };
 }

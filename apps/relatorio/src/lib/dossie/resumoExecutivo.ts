@@ -1,5 +1,6 @@
 import { classificarPrioridade } from './agenteDecisao.ts';
-import { cargaPorPessoaNaJanela, horasProjetadas, janelasDasOndas, resumirOndas, ROTULOS_ONDA_EXECUTIVA, ondaExecutivaDoItem } from './pdfVetorial/ondas.ts';
+import { cargaPorPessoaNaJanela, horasProjetadas, janelasDasOndas, resumirOndas, rotulosDasOndas, ondaExecutivaDoItem } from './pdfVetorial/ondas.ts';
+import { periodoDoDossie } from './periodoDossie.ts';
 import { formatarDataBrDossie } from './parserAvantExpandido.ts';
 import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, type DossieVivo, type ItemDossie, type ResumoExecutivoDossie } from './typesDossie.ts';
 import { gerarParecerAgente } from './agenteDecisao.ts';
@@ -45,10 +46,10 @@ export interface DadosResumoExecutivo
 const semTracos = (texto: string) => texto.replace(/[—–]/g, '-').replace(/\s+/g, ' ').trim();
 const rotuloResponsavel = (item: ItemDossie) => item.responsavel?.trim() || 'Sem responsável';
 
-function motivoDoItem(item: ItemDossie): string
+function motivoDoItem(item: ItemDossie, dossie: DossieVivo): string
 {
   if (item.bloqueioExterno) return `Aguardando terceiro: ${item.bloqueioExterno}`;
-  if (item.compromissoDezembro) return 'Compromisso confirmado para dezembro';
+  if (item.compromissoDezembro) return `Compromisso confirmado para ${periodoDoDossie(dossie).atual}`;
   if (item.motivoAlocacao) return item.motivoAlocacao;
   if (item.onda === 'pausado_p2') return 'Pausada até a próxima janela';
   if (item.onda === 'espera') return 'Aguardando desbloqueio externo';
@@ -65,7 +66,7 @@ function linha(item: ItemDossie, dossie: DossieVivo): LinhaResumoExecutivo
     responsavel: rotuloResponsavel(item),
     esforco: horasProjetadas(item, dossie),
     situacao: item.bloqueioExterno ? 'Bloqueada' : item.onda === 'pausado_p2' ? 'Pausada' : 'Planejada',
-    motivo: semTracos(motivoDoItem(item)),
+    motivo: semTracos(motivoDoItem(item, dossie)),
   };
 }
 
@@ -90,7 +91,7 @@ export function gerarResumoExecutivoPadrao(
   for (const item of Object.values(dossie.itens))
   {
     if (itemForaDaCargaAtiva(item)) continue;
-    if (item.compromissoDezembro) confirmacoes.add(`${item.codigo}: confirmar compromisso de dezembro e data de entrega.`);
+    if (item.compromissoDezembro) confirmacoes.add(`${item.codigo}: confirmar compromisso de ${periodoDoDossie(dossie).atual} e data de entrega.`);
     if (item.bloqueioExterno) confirmacoes.add(`${item.codigo}: confirmar responsável externo e data limite do bloqueio.`);
     if (item.horasNominais && item.horasNominais >= 16 && !item.compromissoDezembro)
     {
@@ -148,7 +149,7 @@ export function montarDadosResumoExecutivo(
   };
   const todasOndas = new Map(ondas.map((onda) => [onda.onda, onda]));
   const proximasOndas = (['VIRADA', 'MEIO_JAN', 'Q1'] as const).map((id) => ({
-    onda: ROTULOS_ONDA_EXECUTIVA[id],
+    onda: rotulosDasOndas(dossie)[id],
     janela: mapaJanelas[id] ?? 'Sem janela definida',
     itens: (todasOndas.get(id)?.itens ?? []).filter((item) => item.onda !== 'espera' && item.onda !== 'pausado_p2').map((item) => linha(item, dossie)),
   }));
@@ -177,12 +178,12 @@ export function montarDadosResumoExecutivo(
   };
 }
 
-export function motivoAlocacaoExecutivo(item: ItemDossie): string
+export function motivoAlocacaoExecutivo(item: ItemDossie, dossie: DossieVivo): string
 {
-  return semTracos(motivoDoItem(item));
+  return semTracos(motivoDoItem(item, dossie));
 }
 
 export function ondaExecutivaExecutivo(item: ItemDossie, dossie: DossieVivo): string
 {
-  return ROTULOS_ONDA_EXECUTIVA[ondaExecutivaDoItem(item, janelasDasOndas(dossie))];
+  return rotulosDasOndas(dossie)[ondaExecutivaDoItem(item, janelasDasOndas(dossie))];
 }

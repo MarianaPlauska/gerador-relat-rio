@@ -16,6 +16,7 @@
     aoAlternarMarca,
     aoLimparMarcados,
     aoEmitir,
+    aoMontarDossie,
     aoApagar,
     cardsDe,
     totaisDe,
@@ -28,6 +29,7 @@
     aoAlternarMarca: (id: string) => void;
     aoLimparMarcados: () => void;
     aoEmitir: (ids: string[]) => void;
+    aoMontarDossie: (ids: string[]) => void;
     aoApagar: (id: string) => void;
     cardsDe: (registro: RegistroPainel) => CardSnapshot[];
     totaisDe: (registro: RegistroPainel) => TotaisPainel;
@@ -105,6 +107,7 @@
     <div class="marcados">
       <b>{marcados.length} {marcados.length === 1 ? 'registro marcado' : 'registros marcados'}</b>
       <Button variant="primary" onclick={() => aoEmitir(marcados)}>Gerar relatório</Button>
+      <Button onclick={() => aoMontarDossie(marcados)}>Montar dossiê</Button>
       <Button variant="ghost" onclick={aoLimparMarcados}>Limpar</Button>
     </div>
   {/if}

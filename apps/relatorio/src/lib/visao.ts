@@ -32,6 +32,17 @@ export function fotosDoProjeto(dados: Dados, projeto = projetoAtivo(dados), some
   return dados.fotos.filter((f) => (f.cards?.length ?? 0) > 0);
 }
 
+// a leitura mais recente de cada demanda, para quando o Diário foi montado em partes
+export function juntarLeituras(fotos: Snapshot[]): CardSnapshot[]
+{
+  const porCodigo = new Map<string, CardSnapshot>();
+  for (const foto of fotos.toSorted((a, b) => a.data.localeCompare(b.data)))
+  {
+    for (const card of foto.cards ?? []) porCodigo.set(card.codigo, card);
+  }
+  return [...porCodigo.values()];
+}
+
 export function fotoAteSemana(dados: Dados, sexta: string): Snapshot | undefined
 {
   return fotosDoProjeto(dados).filter((f) => f.data <= sexta).sort((a, b) => a.data.localeCompare(b.data)).at(-1);

@@ -16,6 +16,8 @@ export interface ParametrosSimulacao
   usarRecessoInformado?: boolean;
   recessoInicio?: string;
   recessoFim?: string;
+  // último dia do período escolhido; sem ele vale o mês da data base e o seguinte
+  periodoFim?: string;
 }
 
 export interface ItemDossie
