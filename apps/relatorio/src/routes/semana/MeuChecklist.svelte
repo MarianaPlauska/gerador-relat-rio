@@ -1,14 +1,17 @@
 <script lang="ts">
+  import { prefersReducedMotion } from 'svelte/motion';
+  import { slide } from 'svelte/transition';
   import { agoraLocal, estaConcluido, segundaDaSemana, somarDias, type CardSnapshot } from '@supervisao/core';
   import type { Dados, GovernancaSemana, IntercorrenciaSemana, SlotDiario } from '#lib/armazenamento.ts';
+  import type { DadosOrbis } from '#lib/demandas/crudDemandas.ts';
   import { pessoaPeloNome } from '#lib/minhasDemandas.ts';
   import { lerSessao } from '#lib/sessao.ts';
   import { dataCurta } from '#lib/semana.ts';
   import { slotsAtivos } from '#lib/semana/matrizSemana.ts';
   import { avaliarSemanaPesada, ehCritico } from '#lib/semana/acordos.ts';
-  import { desfazerMudanca, foraDaSemana, moverParaSemana, tirarDaSemana, type Desfazer } from '#lib/semana/checklistSemana.ts';
+  import { concluidaNaSemana, concluirDemanda, desfazerMudanca, foraDaSemana, moverParaSemana, reabrirDemanda, tirarDaSemana, voltarParaSemana, type Desfazer } from '#lib/semana/checklistSemana.ts';
   import { configDe } from '#lib/fluxo/motorFluxo.ts';
-  import { Button, Icon, IconButton, Input, MetricBar, Select } from '#lib/ui/index.ts';
+  import { Button, Icon, IconButton, Input, MetricBar, Select, Tabs } from '#lib/ui/index.ts';
   import { horasDaDemanda, nomeDoDono } from '#lib/visao.ts';
 
   let {
@@ -49,12 +52,24 @@
     return !!primeiroNome && dono.includes(primeiroNome);
   }
 
-  const tarefas = $derived((foto?.cards ?? []).filter((card) => daPessoa(card) && !foraDaSemana(gov, card.codigo) && !/cancel/.test((card.statusCard ?? '').toLowerCase())));
+  function peso(card: CardSnapshot): number
+  {
+    if (ehCritico(card)) return 0;
+    if (/alta/i.test(card.prioridadeCard ?? '')) return 1;
+    return /baixa/i.test(card.prioridadeCard ?? '') ? 3 : 2;
+  }
+
+  const prazoDe = (card: CardSnapshot) => (gov.prazoAssumido?.[card.codigo] || card.vencimento || card.previsao || '').slice(0, 10);
+
+  const minhas = $derived((foto?.cards ?? []).filter((card) => daPessoa(card) && !/cancel/.test((card.statusCard ?? '').toLowerCase())));
+  const concluidas = $derived(minhas.filter((card) => concluidaNaSemana(gov, card, semana)));
+  const fora = $derived(minhas.filter((card) => !concluidaNaSemana(gov, card, semana) && !estaConcluido(card) && foraDaSemana(gov, card.codigo)));
+  const pendentes = $derived(minhas
+    .filter((card) => !concluidaNaSemana(gov, card, semana) && !estaConcluido(card) && !foraDaSemana(gov, card.codigo))
+    .sort((a, b) => peso(a) - peso(b) || (prazoDe(a) || '9999').localeCompare(prazoDe(b) || '9999') || a.codigo.localeCompare(b.codigo)));
   const intercorrencias = $derived((gov.intercorrencias ?? []).filter((item) => item.pessoa === NOME));
   const horasInter = $derived(intercorrencias.reduce((soma, item) => soma + (item.horas || 0), 0));
-  const horasPlanejadas = $derived(tarefas
-    .filter((card) => !gov.checklistFeito?.[card.codigo] && !estaConcluido(card))
-    .reduce((soma, card) => soma + horasDaDemanda(card), 0));
+  const horasPlanejadas = $derived(pendentes.reduce((soma, card) => soma + horasDaDemanda(card), 0));
   const usado = $derived(Math.round((horasPlanejadas + horasInter) * 10) / 10);
 
   let descricao = $state('');
@@ -73,20 +88,22 @@
     gravar();
   }
 
-  function prazoDe(card: CardSnapshot): string
+  function detalheDe(card: CardSnapshot): string
   {
-    const prazo = (gov.prazoAssumido?.[card.codigo] || card.vencimento || card.previsao || '').slice(0, 10);
-    return prazo ? dataCurta(prazo) : 'sem prazo';
+    const prazo = prazoDe(card);
+    const horas = horasDaDemanda(card);
+    return [
+      /normal/i.test(card.prioridadeCard ?? '') ? '' : card.prioridadeCard,
+      prazo && `${prazo < hoje ? 'venceu' : 'até'} ${dataCurta(prazo)}`,
+      horas > 0 && `${horas.toLocaleString('pt-BR')}h`,
+    ].filter(Boolean).join(' · ');
   }
 
-  function alternar(codigo: string)
+  function motivoFora(card: CardSnapshot): string
   {
-    const g = garantir();
-    const feito = { ...g.checklistFeito };
-    if (feito[codigo]) delete feito[codigo];
-    else feito[codigo] = agoraLocal();
-    g.checklistFeito = feito;
-    publicar();
+    if (gov.saiuDaMeta?.[card.codigo]?.motivo === 'tirado_do_checklist') return 'Apagada desta semana';
+    const prazo = gov.prazoAssumido?.[card.codigo] ?? '';
+    return prazo && segundaDaSemana(prazo) !== semana ? `Movida para a semana de ${dataCurta(segundaDaSemana(prazo))}` : 'Movida para outra semana';
   }
 
   function alternarAcao(slot: SlotDiario)
@@ -123,35 +140,75 @@
     publicar();
     descricao = '';
     horasTexto = '';
+    registrando = false;
   }
 
-  const pendentes = $derived(tarefas.filter((card) => !gov.checklistFeito?.[card.codigo] && !estaConcluido(card)));
   // semana que já passou não recebe demanda
   const semanasDestino = $derived([-7, 7, 14, 21, 28].map((dias) => somarDias(semana, dias)).filter((data) => data >= segundaDaSemana(hoje)));
   let destinoEscolhido = $state('');
   const destino = $derived(semanasDestino.includes(destinoEscolhido) ? destinoEscolhido : semanasDestino.find((data) => data > semana) ?? '');
-  let mudanca = $state<{ texto: string; copia: Desfazer } | undefined>();
+  let aba = $state('abertas');
+  let mostrarTodas = $state(false);
+  let opcoesAbertas = $state(false);
+  let registrando = $state(false);
+  const NA_ENTRADA = 6;
+  const visiveis = $derived(mostrarTodas ? pendentes : pendentes.slice(0, NA_ENTRADA));
+  const saida = $derived({ duration: prefersReducedMotion.current ? 0 : 260, delay: prefersReducedMotion.current ? 0 : 160 });
+
+  // o aviso de uma demanda some sozinho; o de várias fica até a próxima ação, para dar tempo de desfazer
+  let mudanca = $state.raw<{ texto: string; varias: boolean; voltar: () => void } | undefined>();
+  $effect(() =>
+  {
+    if (!mudanca || mudanca.varias) return;
+    const relogio = setTimeout(() => { mudanca = undefined; }, 6000);
+    return () => clearTimeout(relogio);
+  });
+
+  function avisar(texto: string, codigos: string[], voltar: () => void)
+  {
+    mudanca = { texto, varias: codigos.length > 1, voltar };
+    opcoesAbertas = false;
+    publicar();
+  }
+
+  const devolver = (copia: Desfazer) => () => desfazerMudanca(dados, copia);
 
   const contar = (codigos: string[]) => (codigos.length === 1 ? codigos[0] : `${codigos.length} demandas`);
+
+  function concluir(codigo: string)
+  {
+    if (!foto) return;
+    avisar(`${codigo} concluída.`, [codigo], concluirDemanda(dados as DadosOrbis, semana, foto, codigo, NOME, agoraLocal()));
+  }
+
+  function reabrir(codigo: string)
+  {
+    if (!foto) return;
+    reabrirDemanda(dados as DadosOrbis, semana, foto, codigo, NOME, agoraLocal());
+    mudanca = undefined;
+    publicar();
+  }
 
   function tirar(codigos: string[])
   {
     const copia = tirarDaSemana(dados, semana, codigos, agoraLocal());
-    mudanca = { texto: `${contar(codigos)} fora da semana de ${dataCurta(semana)}.`, copia };
-    publicar();
+    avisar(codigos.length === 1 ? `${codigos[0]} apagada desta semana.` : `${codigos.length} demandas apagadas desta semana.`, codigos, devolver(copia));
   }
 
   function mover(codigos: string[])
   {
     const copia = moverParaSemana(dados, semana, destino, codigos, agoraLocal());
-    mudanca = { texto: `${contar(codigos)} na semana de ${dataCurta(destino)}.`, copia };
-    publicar();
+    avisar(`${contar(codigos)} na semana de ${dataCurta(destino)}.`, codigos, devolver(copia));
+  }
+
+  function voltar(codigo: string)
+  {
+    avisar(`${codigo} voltou para esta semana.`, [codigo], devolver(voltarParaSemana(dados, semana, [codigo])));
   }
 
   function desfazer()
   {
-    if (!mudanca) return;
-    desfazerMudanca(dados, mudanca.copia);
+    mudanca?.voltar();
     mudanca = undefined;
     publicar();
   }
@@ -171,7 +228,7 @@
           titulo: card.titulo || card.assunto || 'Sem título',
           etapa: card.etapaAtual,
           projeto,
-          dia: (gov.prazoAssumido?.[card.codigo] || card.vencimento || card.previsao || '').slice(0, 10) || undefined,
+          dia: prazoDe(card) || undefined,
           prioridade: card.prioridadeCard,
         })),
         ...intercorrencias.map((item) => ({
@@ -250,24 +307,48 @@
   }
 </script>
 
+{#snippet texto(card: CardSnapshot, detalhe: string)}
+  <span class="texto">
+    <span class="titulo">{card.titulo || card.assunto || 'Sem título'}</span>
+    <span class="meta"><span class="codigo">{card.codigo}</span>{detalhe ? ` · ${detalhe}` : ''}</span>
+  </span>
+{/snippet}
+
 <section class="checklist" aria-label={`Checklist de ${NOME}`}>
   <header>
-    <h2>Meu checklist</h2>
-    <p>{NOME} · {dataCurta(semana)} a {dataCurta(sexta)}</p>
-    {#if primeiroNome === 'mariana'}
-    <div class="sunfy">
-      <Button type="button" variant="ghost" size="compact" disabled={enviando || (!pendentes.length && !intercorrencias.length)} onclick={enviarSunfy}>
-        {enviando ? 'Enviando' : 'Enviar para SunFy'}
-      </Button>
-      {#if avisoSunfy}<span class="aviso" role="status">{avisoSunfy}</span>{/if}
+    <div>
+      <h2>Meu checklist</h2>
+      <p>{dataCurta(semana)} a {dataCurta(sexta)}</p>
     </div>
-    {/if}
+    <IconButton variant="ghost" label="Opções da semana" expanded={opcoesAbertas} onclick={() => { opcoesAbertas = !opcoesAbertas; }}>
+      {#snippet icon()}<Icon name="more" />{/snippet}
+    </IconButton>
   </header>
-  <MetricBar label="Planejado + intercorrências / capacidade útil" used={usado} capacity={capacidade} />
+
+  {#if opcoesAbertas}
+    <div class="opcoes">
+      {#if destino}
+        <Select
+          label="Mover para"
+          value={destino}
+          options={semanasDestino.map((data) => ({ id: data, label: `Semana de ${dataCurta(data)}` }))}
+          aomudar={(valor) => { destinoEscolhido = valor; }}
+        />
+        <Button type="button" variant="secondary" disabled={!pendentes.length} onclick={() => mover(pendentes.map((card) => card.codigo))}>Mover abertas</Button>
+      {/if}
+      <Button type="button" variant="secondary" disabled={!pendentes.length} onclick={() => tirar(pendentes.map((card) => card.codigo))}>Limpar semana</Button>
+      {#if primeiroNome === 'mariana'}
+        <Button type="button" variant="ghost" disabled={enviando || (!pendentes.length && !intercorrencias.length)} onclick={enviarSunfy}>
+          {enviando ? 'Enviando' : 'Enviar para SunFy'}
+        </Button>
+        {#if avisoSunfy || avisoSinal}<p class="aviso" role="status">{avisoSunfy || avisoSinal}</p>{/if}
+      {/if}
+    </div>
+  {/if}
+
+  <MetricBar label="Carga da semana" used={usado} capacity={capacidade} />
   {#if semanaPesada.pesada}
-    <p class="pesada" role="status">Semana pesada: {semanaPesada.motivos.join(', ')}.{#if primeiroNome === 'mariana' && avisoSinal} {avisoSinal}{/if}</p>
-  {:else if primeiroNome === 'mariana' && avisoSinal}
-    <p class="aviso" role="status">{avisoSinal}</p>
+    <p class="pesada" role="status">Semana pesada: {semanaPesada.motivos.join(', ')}.</p>
   {/if}
 
   {#if acoesDoDia.length}
@@ -291,75 +372,115 @@
     </section>
   {/if}
 
-  {#if pendentes.length}
-    <div class="lote">
-      {#if destino}
-        <Select
-          label="Mover para"
-          value={destino}
-          options={semanasDestino.map((data) => ({ id: data, label: `Semana de ${dataCurta(data)}` }))}
-          aomudar={(valor) => { destinoEscolhido = valor; }}
-        />
-        <Button type="button" variant="secondary" onclick={() => mover(pendentes.map((card) => card.codigo))}>Mover abertas</Button>
-      {/if}
-      <Button type="button" variant="ghost" onclick={() => tirar(pendentes.map((card) => card.codigo))}>Limpar semana</Button>
+  <Tabs
+    label="Situação das demandas"
+    bind:value={aba}
+    items={[
+      { id: 'abertas', label: 'Abertas', count: pendentes.length },
+      { id: 'concluidas', label: 'Concluídas', count: concluidas.length },
+      { id: 'fora', label: 'Fora da semana', count: fora.length },
+    ]}
+  />
+
+  {#if aba === 'abertas'}
+    <ul>
+      {#each visiveis as card (card.codigo)}
+        <li class="aberta" out:slide={saida}>
+          <label>
+            <input type="checkbox" aria-label={`Concluir ${card.codigo}`} onchange={() => concluir(card.codigo)} />
+            {@render texto(card, detalheDe(card))}
+          </label>
+          <div class="fim">
+            {#if destino}
+              <IconButton variant="ghost" label={`Mover ${card.codigo} para a semana de ${dataCurta(destino)}`} onclick={() => mover([card.codigo])}>
+                {#snippet icon()}<Icon name={destino < semana ? 'arrowLeft' : 'arrowRight'} />{/snippet}
+              </IconButton>
+            {/if}
+            <IconButton variant="ghost" label={`Apagar ${card.codigo} desta semana`} onclick={() => tirar([card.codigo])}>
+              {#snippet icon()}<Icon name="trash" />{/snippet}
+            </IconButton>
+          </div>
+        </li>
+      {:else}
+        <li class="vazio">{minhas.length ? 'Nada aberto nesta semana.' : 'Nenhuma demanda no seu nome nesta semana.'}</li>
+      {/each}
+    </ul>
+    {#if pendentes.length > NA_ENTRADA}
+      <div>
+        <Button type="button" variant="ghost" size="compact" onclick={() => { mostrarTodas = !mostrarTodas; }}>
+          {mostrarTodas ? 'Mostrar menos' : `Mostrar mais ${pendentes.length - NA_ENTRADA}`}
+        </Button>
+      </div>
+    {/if}
+  {:else if aba === 'concluidas'}
+    <ul>
+      {#each concluidas as card (card.codigo)}
+        <li class="concluida">
+          {@render texto(card, `concluída em ${dataCurta((gov.checklistFeito?.[card.codigo] || card.concluidoEm || '').slice(0, 10))}`)}
+          <div class="fim">
+            <IconButton variant="ghost" label={`Reabrir ${card.codigo}`} onclick={() => reabrir(card.codigo)}>
+              {#snippet icon()}<Icon name="undo" />{/snippet}
+            </IconButton>
+          </div>
+        </li>
+      {:else}
+        <li class="vazio">Nada concluído nesta semana.</li>
+      {/each}
+    </ul>
+  {:else}
+    <ul>
+      {#each fora as card (card.codigo)}
+        <li>
+          {@render texto(card, motivoFora(card))}
+          <div class="fim">
+            <IconButton variant="ghost" label={`Voltar ${card.codigo} para esta semana`} onclick={() => voltar(card.codigo)}>
+              {#snippet icon()}<Icon name="undo" />{/snippet}
+            </IconButton>
+          </div>
+        </li>
+      {:else}
+        <li class="vazio">Nada apagado ou movido nesta semana.</li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#if intercorrencias.length}
+    <section class="dia" aria-label="Intercorrências">
+      <h3>Intercorrências</h3>
+      <ul>
+        {#each intercorrencias as item (item.id)}
+          <li>
+            <span class="texto">{item.descricao} · {item.horas.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}h</span>
+            <div class="fim">
+              <IconButton variant="ghost" label={`Apagar intercorrência ${item.descricao}`} onclick={() => remover(item.id)}>
+                {#snippet icon()}<Icon name="trash" />{/snippet}
+              </IconButton>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
+  {#if registrando}
+    <form class="linha" onsubmit={registrar}>
+      <Input label="Intercorrência" bind:value={descricao} placeholder="Suporte cliente X" />
+      <Input label="Horas" type="number" min="0" step="0.5" bind:value={horasTexto} placeholder="1,5" />
+      <Button type="submit" variant="secondary" disabled={!descricao.trim() || !(horasDe(horasTexto) > 0)}>Registrar</Button>
+      <Button type="button" variant="ghost" onclick={() => { registrando = false; }}>Cancelar</Button>
+    </form>
+  {:else}
+    <div>
+      <Button type="button" variant="ghost" size="compact" onclick={() => { registrando = true; }}><Icon name="plus" /> Intercorrência</Button>
     </div>
   {/if}
+
   {#if mudanca}
     <div class="mudanca" role="status">
       <span>{mudanca.texto}</span>
       <Button type="button" variant="ghost" size="compact" onclick={desfazer}>Desfazer</Button>
     </div>
   {/if}
-
-  {#if tarefas.length}
-    <ul>
-      {#each tarefas as card (card.codigo)}
-        {@const feito = !!gov.checklistFeito?.[card.codigo] || estaConcluido(card)}
-        <li>
-          <label>
-            <input type="checkbox" checked={feito} onchange={() => alternar(card.codigo)} />
-            <span>
-              <strong>{card.codigo}</strong>
-              {card.titulo || card.assunto || 'Sem título'}
-            </span>
-          </label>
-          <div class="fim">
-            <span class="meta">{horasDaDemanda(card)}h · {prazoDe(card)} · {card.prioridadeCard || 'sem prioridade'}</span>
-            {#if !feito}
-              {#if destino}
-                <IconButton variant="ghost" label={`Mover ${card.codigo} para a semana de ${dataCurta(destino)}`} onclick={() => mover([card.codigo])}>
-                  {#snippet icon()}<Icon name={destino < semana ? 'arrowLeft' : 'arrowRight'} />{/snippet}
-                </IconButton>
-              {/if}
-              <IconButton variant="ghost" label={`Apagar ${card.codigo} desta semana`} onclick={() => tirar([card.codigo])}>
-                {#snippet icon()}<Icon name="trash" />{/snippet}
-              </IconButton>
-            {/if}
-          </div>
-        </li>
-      {/each}
-    </ul>
-  {:else}
-    <p class="vazio">Nenhuma demanda no seu nome nesta semana.</p>
-  {/if}
-
-  {#if intercorrencias.length}
-    <ul class="imprevistos">
-      {#each intercorrencias as item (item.id)}
-        <li>
-          <span>{item.descricao} · {item.horas.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}h</span>
-          <Button type="button" variant="ghost" size="compact" onclick={() => remover(item.id)}>Tirar</Button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-
-  <form class="linha" onsubmit={registrar}>
-    <Input label="Intercorrência" bind:value={descricao} placeholder="Suporte cliente X" />
-    <Input label="Horas" type="number" min="0" step="0.5" bind:value={horasTexto} placeholder="1,5" />
-    <Button type="submit" variant="secondary" size="compact" disabled={!descricao.trim() || !(horasDe(horasTexto) > 0)}>Registrar intercorrência</Button>
-  </form>
 </section>
 
 <style>
@@ -370,8 +491,19 @@
   }
   header
   {
-    display: grid;
-    gap: var(--space-4);
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: var(--space-8);
+  }
+  .opcoes
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-8);
+    padding-bottom: var(--space-12);
+    border-bottom: 1px solid var(--color-line);
   }
   h2, p, span
   {
@@ -391,15 +523,9 @@
     color: var(--color-muted);
     font-size: var(--font-size-sm);
   }
-  .sunfy
-  {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-8);
-  }
   .aviso
   {
+    flex-basis: 100%;
     color: var(--color-muted);
     font-size: var(--font-size-sm);
     font-variant-numeric: tabular-nums;
@@ -442,7 +568,6 @@
   li
   {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-8);
@@ -453,27 +578,55 @@
   {
     display: flex;
     align-items: center;
-    gap: var(--space-8);
+    gap: var(--space-12);
     min-width: 0;
+    cursor: pointer;
+  }
+  input[type='checkbox']
+  {
+    flex: none;
+    width: calc(var(--space-16) + var(--space-4));
+    height: calc(var(--space-16) + var(--space-4));
+    margin: 0;
+    accent-color: var(--color-accent);
+    cursor: pointer;
+  }
+  .texto
+  {
+    display: grid;
+    flex: 1;
+    gap: var(--space-4);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .meta { font-variant-numeric: tabular-nums; }
+  .checklist :global([role='tab'][aria-selected='false']),
+  .checklist :global([role='tab'] span) { color: var(--color-muted); }
+  .codigo { color: inherit; font-size: inherit; }
+  .aberta:has(input:checked) .titulo,
+  .concluida .titulo
+  {
+    color: var(--color-muted);
+    text-decoration: line-through;
   }
   strong
   {
     font-family: var(--font-mono);
     font-weight: 500;
   }
-  .lote
-  {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: var(--space-8);
-  }
   .mudanca
   {
+    position: fixed;
+    right: var(--space-16);
+    bottom: calc(var(--space-48) + var(--space-8));
+    z-index: var(--z-status);
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-8);
+    padding: var(--space-4) var(--space-4) var(--space-4) var(--space-12);
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-canvas);
   }
   .fim
   {
@@ -483,10 +636,11 @@
     gap: var(--space-4);
     margin-left: auto;
   }
-  li > label { flex: 1 1 16rem; }
+  li > label { flex: 1; }
   @media (width <= 640px)
   {
-    .fim :global(button) { width: var(--space-40); height: var(--space-40); }
+    .fim :global(button), header :global(button) { width: var(--space-40); height: var(--space-40); }
+    .checklist :global([role='tab']) { min-height: var(--space-40); padding: 0 var(--space-8); }
   }
   .linha
   {
