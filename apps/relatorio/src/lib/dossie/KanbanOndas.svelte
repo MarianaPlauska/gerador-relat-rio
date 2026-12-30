@@ -2,7 +2,7 @@
   import { resumirOndas, rotulosDasOndas, type OndaExecutiva } from './pdfVetorial/ondas.ts';
   import CardOnda from './CardOnda.svelte';
   import { periodoDoDossie } from './periodoDossie.ts';
-  import type { DossieVivo, ItemDossie, NivelComplexidade, NivelPrioridade, SituacaoItemDossie } from './typesDossie.ts';
+  import { situacaoDoItem, type DossieVivo, type ItemDossie, type NivelComplexidade, type NivelPrioridade, type SituacaoItemDossie } from './typesDossie.ts';
 
   let {
     dossie,
@@ -26,12 +26,16 @@
     consulta?: string;
   } = $props();
 
-  const resumo = $derived(resumirOndas($state.snapshot(dossie) as DossieVivo));
   const rotulosOnda = $derived(rotulosDasOndas(dossie));
   const periodo = $derived(periodoDoDossie(dossie));
+  // coluna que começa depois do fim do período escolhido só aparece quando tem demanda
+  const resumo = $derived(resumirOndas($state.snapshot(dossie) as DossieVivo)
+    .filter((c) => c.itens.length || !dossie.parametros.periodoFim || c.janela.inicio <= periodo.limite));
   const termo = $derived(consulta.trim().toLocaleLowerCase('pt-BR'));
   let arrastando = $state<ItemDossie | undefined>();
   let sobre = $state<OndaExecutiva | undefined>();
+  let abertas = $state<Partial<Record<OndaExecutiva, boolean>>>({});
+  const LIMITE = 8;
 
   function soltar(onda: OndaExecutiva, origem: OndaExecutiva | undefined): void
   {
@@ -46,6 +50,9 @@
 
 <section class="kanban-ondas" aria-label="Alocação por janela de entrega">
   {#each resumo as coluna (coluna.onda)}
+    {@const visiveis = coluna.itens.filter(visivel)}
+    {@const mostrar = termo || abertas[coluna.onda] || visiveis.length <= LIMITE + 1 ? visiveis : visiveis.slice(0, LIMITE)}
+    {@const abertasNaOnda = coluna.itens.filter((i) => situacaoDoItem(i) !== 'concluida').length}
     <section
       class="coluna-onda"
       class:alvo={arrastando && sobre === coluna.onda}
@@ -55,10 +62,16 @@
     >
       <header class="cabecalho-onda">
         <h2>{rotulosOnda[coluna.onda]}</h2>
-        <p>{coluna.janela.diasUteis ? `${coluna.janela.diasUteis} d.u. · ${coluna.ocupacaoPct}% · teto ${coluna.tetoSeguro}` : 'Sem dia útil'}</p>
+        {#if coluna.janela.diasUteis}
+          <p>{coluna.janela.diasUteis} {coluna.janela.diasUteis === 1 ? 'dia útil' : 'dias úteis'}, {coluna.ocupacaoPct}% ocupados</p>
+          <p class:acima={abertasNaOnda > coluna.tetoSeguro}>{abertasNaOnda} {abertasNaOnda === 1 ? 'demanda' : 'demandas'}, cabem {coluna.tetoSeguro} com folga</p>
+        {:else}
+          <p>Sem dia útil</p>
+          <p class:acima={abertasNaOnda > 0}>{abertasNaOnda} {abertasNaOnda === 1 ? 'demanda' : 'demandas'}</p>
+        {/if}
       </header>
       <ul class="lista-cards">
-        {#each coluna.itens.filter(visivel) as item (item.codigo)}
+        {#each mostrar as item (item.codigo)}
           <CardOnda
             {item}
             {periodo}
@@ -78,6 +91,11 @@
           <li class="vazio">Sem demandas.</li>
         {/each}
       </ul>
+      {#if mostrar.length < visiveis.length || (abertas[coluna.onda] && !termo)}
+        <button type="button" class="mais" onclick={() => (abertas[coluna.onda] = !abertas[coluna.onda])}>
+          {abertas[coluna.onda] ? 'Mostrar menos' : `Mostrar mais ${visiveis.length - mostrar.length}`}
+        </button>
+      {/if}
     </section>
   {/each}
 </section>
@@ -86,8 +104,9 @@
   .kanban-ondas
   {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-12);
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--space-24);
     width: 100%;
     min-width: 0;
   }
@@ -106,7 +125,7 @@
 
   .cabecalho-onda
   {
-    padding: 0 var(--space-8) var(--space-8) calc(var(--space-8) + var(--size-filete));
+    padding: 0 0 var(--space-8);
     border-bottom: 1px solid var(--color-line-strong);
   }
 
@@ -122,12 +141,30 @@
   .cabecalho-onda p
   {
     margin: var(--space-4) 0 0;
-    font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-label);
     font-variant-numeric: tabular-nums;
     color: var(--color-muted);
-    white-space: nowrap;
   }
+
+  .cabecalho-onda p + p { margin-top: 0; }
+  .cabecalho-onda .acima { color: var(--color-warn); }
+
+  .mais
+  {
+    min-height: var(--space-40);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-label);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  .mais:hover { color: var(--color-ink); }
 
   .lista-cards
   {
@@ -140,20 +177,19 @@
 
   .vazio
   {
-    padding: var(--space-8);
+    padding: var(--space-12) 0;
     font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    color: var(--color-faint);
+    font-size: var(--font-size-label);
+    color: var(--color-muted);
   }
 
   @media (width <= 1024px)
   {
-    .kanban-ondas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kanban-ondas { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
   @media (width <= 640px)
   {
     .kanban-ondas { grid-template-columns: 1fr; }
-    .cabecalho-onda p { white-space: normal; }
   }
 </style>

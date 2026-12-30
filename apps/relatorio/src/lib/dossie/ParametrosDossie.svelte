@@ -9,7 +9,7 @@
   {
     parametros: ParametrosSimulacao;
     dataReferencia: string;
-    metricas: string;
+    metricas: string[];
     desabilitado?: boolean;
     aoMudar: (parcial: Partial<ParametrosSimulacao>) => void;
     aoMudarData: (data: string) => void;
@@ -26,7 +26,7 @@
   };
   const dataBr = (iso: string) => iso.length >= 10 ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : iso;
   const resumo = $derived(
-    `Base ${dataBr(dataReferencia)} · ${parametros.usarRecessoInformado && parametros.recessoInicio && parametros.recessoFim ? `Recesso ${dataBr(parametros.recessoInicio)} a ${dataBr(parametros.recessoFim)}` : RESUMO_RECESSO[parametros.regime]} · Suporte ${parametros.reservaSuportePct}% · WIP ${parametros.limiteSimultaneasPorPessoa} · P${parametros.metaConfiancaPct ?? 85}`,
+    `Base ${dataBr(dataReferencia)} · ${parametros.usarRecessoInformado && parametros.recessoInicio && parametros.recessoFim ? `Recesso ${dataBr(parametros.recessoInicio)} a ${dataBr(parametros.recessoFim)}` : RESUMO_RECESSO[parametros.regime]} · Suporte ${parametros.reservaSuportePct}% · Até ${parametros.limiteSimultaneasPorPessoa} frentes por pessoa · Confiança de ${parametros.metaConfiancaPct ?? 85}%`,
   );
 
   const REGIMES: RegimeCalendario[] = ['recesso_24_31', 'sem_24_25_31', 'so_natal', 'recesso_21_31'];
@@ -60,11 +60,11 @@
 
 <section class="parametros-dossie" aria-label="Parâmetros da simulação">
   <div class="faixa-resumo">
-    <p class="sem-impressao">{resumo}</p>
-    <p class="metricas">{metricas}</p>
-    <button type="button" class="sem-impressao" aria-expanded={painelAberto} onclick={() => (painelAberto = !painelAberto)}>Ajustar parâmetros</button>
+    {#each metricas as metrica (metrica)}<p>{metrica}</p>{/each}
+    <button type="button" class="sem-impressao" aria-expanded={painelAberto} onclick={() => (painelAberto = !painelAberto)}>{painelAberto ? 'Fechar ajustes' : 'Ajustar a conta'}</button>
   </div>
   {#if painelAberto}
+  <p class="tecnico sem-impressao">{resumo}</p>
   <div class="grade-controles sem-impressao">
     <label class="bloco-controle">
       <span class="rotulo-controle">Data base</span>
@@ -100,7 +100,7 @@
     {/if}
 
     <label class="bloco-controle">
-      <span class="rotulo-controle">Reserva suporte (%)</span>
+      <span class="rotulo-controle">Reserva para suporte (%)</span>
       <input
         class="campo-select"
         type="number"
@@ -115,7 +115,7 @@
     </label>
 
     <label class="bloco-controle">
-      <span class="rotulo-controle">WIP máx/pessoa</span>
+      <span class="rotulo-controle">Frentes por pessoa</span>
       <select class="campo-select" value={parametros.limiteSimultaneasPorPessoa} disabled={desabilitado} onchange={aoTrocarWip}>
         {#each [1, 2, 3, 4] as limite (limite)}<option value={limite}>{limite}</option>{/each}
       </select>
@@ -123,12 +123,12 @@
     </label>
 
     <label class="bloco-controle">
-      <span class="rotulo-controle">Meta confiança</span>
+      <span class="rotulo-controle">Confiança da conta</span>
       <select class="campo-select" value={parametros.metaConfiancaPct ?? 85} disabled={desabilitado} onchange={(e) => aoMudar({ metaConfiancaPct: Number((e.currentTarget as HTMLSelectElement).value) as 50 | 85 })}>
-        <option value="85">P85</option>
-        <option value="50">P50</option>
+        <option value="85">85%, com folga</option>
+        <option value="50">50%, sem folga</option>
       </select>
-      <span class="efeito">P85 segura mais folga. P50 é o meio.</span>
+      <span class="efeito">Quanto maior, menos entregas cabem.</span>
     </label>
   </div>
   {/if}
@@ -145,8 +145,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-8) var(--space-12);
-    min-height: var(--space-32);
+    gap: var(--space-4) var(--space-24);
+    min-height: var(--size-control);
   }
 
   .faixa-resumo p
@@ -154,15 +154,16 @@
     margin: 0;
     min-width: 0;
     font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-ui);
+    font-variant-numeric: tabular-nums;
     color: var(--color-ink);
   }
 
-  .faixa-resumo .metricas
+  .tecnico
   {
-    padding-left: var(--space-12);
-    border-left: 1px solid var(--color-line-strong);
-    font-variant-numeric: tabular-nums;
+    margin: 0 0 var(--space-12);
+    color: var(--color-muted);
+    font-size: var(--font-size-label);
   }
 
   .faixa-resumo button
@@ -170,10 +171,12 @@
     padding: 0;
     border: 0;
     background: transparent;
+    min-height: var(--size-control);
     color: var(--color-muted);
     font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    font-weight: 600;
+    font-size: var(--font-size-label);
+    text-decoration: underline;
+    text-underline-offset: 3px;
     cursor: pointer;
   }
 
@@ -248,6 +251,5 @@
   @media print
   {
     .sem-impressao { display: none; }
-    .faixa-resumo .metricas { padding-left: 0; border-left: 0; }
   }
 </style>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { nomesTotais, type CardSnapshot, type RegistroPainel, type TotaisPainel } from '@supervisao/core';
-  import { dataCurta } from '#lib/semana.ts';
+  import { dataCurta, dataMedia } from '#lib/semana.ts';
   import Button from '#lib/ui/Button.svelte';
   import Field from '#lib/ui/Field.svelte';
   import Icon from '#lib/ui/Icon.svelte';
@@ -10,6 +10,7 @@
 
   let {
     projeto,
+    podeGerar = true,
     busca = $bindable(),
     registros,
     marcados,
@@ -18,11 +19,13 @@
     aoEmitir,
     aoMontarDossie,
     aoApagar,
+    demandasSoDeles,
     cardsDe,
     totaisDe,
     aoSalvar,
   }: {
     projeto: string;
+    podeGerar?: boolean;
     busca: string;
     registros: RegistroPainel[];
     marcados: string[];
@@ -30,13 +33,18 @@
     aoLimparMarcados: () => void;
     aoEmitir: (ids: string[]) => void;
     aoMontarDossie: (ids: string[]) => void;
-    aoApagar: (id: string) => void;
+    aoApagar: (ids: string[], comLeitura: boolean) => void;
+    demandasSoDeles: (ids: string[]) => number;
     cardsDe: (registro: RegistroPainel) => CardSnapshot[];
     totaisDe: (registro: RegistroPainel) => TotaisPainel;
     aoSalvar: (registro: RegistroPainel, totais: TotaisPainel) => void;
   } = $props();
 
   let editando = $state<RegistroPainel | null>(null);
+  let apagando = $state<string[]>([]);
+  let emLote = $state(false);
+  let comLeitura = $state(false);
+  const usados = $derived(marcados.length ? marcados : registros.slice(0, 1).map((r) => r.id));
   let numeros = $state<TotaisPainel>({});
   let chaveNova = $state('');
   let parte = $state('registro');
@@ -44,6 +52,19 @@
   let cardAberto = $state<string | null>(null);
   const chavesConhecidas = Object.keys(nomesTotais) as (keyof TotaisPainel)[];
   const chavesLivres = $derived(chavesConhecidas.filter((chave) => numeros[chave] === undefined));
+
+  function pedirApagar(ids: string[], lote = false)
+  {
+    apagando = ids;
+    emLote = lote;
+    comLeitura = false;
+  }
+
+  function confirmarApagar()
+  {
+    aoApagar(apagando, comLeitura);
+    apagando = [];
+  }
 
   function copiar<T>(valor: T): T
   {
@@ -94,21 +115,53 @@
   }
 </script>
 
+{#snippet confirmacao()}
+  {@const demandas = demandasSoDeles(apagando)}
+  <div class="confirmar" role="alertdialog" aria-label="Confirmar exclusão">
+    <p>{apagando.length === 1 ? 'Apagar este registro?' : `Apagar ${apagando.length} registros?`} Não dá para desfazer.</p>
+    {#if demandas}
+      <label>
+        <input type="checkbox" bind:checked={comLeitura} />
+        Apagar também {demandas === 1 ? 'a demanda lida' : `as ${demandas} demandas lidas`} {apagando.length === 1 ? 'nesse dia' : 'nesses dias'}, que hoje {demandas === 1 ? 'aparece' : 'aparecem'} na Semana e nos relatórios.
+      </label>
+    {/if}
+    <div>
+      <Button variant="danger" onclick={confirmarApagar}>Apagar</Button>
+      <Button variant="ghost" onclick={() => (apagando = [])}>Cancelar</Button>
+    </div>
+  </div>
+{/snippet}
+
 <div class="lista">
   <header>
-    <div>
-      <span class="etiqueta">Histórico do projeto</span>
-      <h2>Diário <span class="maquina">{projeto}</span></h2>
-    </div>
-    <input class="ui-control" bind:value={busca} aria-label="Buscar no diário" placeholder="Buscar por data, motivo ou card" />
+    <h2>Registros de {projeto}</h2>
+    {#if registros.length > 5 || busca}
+      <input class="ui-control" type="search" bind:value={busca} aria-label="Buscar no diário" placeholder="Buscar por data, nome ou código" />
+    {/if}
   </header>
 
-  {#if marcados.length}
-    <div class="marcados">
-      <b>{marcados.length} {marcados.length === 1 ? 'registro marcado' : 'registros marcados'}</b>
-      <Button variant="primary" onclick={() => aoEmitir(marcados)}>Gerar relatório</Button>
-      <Button onclick={() => aoMontarDossie(marcados)}>Montar dossiê</Button>
-      <Button variant="ghost" onclick={aoLimparMarcados}>Limpar</Button>
+  {#if registros.length && (podeGerar || marcados.length)}
+    <div class="gerar">
+      <div class="botoes">
+        {#if podeGerar}
+          <Button variant="primary" onclick={() => aoEmitir(usados)}>Gerar relatório da semana</Button>
+          <Button onclick={() => aoMontarDossie(usados)}>Gerar relatório de um período</Button>
+        {/if}
+        {#if marcados.length}
+          <Button variant="ghost" onclick={() => pedirApagar([...marcados], true)}>Apagar {marcados.length === 1 ? 'o marcado' : 'os marcados'}</Button>
+          <Button variant="ghost" onclick={aoLimparMarcados}>Desmarcar</Button>
+        {/if}
+      </div>
+      {#if podeGerar}
+        <p role="status">
+          {#if marcados.length}
+            Usa {marcados.length === 1 ? 'o registro marcado' : `os ${marcados.length} registros marcados`}.
+          {:else}
+            Usa o registro mais recente, de {dataMedia(registros[0]!.data)}. Para usar outro ou juntar vários, marque na lista.
+          {/if}
+        </p>
+      {/if}
+      {#if emLote && apagando.length}{@render confirmacao()}{/if}
     </div>
   {/if}
 
@@ -116,13 +169,15 @@
     <ul class="semanas">
       {#each registros as registro (registro.id)}
         <li>
-          <input type="checkbox" checked={marcados.includes(registro.id)} aria-label="Marcar {dataCurta(registro.data)}" onchange={() => aoAlternarMarca(registro.id)} />
-          <button type="button" onclick={() => abrir(registro)}>
-            <b class="maquina">{dataCurta(registro.data)}</b>
-            <span>{registro.motivo || registro.resumo || 'Sem motivo'}</span>
-            <small>{registro.cards.length} cards</small>
-          </button>
-          <Button variant="secondary" onclick={() => abrir(registro)}>Editar</Button>
+          <label>
+            <input type="checkbox" checked={marcados.includes(registro.id)} onchange={() => aoAlternarMarca(registro.id)} />
+            <span class="dia">{dataMedia(registro.data)}</span>
+            <span class="motivo">{registro.motivo || registro.resumo || 'Sem nome'}</span>
+            <span class="quantas">{registro.cards.length} {registro.cards.length === 1 ? 'demanda' : 'demandas'}</span>
+          </label>
+          <IconButton label="Editar o registro de {dataMedia(registro.data)}" variant="ghost" onclick={() => abrir(registro)}>{#snippet icon()}<Icon name="edit" />{/snippet}</IconButton>
+          <IconButton label="Apagar o registro de {dataMedia(registro.data)}" variant="ghost" onclick={() => pedirApagar([registro.id])}>{#snippet icon()}<Icon name="trash" />{/snippet}</IconButton>
+          {#if !emLote && apagando[0] === registro.id}{@render confirmacao()}{/if}
         </li>
       {/each}
     </ul>
@@ -148,7 +203,7 @@
       />
       <div class="miolo">
         {#if parte === 'registro'}
-          <Field label="Motivo">
+          <Field label="Nome do registro">
             <input class="ui-control" bind:value={editando.motivo} />
           </Field>
           <Field label="Resumo do dia">
@@ -229,8 +284,7 @@
         {/if}
       </div>
       <div class="acoes">
-        <IconButton label="Apagar registro" variant="ghost" onclick={() => { if (!editando) return; aoApagar(editando.id); editando = null; }}>{#snippet icon()}<Icon name="trash" />{/snippet}</IconButton>
-        <Button variant="ghost" onclick={() => editando && aoEmitir([editando.id])}>Emitir PDF</Button>
+        <Button variant="ghost" onclick={() => (editando = null)}>Cancelar</Button>
         <Button variant="primary" onclick={salvar}>Salvar alterações</Button>
       </div>
     </article>
@@ -238,43 +292,54 @@
 </div>
 
 <style>
-  .lista { display: grid; align-content: start; gap: 12px; min-height: 0; }
-  header { display: grid; gap: 12px; }
-  .etiqueta { color: var(--t-3); font-family: var(--fonte-mono); font-size: var(--font-size-2xs); }
+  .lista { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; min-height: 0; container-type: inline-size; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  header input { flex: 0 1 320px; }
   h2, h3 { margin: 0; font-family: var(--fonte-display); letter-spacing: -0.02em; }
   h2 { font-size: var(--font-size-md); }
   h3 { font-size: var(--font-size-md); }
-  .marcados { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--font-size-ui); }
+  .gerar { display: grid; gap: 8px; }
+  .gerar p { margin: 0; color: var(--t-2); font-size: var(--font-size-label); line-height: 1.45; }
+  .botoes, .confirmar > div { display: flex; flex-wrap: wrap; gap: 8px; }
+  .confirmar
+  {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: 8px;
+    padding: 12px 0;
+  }
+  .confirmar p { margin: 0; color: var(--t-1); font-size: var(--font-size-ui); }
+  .confirmar label { display: flex; align-items: start; gap: 8px; color: var(--t-1); font-size: var(--font-size-label); line-height: 1.45; }
   ul { list-style: none; margin: 0; padding: 0; }
-  .semanas { display: grid; gap: 6px; }
   .semanas li
   {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 8px;
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    border-top: 1px solid var(--l-divisor);
   }
-  .semanas button
+  .semanas li:last-child { border-bottom: 1px solid var(--l-divisor); }
+  .semanas li > label
   {
     display: grid;
-    gap: 2px;
-    width: 100%;
-    padding: 8px 10px;
-    border: 1px solid var(--l-controle);
-    border-radius: var(--raio);
-    background: var(--s-painel);
+    grid-template-columns: 20px 104px minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: 4px 12px;
+    min-height: 48px;
+    padding: 8px 12px 8px 0;
     color: var(--t-1);
-    text-align: left;
-    font: inherit;
-    font-size: var(--font-size-label);
-    transition: border-color 0.15s, background 0.15s;
+    font-size: var(--font-size-ui);
   }
-  .semanas button:hover
+  .semanas li:hover { background: var(--s-hover); }
+  .dia, .quantas { color: var(--t-2); font-variant-numeric: tabular-nums; }
+  .quantas { text-align: right; }
+  .motivo { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4; overflow-wrap: anywhere; }
+  @container (width < 560px)
   {
-    border-color: var(--marca);
-    background: var(--marca-suave);
+    .semanas li > label { grid-template-columns: 20px minmax(0, 1fr) max-content; }
+    .motivo { grid-column: 2 / -1; grid-row: 2; }
+    .botoes { display: grid; }
   }
-  .semanas small { color: var(--t-3); font-family: var(--fonte-mono); font-size: var(--font-size-2xs); }
   .fundo { position: fixed; inset: 0; z-index: var(--z-overlay); background: color-mix(in oklch, var(--color-ink) 46%, transparent); }
   .folha
   {
@@ -296,7 +361,6 @@
   .topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px 4px 20px; }
   .miolo { display: grid; align-content: start; gap: 12px; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px 20px; }
   .acoes { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--l-divisor); }
-  .acoes > :global(:first-child) { margin-right: auto; }
   .busca { position: sticky; top: -16px; padding: 0 10px; }
   .demanda { border-bottom: 1px solid var(--l-divisor); }
   .linha

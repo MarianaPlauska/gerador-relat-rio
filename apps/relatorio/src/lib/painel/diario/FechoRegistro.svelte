@@ -60,8 +60,8 @@
 <section class="fecho">
   <p class="resumo">{resumo}</p>
 
-  <Field label="Motivo">
-    <input class="ui-control" bind:value={motivo} placeholder="Fechamento da onda, fila travada em homologação" />
+  <Field label="Nome deste registro">
+    <input class="ui-control" bind:value={motivo} placeholder="Exemplo: fechamento de dezembro" />
   </Field>
 
   {#if arquivos.length > 1 && aoTrocarArquivo}
@@ -100,8 +100,8 @@
   {/if}
 
   {#if aoComentario}
-    <Field label="Comentário geral">
-      <textarea class="ui-control" rows="3" value={comentario} oninput={(evento) => aoComentario(evento.currentTarget.value)} placeholder="Dependências, riscos, uso do tempo livre"></textarea>
+    <Field label="Comentário (opcional)">
+      <textarea class="ui-control" rows="2" value={comentario} oninput={(evento) => aoComentario(evento.currentTarget.value)} placeholder="Dependências, riscos, uso do tempo livre"></textarea>
     </Field>
     {#if sugestoes.length && aoAplicarSugestao}
       <p class="sugestoes">
@@ -113,7 +113,7 @@
 
   <details>
     <summary>
-      Texto do registro
+      Ver o texto que será guardado
       {#if editouTexto}
         <Button variant="ghost" onclick={(evento) => { evento.preventDefault(); evento.stopPropagation(); aoRefazer(); }}>Refazer</Button>
       {/if}
@@ -128,18 +128,19 @@
   </details>
 
   <div class="acoes">
-    <Button variant="primary" onclick={() => aoSalvar('diario')} disabled={!podeSalvar}>
-      Guardar no projeto {projeto}
-    </Button>
-    <Button onclick={() => aoSalvar('relatorio')} disabled={!podeSalvar}>
-      Guardar e abrir o relatório da semana
+    <p>Ao gerar, o registro fica guardado no projeto {projeto}.</p>
+    <Button variant="primary" onclick={() => aoSalvar('relatorio')} disabled={!podeSalvar}>
+      Gerar relatório da semana
     </Button>
     <Button onclick={() => aoSalvar('dossie')} disabled={!podeSalvar}>
-      Guardar e montar dossiê do período
+      Gerar relatório de um período
     </Button>
-    {#if podeSalvar}
-      <Button variant="ghost" onclick={aoLimpar}>Descartar leitura</Button>
-    {/if}
+    <div class="menores">
+      <Button variant="ghost" onclick={() => aoSalvar('diario')} disabled={!podeSalvar}>Só guardar</Button>
+      {#if podeSalvar}
+        <Button variant="ghost" onclick={aoLimpar}>Descartar</Button>
+      {/if}
+    </div>
   </div>
 </section>
 
@@ -206,7 +207,21 @@
   }
   .acoes
   {
+    position: sticky;
+    bottom: 0;
     display: grid;
     gap: 8px;
+    padding: 12px 0 8px;
+    border-top: 1px solid var(--color-line);
+    background: var(--color-canvas);
   }
+  .acoes p
+  {
+    margin: 0;
+    color: var(--t-2);
+    font-size: var(--font-size-label);
+    line-height: 1.4;
+  }
+  .menores { display: flex; justify-content: space-between; }
+  @media (width <= 840px) { .acoes { bottom: var(--status-altura); } }
 </style>

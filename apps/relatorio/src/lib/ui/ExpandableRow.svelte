@@ -61,6 +61,6 @@
       font-variant-numeric: tabular-nums;
       color: var(--color-muted);
     }
-    div { padding: 0 0 var(--space-12) var(--space-24); color: var(--color-muted); font-size: var(--font-size-sm); }
+    .linha > div { padding: 0 0 var(--space-12) var(--space-24); color: var(--color-muted); font-size: var(--font-size-sm); }
   }
 </style>

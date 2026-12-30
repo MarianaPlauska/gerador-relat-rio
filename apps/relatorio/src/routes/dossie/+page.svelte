@@ -8,12 +8,11 @@
     dataDePartida,
     descreverDiaNaoUtilBrRj,
     formatarDataBrDossie,
-    mesCurto,
+    lerPeriodoEscrito,
     PARAMETROS_SIMULACAO_PADRAO,
     periodosSugeridos,
     rotuloDoPeriodo,
     somarDiasIsoDossie,
-    somarMeses,
     storeDossie,
     ultimoDiaDoMes,
     type DossieVivo,
@@ -34,13 +33,11 @@
   const dadosLocais = carregar();
   const hoje = agoraLocal().slice(0, 10);
   const sugestoes = periodosSugeridos(hoje);
-  const meses = Array.from({ length: 19 }, (_, i) => somarMeses(hoje.slice(0, 7), i - 6)).map((mes) => ({ id: mes, label: mesCurto(mes) }));
   const datasMarcadas = (page.url.searchParams.get('leituras') ?? '').split(',').filter(Boolean);
 
   let projetoNovo = $state(page.url.searchParams.get('projeto') || projetoAtivo(dadosLocais));
-  let escolhaPeriodo = $state('virada');
-  let mesDe = $state(hoje.slice(0, 7));
-  let mesAte = $state(somarMeses(hoje.slice(0, 7), 2));
+  const periodoInicial = rotuloDoPeriodo(sugestoes[0]!.de, sugestoes[0]!.ate);
+  let textoPeriodo = $state(periodoInicial);
   let origemEscolhida = $state('');
   let partidaEscolhida = $state<string | undefined>();
   let tituloEscrito = $state('');
@@ -48,9 +45,11 @@
   let nomeArquivoCsv = $state('');
 
   const projetos = listarProjetos(dadosLocais, projetoAtivo(dadosLocais)).map((nome) => ({ id: nome, label: nome }));
-  const sugestao = $derived(sugestoes.find((s) => s.id === escolhaPeriodo));
-  const de = $derived(sugestao?.de ?? mesDe);
-  const ate = $derived(sugestao?.ate ?? (mesAte < mesDe ? mesDe : mesAte));
+  const lido = $derived(lerPeriodoEscrito(textoPeriodo, hoje));
+  const periodo = $derived(lido ?? lerPeriodoEscrito(periodoInicial, hoje)!);
+  const mesesCheios = $derived(periodo.inicio.endsWith('-01') && periodo.fim === ultimoDiaDoMes(periodo.ate));
+  const rotuloPeriodo = $derived(mesesCheios ? rotuloDoPeriodo(periodo.de, periodo.ate) : `${formatarDataBrDossie(periodo.inicio)} a ${formatarDataBrDossie(periodo.fim)}`);
+  const sugestaoIgual = $derived(lido && mesesCheios ? sugestoes.find((s) => s.de === periodo.de && s.ate === periodo.ate)?.id ?? '' : '');
   const leituras = $derived(fotosDoProjeto(dadosLocais, projetoNovo, true).toSorted((a, b) => b.data.localeCompare(a.data)));
   const marcadas = $derived(leituras.filter((f) => datasMarcadas.includes(f.data)));
   const conta = (n: number) => `${n} ${n === 1 ? 'demanda' : 'demandas'}`;
@@ -69,9 +68,8 @@
     : origem === 'todas'
       ? juntarLeituras(leituras)
       : leituras.find((f) => f.data === origem)?.cards ?? []);
-  const fimPeriodo = $derived(ultimoDiaDoMes(ate));
-  const partida = $derived(partidaEscolhida ?? dataDePartida(de, ate, hoje));
-  const partidaValida = $derived(partida >= `${de}-01` && partida <= fimPeriodo);
+  const partida = $derived(partidaEscolhida ?? dataDePartida(periodo.de, periodo.ate, hoje, periodo.inicio, periodo.fim));
+  const partidaValida = $derived(partida >= periodo.inicio && partida <= periodo.fim);
   const avisoPartida = $derived.by(() =>
   {
     const folga = partidaValida ? descreverDiaNaoUtilBrRj(partida, calendarioDe(PARAMETROS_SIMULACAO_PADRAO)) : undefined;
@@ -80,7 +78,14 @@
     while (descreverDiaNaoUtilBrRj(dia, calendarioDe(PARAMETROS_SIMULACAO_PADRAO))) dia = somarDiasIsoDossie(dia, 1);
     return `${folga}. O primeiro dia de trabalho é ${formatarDataBrDossie(dia)}.`;
   });
-  const tituloSugerido = $derived(`Dossiê ${projetoNovo}, ${rotuloDoPeriodo(de, ate)}`);
+  const tituloSugerido = $derived(`Dossiê ${projetoNovo}, ${rotuloPeriodo}`);
+  const pronto = $derived(origem === 'baseline' || Boolean(lido && partidaValida && (origem !== 'csv' || csvTexto.trim())));
+
+  function escreverPeriodo(texto: string): void
+  {
+    textoPeriodo = texto;
+    partidaEscolhida = undefined;
+  }
 
   $effect(() =>
   {
@@ -121,10 +126,10 @@
     {
       const base = {
         titulo: tituloEscrito.trim() || tituloSugerido,
-        periodo: rotuloDoPeriodo(de, ate),
+        periodo: rotuloPeriodo,
         projeto: projetoNovo,
         dataReferencia: partida,
-        parametros: { ...PARAMETROS_SIMULACAO_PADRAO, periodoFim: fimPeriodo },
+        parametros: { ...PARAMETROS_SIMULACAO_PADRAO, periodoFim: periodo.fim },
         usarBaselineDevKitu: false,
       };
       const alvo = projetoNovo.toUpperCase();
@@ -138,7 +143,7 @@
               pessoasProjeto: dadosLocais.pessoas.filter((p) => !p.pastas?.length || p.pastas.some((pasta) => pasta.toUpperCase() === alvo)),
             });
       gavetaNovo = false;
-      await goto(`/dossie/${resultado.dossie.id}`);
+      await goto(`/dossie/${resultado.dossie.id}?visao=relatorio`);
     }
     catch (e)
     {
@@ -241,7 +246,7 @@
   {/if}
 </main>
 
-<SideDrawer bind:open={gavetaNovo} title="Novo dossiê">
+<SideDrawer bind:open={gavetaNovo} title="Relatório de um período">
   <form
     class="form-novo"
     onsubmit={(e) =>
@@ -253,18 +258,24 @@
     <Select label="Projeto" bind:value={projetoNovo} options={projetos} disabled={origem === 'baseline'} />
 
     {#if origem !== 'baseline'}
-      <Select
-        label="Período"
-        bind:value={escolhaPeriodo}
-        options={[...sugestoes.map((s) => ({ id: s.id, label: s.rotulo })), { id: 'meses', label: 'Escolher os meses' }]}
-        aomudar={() => (partidaEscolhida = undefined)}
+      <Input
+        label="Escreva o período"
+        value={textoPeriodo}
+        placeholder="Exemplo: dezembro a março"
+        hint={lido ? `De ${formatarDataBrDossie(periodo.inicio)} a ${formatarDataBrDossie(periodo.fim)}.` : ''}
+        error={lido ? '' : 'Não entendi. Escreva como "dez a mar", "1º trimestre de 2027" ou "15/01 a 28/02".'}
+        aodigitar={escreverPeriodo}
       />
-      {#if escolhaPeriodo === 'meses'}
-        <div class="par-meses">
-          <Select label="De" bind:value={mesDe} options={meses} aomudar={() => (partidaEscolhida = undefined)} />
-          <Select label="Até" value={ate} options={meses.filter((m) => m.id >= mesDe)} aomudar={(mes) => { mesAte = mes; partidaEscolhida = undefined; }} />
-        </div>
-      {/if}
+      <Select
+        label="Ou escolha um pronto"
+        value={sugestaoIgual}
+        options={[...(sugestaoIgual ? [] : [{ id: '', label: 'Usando o que você escreveu' }]), ...sugestoes.map((s) => ({ id: s.id, label: s.rotulo }))]}
+        aomudar={(id) =>
+        {
+          const escolha = sugestoes.find((s) => s.id === id);
+          if (escolha) escreverPeriodo(rotuloDoPeriodo(escolha.de, escolha.ate));
+        }}
+      />
     {/if}
 
     <Select label="De onde vêm as demandas" value={origem} options={origens} aomudar={(id) => (origemEscolhida = id)} />
@@ -279,19 +290,24 @@
       </label>
     {/if}
 
-    {#if origem !== 'baseline'}
-      <Input
-        label="Calcular a partir de"
-        type="date"
-        value={partida}
-        min={`${de}-01`}
-        max={fimPeriodo}
-        hint={avisoPartida}
-        error={partidaValida ? '' : 'Escolha um dia dentro do período.'}
-        aodigitar={(data) => (partidaEscolhida = data)}
-      />
-    {/if}
-    <Input label="Título" bind:value={tituloEscrito} placeholder={origem === 'baseline' ? 'Dossiê Executivo DEV/KITU' : tituloSugerido} />
+    <details class="opcionais">
+      <summary>Título e primeiro dia da conta (opcional)</summary>
+      <div>
+        <Input label="Título" bind:value={tituloEscrito} placeholder={origem === 'baseline' ? 'Dossiê Executivo DEV/KITU' : tituloSugerido} />
+        {#if origem !== 'baseline'}
+          <Input
+            label="Calcular a partir de"
+            type="date"
+            value={partida}
+            min={periodo.inicio}
+            max={periodo.fim}
+            hint={avisoPartida}
+            error={partidaValida ? '' : 'Escolha um dia dentro do período.'}
+            aodigitar={(data) => (partidaEscolhida = data)}
+          />
+        {/if}
+      </div>
+    </details>
 
     {#if erro}
       <p class="mensagem-erro" role="alert">{erro}</p>
@@ -299,13 +315,8 @@
 
     <div class="rodape-form">
       <Button variant="ghost" onclick={() => (gavetaNovo = false)}>Cancelar</Button>
-      <Button
-        variant="primary"
-        type="submit"
-        loading={criando}
-        disabled={origem === 'baseline' ? false : !partidaValida || (origem === 'csv' && !csvTexto.trim())}
-      >
-        Criar e abrir
+      <Button variant="primary" type="submit" loading={criando} disabled={!pronto}>
+        Gerar relatório
       </Button>
     </div>
   </form>
@@ -424,8 +435,10 @@
 
   .tabela-dossies th
   {
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-label);
     font-weight: 600;
+    letter-spacing: normal;
+    text-transform: none;
     color: var(--color-muted);
   }
 
@@ -494,11 +507,25 @@
     color: var(--color-muted);
   }
 
-  .par-meses
+  .opcionais
+  {
+    border-top: 1px solid var(--color-line);
+  }
+
+  .opcionais summary
+  {
+    min-height: var(--space-40);
+    align-content: center;
+    color: var(--color-muted);
+    font-size: var(--font-size-label);
+    cursor: pointer;
+  }
+
+  .opcionais > div
   {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-12);
+    gap: var(--space-16);
+    padding: var(--space-8) 0;
   }
 
   .hint-arquivo
@@ -513,6 +540,10 @@
     display: flex;
     justify-content: flex-end;
     gap: var(--space-8);
-    margin-top: var(--space-8);
+    position: sticky;
+    bottom: calc(-1 * var(--space-48));
+    padding: var(--space-12) 0;
+    border-top: 1px solid var(--color-line);
+    background: var(--color-surface);
   }
 </style>

@@ -532,7 +532,13 @@
 
 <main>
   <aside>
-    <h1>Relatório</h1>
+    <div class="topo">
+      <h1>Relatório</h1>
+      <Button variant="primary" onclick={async () => { try { erro = ''; await baixarPdf(entrada()); } catch (x) { erro = `Não consegui baixar o PDF: ${String(x)}`; } }}>
+        <Icon name="pdf" />
+        Baixar PDF
+      </Button>
+    </div>
 
     <div class="grupo">
       <Select
@@ -890,11 +896,7 @@
       {/if}
     </div>
 
-    <div class="acoes-principais">
-      <Button variant="primary" onclick={async () => { try { erro = ''; await baixarPdf(entrada()); } catch (x) { erro = `Não consegui baixar o PDF: ${String(x)}`; } }}>
-        <Icon name="pdf" />
-        Baixar PDF
-      </Button>
+    <div class="saidas">
       <Button variant="secondary" loading={emitindoExcel} onclick={exportarExcel}>
         <Icon name="sheet" />
         Exportar Excel (.xlsx)
@@ -1200,11 +1202,17 @@
     overscroll-behavior: contain;
     min-width: 0;
   }
-  .acoes-principais
+  .topo
   {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-8);
+    position: sticky;
+    top: var(--header-altura);
+    z-index: var(--z-status);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-12);
+    padding: var(--space-8) 0;
+    background: var(--color-canvas);
   }
   .linha-vivo,
   .selos-previa
@@ -1273,6 +1281,5 @@
       max-height: none;
       overflow-y: visible;
     }
-    .acoes-principais { grid-template-columns: 1fr; }
   }
 </style>

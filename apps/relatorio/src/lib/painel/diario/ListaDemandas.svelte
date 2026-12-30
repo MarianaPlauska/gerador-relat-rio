@@ -3,6 +3,7 @@
   import EscreverComIa from '#lib/EscreverComIa.svelte';
   import Icon from '#lib/ui/Icon.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
+  import { tituloLimpoDemanda } from '#lib/dossie/guiaDossie.ts';
   import { SEM_RESPONSAVEL, acharPessoa, demandaNaCarga, donoDoCard, horasTexto, type LeituraViva } from './leitura.ts';
 
   let {
@@ -43,6 +44,10 @@
     const iso = c.previsao ?? c.vencimento;
     return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '';
   };
+  // na lista o título aparece sem código, marcação nem travessão; o campo de edição guarda o original
+  const titulo = (c: CardSnapshot) => (c.titulo ? tituloLimpoDemanda(c.titulo).replace(/\s*[\u2013\u2014]\s*/g, ' - ') : 'Sem título');
+  const feitas = (c: CardSnapshot) => (c.etapas ?? []).filter((e) => e.situacao === 'concluida').length;
+  const etapaAgora = (c: CardSnapshot) => c.etapas?.find((e) => e.situacao === 'rodando') ?? c.etapas?.find((e) => e.situacao !== 'concluida');
   const SITUACAO_ETAPA = { nao_iniciada: 'A fazer', rodando: 'Em andamento', concluida: 'Feita', outra: '' };
 
   const ativas = $derived(cards.filter(demandaNaCarga));
@@ -106,10 +111,10 @@
 <section class="lista">
   <header>
     <div>
-      <h2>Demandas abertas do arquivo</h2>
-      <p>{ativas.length} demandas, {horasTexto(leitura.horas)}h. O que estiver aqui vai para o registro e para o PDF.</p>
+      <h2>Demandas do arquivo</h2>
+      <p>{ativas.length} abertas, {horasTexto(leitura.horas)}h no total. Clique em uma para corrigir.</p>
     </div>
-    <EscreverComIa compacto rotuloBotao="Organizar textos da semana" instrucao="Para cada demanda, reescreva só o porquê em uma linha. Formato: CODIGO: texto. Não invente demanda, prazo, pessoa ou entrega." fatos={fatosDaSemana} aceitar={aplicarSemana} />
+    <EscreverComIa compacto rotuloBotao="Organizar textos com IA" instrucao="Para cada demanda, reescreva só o porquê em uma linha. Formato: CODIGO: texto. Não invente demanda, prazo, pessoa ou entrega." fatos={fatosDaSemana} aceitar={aplicarSemana} />
   </header>
 
   <div class="filtros">
@@ -124,7 +129,7 @@
   </div>
 
   {#if visiveis.length}
-    <div>
+    <div class="grupos">
     {#each grupos as grupo, indice (grupo.id)}
       {@const grupoVisivel = grupoAberto(grupo.id, indice)}
       {@const riscos = grupo.cards.filter(emRisco).length}
@@ -132,8 +137,7 @@
       <button type="button" class="pessoa" aria-expanded={grupoVisivel} onclick={() => (gruposAbertos[grupo.id] = !grupoVisivel)}>
         <svg class:aberta={grupoVisivel} viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5" /></svg>
         <span class="nome">{nome(grupo.id)}</span>
-        <span class="contagem">{grupo.cards.length} {grupo.cards.length === 1 ? 'demanda' : 'demandas'}</span>
-        {#if riscos}<span class="contagem risco">{riscos} em risco</span>{/if}
+        <span class="contagem">{grupo.cards.length} {grupo.cards.length === 1 ? 'demanda' : 'demandas'}{#if riscos}, <span class="risco">{riscos} em risco</span>{/if}</span>
         {#if grupo.carga}
           <span class="carga" class:acima={grupo.carga.capacidade > 0 && grupo.carga.horas > grupo.carga.capacidade}>{horasTexto(grupo.carga.horas)}h{grupo.carga.capacidade > 0 ? ` de ${horasTexto(grupo.carga.capacidade)}h` : ''}</span>
         {/if}
@@ -146,16 +150,14 @@
           <button type="button" class="linha" aria-expanded={aberta} onclick={() => alternar(card.codigo)}>
             <svg class:aberta viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5" /></svg>
             <span class="principal">
-              <span class="titulo">{card.titulo || 'Sem título'}</span>
-              <span class="apoio">
-                <b>{card.codigo}</b>
+              <span class="titulo" class:cortado={!aberta}>{titulo(card)}</span>
+              <span class="sobre">
+                <span>{card.codigo}</span>
+                <span>{prazo(card) ? `Prazo ${prazo(card)}` : 'Sem prazo'}</span>
                 {#if emRisco(card)}<span class="risco">{motivoRisco(card)}</span>{/if}
               </span>
             </span>
-            <span class="numeros">
-              {#if prazo(card)}<span>{prazo(card)}</span>{/if}
-              <span>{card.horasEstimadas ? `${horasTexto(card.horasEstimadas)}h` : 'Sem horas'}</span>
-            </span>
+            <span class="horas">{card.horasEstimadas ? `${horasTexto(card.horasEstimadas)}h` : 'Sem horas'}</span>
           </button>
           {#if aberta}
             <div class="corpo">
@@ -189,15 +191,19 @@
                 <textarea class="ui-control" rows="2" value={card.porque ?? ''} oninput={(e) => aoCampo(card.codigo, { porque: e.currentTarget.value })}></textarea>
               </label>
               {#if card.etapas?.length}
-                <div class="etapas">
-                  <h3>Etapas</h3>
+                {@const agora = etapaAgora(card)}
+                <details class="etapas">
+                  <summary>
+                    <span>{feitas(card)} de {card.etapas.length} etapas feitas</span>
+                    {#if agora}<span class="agora">Agora: {agora.nome}{agora.pessoa ? `, ${nome(agora.pessoa)}` : ''}</span>{/if}
+                  </summary>
                   <ol>
                     {#each card.etapas as etapa (etapa.ordem)}
                       {@const chave = `${card.codigo}-${etapa.ordem}`}
                       <li class:feita={etapa.situacao === 'concluida'}>
                         <p class="etapa-topo">
                           <span>{etapa.nome}</span>
-                          <small>{[etapa.pessoa && nome(etapa.pessoa), SITUACAO_ETAPA[etapa.situacao]].filter(Boolean).join(' · ')}</small>
+                          <small>{[etapa.pessoa && nome(etapa.pessoa), SITUACAO_ETAPA[etapa.situacao]].filter(Boolean).join(', ')}</small>
                         </p>
                         {#if etapa.descricao}
                           <p class="descricao" class:cortado={!textos[chave]}>{etapa.descricao}</p>
@@ -208,7 +214,7 @@
                       </li>
                     {/each}
                   </ol>
-                </div>
+                </details>
               {/if}
               <div class="acoes-card">
                 <EscreverComIa
@@ -241,7 +247,7 @@
 </section>
 
 <style>
-  .lista { display: grid; gap: 12px; margin-top: 16px; container-type: inline-size; }
+  .lista { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 24px; container-type: inline-size; }
   header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 12px; }
   header > div { flex: 1 1 280px; }
   h2 { margin: 0; font-size: var(--font-size-md); }
@@ -249,9 +255,9 @@
   .filtros { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 220px) max-content; align-items: center; gap: 8px; }
   .filtros .ui-control { padding: 0 10px; }
   .so-risco { display: flex; align-items: center; gap: 6px; min-height: 36px; color: var(--t-1); font-size: var(--font-size-label); font-weight: 400; }
-  .grupo { border-top: 1px solid var(--color-line-strong); }
-  .grupo:last-of-type { border-bottom: 1px solid var(--color-line-strong); }
-  article { border-top: 1px solid var(--l-divisor); }
+  .grupos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .grupo:has(article) { margin-bottom: 24px; }
+  article + article { border-top: 1px solid var(--l-divisor); }
   .pessoa
   {
     width: 100%;
@@ -260,9 +266,10 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-start;
-    gap: 2px 10px;
-    padding: 8px;
+    gap: 2px 12px;
+    padding: 8px 0;
     border: 0;
+    border-bottom: 1px solid var(--color-line-strong);
     border-radius: 0;
     background: transparent;
     color: var(--t-1);
@@ -271,18 +278,17 @@
   .pessoa:hover:not(:disabled) { background: var(--s-hover); }
   .nome { font-size: var(--font-size-md); font-weight: 600; }
   .contagem, .carga { color: var(--t-2); font-size: var(--font-size-label); font-weight: 400; font-variant-numeric: tabular-nums; }
-  .contagem.risco { color: var(--alerta); }
   .carga { margin-left: auto; }
   .carga.acima { color: var(--alerta); font-weight: 600; }
   .linha
   {
     width: 100%;
-    min-height: 56px;
+    min-height: 64px;
     display: grid;
     grid-template-columns: 16px minmax(0, 1fr) max-content;
     align-items: center;
-    gap: 10px;
-    padding: 8px 8px 8px 34px;
+    gap: 12px;
+    padding: 12px 8px 12px 24px;
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -293,19 +299,21 @@
   article.aberta > .linha { background: var(--s-elevada); }
   svg { width: 14px; height: 14px; fill: none; stroke: var(--t-2); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   svg.aberta { transform: rotate(90deg); }
-  .principal { display: grid; gap: 2px; min-width: 0; }
-  .titulo { font-size: var(--font-size-ui); font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
-  .apoio { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--t-2); font-size: var(--font-size-label); }
-  .apoio b { font-family: var(--fonte-mono); font-size: var(--font-size-sm); font-weight: 500; }
+  .principal { display: grid; gap: 4px; min-width: 0; }
+  .titulo { max-width: 80ch; font-size: var(--font-size-md); font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+  .sobre { display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--t-2); font-size: var(--font-size-label); font-weight: 400; font-variant-numeric: tabular-nums; }
   .risco { color: var(--alerta); }
-  .numeros { display: grid; gap: 2px; justify-items: end; color: var(--t-2); font-size: var(--font-size-label); font-variant-numeric: tabular-nums; }
-  .numeros span:first-child { color: var(--t-1); }
-  .corpo { display: grid; gap: 14px; padding: 14px 8px 16px 60px; }
+  .horas { color: var(--t-1); font-size: var(--font-size-ui); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .corpo { display: grid; gap: 16px; padding: 16px 8px 24px 52px; }
   .corpo .ui-control { padding: 7px 10px; }
   .campos { display: grid; grid-template-columns: minmax(0, 1fr) 160px 96px; gap: 12px; }
   .corpo label { display: grid; gap: 4px; min-width: 0; color: var(--t-2); font-size: var(--font-size-label); font-weight: 500; }
   textarea { resize: vertical; }
-  h3 { margin: 0; font-size: var(--font-size-label); font-weight: 500; color: var(--t-2); }
+  .etapas { border-top: 1px solid var(--l-divisor); }
+  summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; min-height: 40px; color: var(--t-1); font-size: var(--font-size-label); font-weight: 500; }
+  summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid var(--t-2); border-bottom: 1.5px solid var(--t-2); transform: rotate(-45deg); }
+  details[open] > summary::before { transform: rotate(45deg); }
+  .agora { color: var(--t-2); font-weight: 400; }
   ol { margin: 4px 0 0; padding: 0; list-style: none; }
   li { padding: 8px 0; }
   li + li { border-top: 1px solid var(--l-divisor); }
@@ -326,7 +334,7 @@
     .filtros input[type='search'] { grid-column: 1 / -1; }
     .campos { grid-template-columns: minmax(0, 1fr) 96px; }
     .campos label:first-child { grid-column: 1 / -1; }
-    .corpo, .linha { padding-left: 8px; }
+    .corpo, .linha { padding-left: 0; padding-right: 0; }
   }
   @media (width <= 640px)
   {

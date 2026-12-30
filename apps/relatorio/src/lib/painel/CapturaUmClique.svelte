@@ -29,11 +29,8 @@
 
 <details class="um-clique">
   <summary>
-    <span class="icone" aria-hidden="true">
-      <svg viewBox="0 0 20 20"><path d="M10 2.5v10M6.5 9l3.5 3.5L13.5 9M4 14v2.5h12V14" /></svg>
-    </span>
-    <span class="titulo"><b>Captura em 1 clique</b><small>Ler a página do painel sem copiar ou tirar print</small></span>
-    <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+    Ler a página do painel em 1 clique
   </summary>
   <ol>
     <li>Arraste este botão para a barra de favoritos do navegador: <a class="botao favorito" href={link} onclick={(e) => e.preventDefault()} title="Arraste para a barra de favoritos">Enviar ao OrbisOS</a></li>
@@ -44,76 +41,34 @@
 </details>
 
 <style>
-  .um-clique
-  {
-    margin-top: 24px;
-    padding-top: 16px;
-    border-top: 1px solid var(--l-divisor);
-  }
+  .um-clique { border-bottom: 1px solid var(--color-line); }
   summary
   {
-    display: grid;
-    grid-template-columns: 32px minmax(0, 1fr) 16px;
-    gap: 12px;
+    display: flex;
     align-items: center;
+    gap: var(--space-8);
+    min-height: var(--space-40);
     margin: 0;
+    color: var(--color-ink);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-ui);
     list-style: none;
   }
-  summary::-webkit-details-marker
-  {
-    display: none;
-  }
-  .icone
-  {
-    width: 32px;
-    height: 32px;
-    display: grid;
-    place-items: center;
-    border: 1px solid var(--l-divisor);
-    border-radius: var(--raio);
-    background: var(--s-elevada);
-    color: var(--t-2);
-  }
+  summary::-webkit-details-marker { display: none; }
   svg
   {
-    width: 17px;
-    height: 17px;
+    width: 16px;
+    height: 16px;
     fill: none;
     stroke: currentColor;
     stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .titulo
-  {
-    display: grid;
-    gap: 1px;
-  }
-  .titulo b
-  {
-    font-size: var(--font-size-label);
-    font-weight: 500;
-  }
-  .titulo small
-  {
-    color: var(--t-3);
-    font-size: var(--font-size-sm);
-    font-weight: 400;
-  }
-  .chevron
-  {
-    width: 14px;
-    height: 14px;
-    color: var(--t-3);
-    transition: transform 0.15s var(--motion-ease);
-  }
-  details[open] .chevron
-  {
-    transform: rotate(180deg);
-  }
+  details[open] svg { transform: rotate(180deg); }
   ol
   {
-    margin: 16px 0 12px 44px;
+    margin: 8px 0 12px 24px;
     padding-left: 18px;
     display: grid;
     gap: 8px;
@@ -132,7 +87,7 @@
   }
   p
   {
-    margin: 0 0 0 44px;
+    margin: 0 0 16px 24px;
     max-width: 72ch;
   }
 </style>

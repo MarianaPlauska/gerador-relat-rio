@@ -111,18 +111,18 @@
   let timerToast: ReturnType<typeof setTimeout> | undefined;
   let passoReorgId = $state<string | undefined>(undefined);
   let objetivoInicializado = false;
-  let visao = $state<'capacidade' | 'raias' | 'gantt' | 'kanban' | 'relatorio'>('kanban');
+  let visao = $state<'capacidade' | 'raias' | 'gantt' | 'kanban' | 'relatorio'>(page.url.searchParams.get('visao') === 'relatorio' ? 'relatorio' : 'kanban');
   let gavetaAuditoria = $state(false);
   let gavetaDiretrizes = $state(false);
   let passoAnotacoesId = $state<string | undefined>(undefined);
   let editandoItemCodigo = $state<string | undefined>(undefined);
 
   const VISOES = [
-    { id: 'capacidade', label: 'Capacidade' },
-    { id: 'raias', label: 'Raias por pessoa' },
-    { id: 'gantt', label: 'Cronograma' },
-    { id: 'kanban', label: 'Kanban por onda' },
     { id: 'relatorio', label: 'Relatório' },
+    { id: 'kanban', label: 'Quadro' },
+    { id: 'capacidade', label: 'Capacidade' },
+    { id: 'raias', label: 'Por pessoa' },
+    { id: 'gantt', label: 'Cronograma' },
   ];
   let pilhaSimulacoes = $state<PassoSimulacao[]>([]);
 
@@ -299,6 +299,22 @@
     }
     return itensOrdenados;
   });
+
+  const rotulosFaixa = $derived.by(() =>
+  {
+    const mes = dossie ? periodoDoDossie(dossie).atual : 'dezembro';
+    return { ...ROTULOS_ONDA_DOSSIE, dezembro: `Entregas de ${mes}`, janeiro: `Planejado para depois de ${mes}` };
+  });
+  const opcoesFiltro = $derived([
+    { id: 'todas', label: `Todas (${itensOrdenados.length})` },
+    { id: 'conflitos', label: `Com alerta (${codigosEmConflitoSet.size})` },
+    { id: 'dezembro', label: `Janela atual (${parecer?.dezembro.entregasPlanejadas ?? 0})` },
+    { id: 'janeiro', label: `Próxima janela (${parecer?.janeiro.entregasPlanejadas ?? 0})` },
+    { id: 'espera_futuras', label: `Espera e pausadas (${itensPorOnda.espera.length + itensPorOnda.pausado_p2.length})` },
+    ...(itensInativos.length ? [{ id: 'inativos', label: `Cancelados e prorrogados (${itensInativos.length})` }] : []),
+    ...(parecer?.itensSemResponsavel.length ? [{ id: 'sem_dono', label: `Sem responsável (${parecer.itensSemResponsavel.length})` }] : []),
+    ...(parecer?.equipe ?? []).map((pessoa) => ({ id: `pessoa:${pessoa.nome}`, label: `${pessoa.nome} (${fmt(pessoa.horasProjetadasAtivas)}h)` })),
+  ]);
 
   function atalhoTeclado(evento: KeyboardEvent): void
   {
@@ -749,17 +765,8 @@
 
       <div class="acoes-utilitarias sem-impressao">
         {#if fechado}
-          <Button variant="primary" onclick={alternarFechamento}>Retomar diretrizes</Button>
+          <Button onclick={alternarFechamento}>Retomar diretrizes</Button>
         {:else}
-        <label class="busca-guia">
-          <span>Busca / guia</span>
-          <input
-            type="search"
-            placeholder="DEV-045 ou vacina"
-            value={busca}
-            oninput={(e) => (busca = (e.currentTarget as HTMLInputElement).value)}
-          />
-        </label>
         <input
           bind:this={inputArquivo}
           class="input-oculto"
@@ -767,19 +774,19 @@
           accept=".csv,.pdf,.txt,.md"
           onchange={aoImportarArquivo}
         />
-
-        {#if storeDossie.estado.revisoes.length}
-          <Button variant="ghost" onclick={alternarFechamento}>Fechar direcionamento</Button>
-        {/if}
-        <IconButton label="Auditoria matemática" size="compact" variant="ghost" onclick={() => (gavetaAuditoria = true)}>
-          {#snippet icon()}<Icon name="audit" />{/snippet}
-        </IconButton>
         <div class="menu-acoes">
-          <IconButton label="Mais ações" size="compact" variant="ghost" expanded={menuAcoesAberto} onclick={() => (menuAcoesAberto = !menuAcoesAberto)}>
-            {#snippet icon()}<Icon name="more" />{/snippet}
-          </IconButton>
+          <Button variant="ghost" onclick={() => (menuAcoesAberto = !menuAcoesAberto)}>Mais ações <Icon name="chevron" /></Button>
           {#if menuAcoesAberto}
             <div class="painel-acoes" role="menu">
+              <button type="button" role="menuitem" class="item-menu" disabled={importandoArquivo} onclick={() => { inputArquivo?.click(); menuAcoesAberto = false; }}>
+                Importar arquivo
+              </button>
+              <button type="button" role="menuitem" class="item-menu" onclick={() => { gavetaDiretrizes = true; menuAcoesAberto = false; }}>
+                Colar diretrizes
+              </button>
+              <button type="button" role="menuitem" class="item-menu" onclick={() => { gavetaAuditoria = true; menuAcoesAberto = false; }}>
+                Conferir os cálculos
+              </button>
               <button type="button" role="menuitem" class="item-menu" onclick={() => { gavetaRevisoes = true; menuAcoesAberto = false; }}>
                 Revisões ({storeDossie.estado.revisoes.length})
               </button>
@@ -793,41 +800,39 @@
           {/if}
         </div>
         {/if}
-        <IconButton label="Prévia e exportação do PDF" size="compact" variant="ghost" onclick={() => (gavetaPdf = true)}>
-          {#snippet icon()}<Icon name="pdf" />{/snippet}
-        </IconButton>
+        <Button variant="primary" onclick={() => (gavetaPdf = true)}><Icon name="pdf" /> Gerar PDF</Button>
       </div>
     </header>
-
-    {#if busca.trim()}
-      <p class="guia-busca">{textoGuia(busca, filtrarDemandas(Object.values(dossie.itens), busca).length)}</p>
-    {/if}
 
     {#if storeDossie.estado.erro}
       <p class="mensagem-erro sem-impressao" role="alert">{storeDossie.estado.erro}</p>
     {/if}
 
     <div class="corpo-dossie" class:em-off={fechado} inert={fechado}>
-    <div class="linha-parametros">
+    <div class="abas-visao sem-impressao" role="group" aria-label="Visão">
+      {#each VISOES as opcao (opcao.id)}
+        <button type="button" aria-pressed={visao === opcao.id} onclick={() => (visao = opcao.id as typeof visao)}>{opcao.label}</button>
+      {/each}
+    </div>
+
+    {#if visao !== 'relatorio'}
       <ParametrosDossie
         parametros={dossie.parametros}
         dataReferencia={dossie.dataReferencia}
-        metricas={`${parecer.dezembro.chanceCumprimentoPct}% na janela · ${parecer.dezembro.entregasPlanejadas}/${parecer.dezembro.limiteSeguroEntregas} entregas · ${pessoasAcimaLimite} acima do limite`}
+        metricas={[
+          `${parecer.dezembro.chanceCumprimentoPct}% de chance de cumprir a janela atual`,
+          `${parecer.dezembro.entregasPlanejadas} entregas marcadas, cabem ${parecer.dezembro.limiteSeguroEntregas}`,
+          pessoasAcimaLimite ? `${pessoasAcimaLimite} ${pessoasAcimaLimite === 1 ? 'pessoa' : 'pessoas'} acima do limite` : 'Ninguém acima do limite',
+        ]}
         aoMudar={(parcial) => storeDossie.atualizarParametrosSimulacao(parcial)}
         aoMudarData={(data) => storeDossie.atualizarDataReferencia(data)}
       />
-      <Button size="compact" variant="ghost" disabled={importandoArquivo} onclick={() => inputArquivo?.click()}>
-        {importandoArquivo ? 'Lendo arquivo…' : 'Importar'}
-      </Button>
-    </div>
 
-    <div class="toolbar-planejamento">
       <div class="acoes-planejamento sem-impressao">
         <Select
-          label="Ação"
+          label="O que ajustar no plano"
           value={objetivo ?? 'fechar_dezembro'}
           options={opcoesAcao.map((obj) => ({ id: obj.id, label: obj.rotulo }))}
-          compact
           aomudar={(valor) =>
           {
             objetivo = valor as ObjetivoReorganizacao;
@@ -855,21 +860,33 @@
           <label class="mes-janela">Do mês <input type="month" value={inicioMes || dossie.dataReferencia.slice(0, 7)} onchange={(e) => (inicioMes = (e.currentTarget as HTMLInputElement).value)} /></label>
           <label class="mes-janela">Até o mês <input type="month" value={fimMes || dossie.dataReferencia.slice(0, 7)} onchange={(e) => (fimMes = (e.currentTarget as HTMLInputElement).value)} /></label>
         {/if}
-        {#if faixaAcao}<span class="faixa-acao">Janela: {faixaAcao}</span>{/if}
-        <Button variant="primary" size="compact" disabled={!plano?.mutacoes.length} onclick={aplicarReorganizacao}>
-          Equilibrar plano
-        </Button>
+        <Button disabled={!plano?.mutacoes.length} onclick={aplicarReorganizacao}>Equilibrar plano</Button>
         {#if passoReorg}
-          <Button size="compact" variant="ghost" onclick={desfazerReorganizacao}>Desfazer</Button>
+          <Button variant="ghost" onclick={desfazerReorganizacao}>Desfazer</Button>
         {/if}
-        <Button size="compact" variant="ghost" onclick={() => (gavetaDiretrizes = true)}>Colar diretrizes</Button>
+        <p class="resumo-plano" role="status">
+          {#if plano?.mutacoes.length}
+            {plano.mutacoes.length} {plano.mutacoes.length === 1 ? 'mudança' : 'mudanças'}: a chance vai de {plano.chanceDezembroAntesPct}% para {plano.chanceDezembroDepoisPct}%.
+          {:else}
+            Nada a mudar{faixaAcao ? ` em ${faixaAcao}` : ''}.
+          {/if}
+        </p>
+        {#if visao === 'kanban'}
+          <label class="busca-guia">
+            <span>Buscar no quadro</span>
+            <input
+              type="search"
+              placeholder="Código ou palavra do título"
+              value={busca}
+              oninput={(e) => (busca = (e.currentTarget as HTMLInputElement).value)}
+            />
+          </label>
+        {/if}
       </div>
-      <div class="abas-visao" role="group" aria-label="Visão">
-        {#each VISOES as opcao (opcao.id)}
-          <button type="button" aria-pressed={visao === opcao.id} onclick={() => (visao = opcao.id as typeof visao)}>{opcao.label}</button>
-        {/each}
-      </div>
-    </div>
+      {#if visao === 'kanban' && busca.trim()}
+        <p class="guia-busca" role="status">{textoGuia(busca, filtrarDemandas(Object.values(dossie.itens), busca).length)}</p>
+      {/if}
+    {/if}
 
     {#if avisoTopo}
       <p class="linha-aviso sem-impressao" role="status">
@@ -878,38 +895,6 @@
           {#snippet icon()}<Icon name="close" />{/snippet}
         </IconButton>
       </p>
-    {/if}
-
-    {#if plano?.mutacoes.length}
-      <p class="resumo-plano" role="status">
-        {plano.mutacoes.length} ajustes · {plano.chanceDezembroAntesPct}% para {plano.chanceDezembroDepoisPct}% ·
-        {plano.carga.filter((p) => p.usoDepoisPct > 100).length} acima do limite
-      </p>
-    {/if}
-
-    {#if itensInativos.length > 0}
-      <details class="area-inativos sem-impressao" open>
-        <summary class="resumo-inativos">
-          <span>Cancelados e prorrogados ({itensInativos.length})</span>
-          <span class="meta-gaveta">Fora da carga ativa e do teto</span>
-        </summary>
-        <ul class="lista-inativos">
-          {#each itensInativos as item (item.codigo)}
-            <CardOnda
-              {item}
-              periodo={periodoDoDossie(dossie)}
-              rotulosOnda={rotulosDasOndas(dossie)}
-              fatorMargem={dossie.parametros.fatorMargem}
-              responsaveis={opcoesResponsaveis}
-              aoTrocarResponsavel={trocarResponsavelBloco}
-              aoMudarHoras={alterarHorasItem}
-              aoMudarPrioridade={alterarPrioridadeItem}
-              aoMudarComplexidade={alterarComplexidadeItem}
-              aoMudarSituacao={alterarSituacaoItem}
-            />
-          {/each}
-        </ul>
-      </details>
     {/if}
 
     <section class="area-mesa" aria-label="Quadro de simulação do dossiê">
@@ -946,10 +931,34 @@
     </section>
 
     <div class="rodape-detalhes sem-impressao">
+      {#if itensInativos.length > 0}
+        <details class="area-inativos">
+          <summary class="resumo-gaveta">
+            <span>Cancelados e prorrogados</span>
+            <span class="meta-gaveta">{itensInativos.length}, fora da conta</span>
+          </summary>
+          <ul class="lista-inativos">
+            {#each itensInativos as item (item.codigo)}
+              <CardOnda
+                {item}
+                periodo={periodoDoDossie(dossie)}
+                rotulosOnda={rotulosDasOndas(dossie)}
+                fatorMargem={dossie.parametros.fatorMargem}
+                responsaveis={opcoesResponsaveis}
+                aoTrocarResponsavel={trocarResponsavelBloco}
+                aoMudarHoras={alterarHorasItem}
+                aoMudarPrioridade={alterarPrioridadeItem}
+                aoMudarComplexidade={alterarComplexidadeItem}
+                aoMudarSituacao={alterarSituacaoItem}
+              />
+            {/each}
+          </ul>
+        </details>
+      {/if}
       <details class="gaveta-detalhe">
         <summary class="resumo-gaveta">
-          <span>Diretrizes</span>
-          <span class="meta-gaveta">{diretrizesPessoa.length}</span>
+          <span>Direcionamento por pessoa e contas</span>
+          <span class="meta-gaveta">{diretrizesPessoa.length} {diretrizesPessoa.length === 1 ? 'pessoa' : 'pessoas'}</span>
         </summary>
         <div class="corpo-gaveta">
           <h3 class="titulo-secao-detalhe">Direcionamento por pessoa</h3>
@@ -984,82 +993,13 @@
       </details>
 
       <details class="demandas-integradas">
-        <summary class="gatilho-demandas">
-          <span>Demandas · {codigosEmConflitoSet.size} com alerta · {parecer.itensSemResponsavel.length} sem responsável</span>
-          <span class="meta-gaveta">{itensOrdenados.length} no total</span>
+        <summary class="resumo-gaveta">
+          <span>Tabela completa para editar</span>
+          <span class="meta-gaveta">{itensOrdenados.length} demandas, {codigosEmConflitoSet.size} com alerta, {parecer.itensSemResponsavel.length} sem responsável</span>
         </summary>
         <div class="conteudo-demandas">
-          <div class="barra-filtros" role="group" aria-label="Filtrar demandas">
-            <button
-              type="button"
-              class="filtro-btn"
-              class:ativo={filtroQuadro === 'todas'}
-              onclick={() => (filtroQuadro = 'todas')}
-            >
-              Todas ({itensOrdenados.length})
-            </button>
-            <button
-              type="button"
-              class="filtro-btn"
-              class:ativo={filtroQuadro === 'conflitos'}
-              onclick={() => (filtroQuadro = 'conflitos')}
-            >
-              Com alerta ({codigosEmConflitoSet.size})
-            </button>
-            <button
-              type="button"
-              class="filtro-btn"
-              class:ativo={filtroQuadro === 'dezembro'}
-              onclick={() => (filtroQuadro = 'dezembro')}
-            >
-              Janela atual ({parecer.dezembro.entregasPlanejadas})
-            </button>
-            <button
-              type="button"
-              class="filtro-btn"
-              class:ativo={filtroQuadro === 'janeiro'}
-              onclick={() => (filtroQuadro = 'janeiro')}
-            >
-              Próxima janela ({parecer.janeiro.entregasPlanejadas})
-            </button>
-            <button
-              type="button"
-              class="filtro-btn"
-              class:ativo={filtroQuadro === 'espera_futuras'}
-              onclick={() => (filtroQuadro = 'espera_futuras')}
-            >
-              Espera e pausadas ({itensPorOnda.espera.length + itensPorOnda.pausado_p2.length})
-            </button>
-            {#if itensInativos.length > 0}
-              <button
-                type="button"
-                class="filtro-btn"
-                class:ativo={filtroQuadro === 'inativos'}
-                onclick={() => (filtroQuadro = 'inativos')}
-              >
-                Cancelados e prorrogados ({itensInativos.length})
-              </button>
-            {/if}
-            {#each parecer.equipe as pessoa (pessoa.id)}
-              <button
-                type="button"
-                class="filtro-btn"
-                class:ativo={filtroQuadro === `pessoa:${pessoa.nome}`}
-                onclick={() => (filtroQuadro = `pessoa:${pessoa.nome}`)}
-              >
-                {pessoa.nome.split(' ')[0]} ({fmt(pessoa.horasProjetadasAtivas)}h)
-              </button>
-            {/each}
-            {#if parecer.itensSemResponsavel.length > 0}
-              <button
-                type="button"
-                class="filtro-btn"
-                class:ativo={filtroQuadro === 'sem_dono'}
-                onclick={() => (filtroQuadro = 'sem_dono')}
-              >
-                Sem dono ({parecer.itensSemResponsavel.length})
-              </button>
-            {/if}
+          <div class="filtro-tabela">
+            <Select label="Mostrar" value={filtroQuadro} options={opcoesFiltro} aomudar={(id) => (filtroQuadro = id as FiltroQuadro)} />
           </div>
 
           <div class="tabela-scroll">
@@ -1072,7 +1012,7 @@
                   <th>Prioridade</th>
                   <th>Nível e complexidade</th>
                   <th>Responsável</th>
-                  <th>Horas nom.</th>
+                  <th>Horas</th>
                   <th>Prazo</th>
                   <th>Depende de</th>
                   <th>Situação</th>
@@ -1086,7 +1026,7 @@
                     <tr class:linha-alerta={codigosEmConflitoSet.has(item.codigo)} class:linha-inativa={itemCanceladoOuProrrogado(item)}>
                       <td class="cel-mono">{item.codigo}</td>
                       <td><div class="titulo-demanda" title={item.titulo}>{item.titulo}</div></td>
-                      <td>{ROTULOS_ONDA_DOSSIE[item.onda]}</td>
+                      <td>{rotulosFaixa[item.onda]}</td>
                       <td>{ROTULOS_PRIORIDADE[classificarPrioridade(item)]}</td>
                       <td>{ROTULOS_NIVEL_ENTREGA[item.nivelEntregaManual ?? classificarNivelEntrega(item)]} · {ROTULOS_COMPLEXIDADE[item.complexidadeManual ?? classificarComplexidade(item)]}</td>
                       <td>{item.responsavel || 'Sem responsável'}</td>
@@ -1121,12 +1061,12 @@
                           simularMudancaIndividual(
                             item.codigo,
                             { onda: novaOnda },
-                            `${item.codigo} movida para ${ROTULOS_ONDA_DOSSIE[novaOnda]}`,
+                            `${item.codigo} movida para ${rotulosFaixa[novaOnda]}`,
                           );
                         }}
                       >
                         {#each ORDEM_ONDAS_DOSSIE as onda (onda)}
-                          <option value={onda}>{ROTULOS_ONDA_DOSSIE[onda]}</option>
+                          <option value={onda}>{rotulosFaixa[onda]}</option>
                         {/each}
                       </select>
                     </td>
@@ -1555,8 +1495,10 @@
     flex-direction: column;
     gap: var(--space-4);
     min-width: 14rem;
+    margin-left: auto;
     font-family: var(--font-ui);
-    font-size: var(--font-size-2xs);
+    font-size: var(--font-size-label);
+    font-weight: 600;
     color: var(--color-muted);
   }
 
@@ -1663,77 +1605,50 @@
     font-weight: 600;
   }
 
-  .linha-parametros
-  {
-    display: flex;
-    align-items: center;
-    gap: var(--space-12);
-    min-width: 0;
-  }
-
-  .linha-parametros :global(.parametros-dossie) { flex: 1 1 auto; }
-
-  .faixa-acao
-  {
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    color: var(--color-muted);
-  }
-
   .resumo-plano
   {
-    margin: var(--space-4) 0;
-    font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
+    display: flex;
+    align-items: center;
+    min-height: var(--size-control);
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-label);
     color: var(--color-muted);
     font-variant-numeric: tabular-nums;
-  }
-
-  .toolbar-planejamento
-  {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-12) var(--space-16);
-    margin: var(--space-4) 0;
-    padding: var(--space-4) 0;
   }
 
   .acoes-planejamento
   {
     display: flex;
-    flex: 1 1 36rem;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: end;
     gap: var(--space-12);
     min-width: 0;
+    margin-bottom: var(--space-12);
   }
 
-  .acoes-planejamento :global(label.campo)
-  {
-    flex: 0 1 16rem;
-    min-width: 18rem;
-  }
+  .acoes-planejamento :global(label.campo) { flex: 0 1 18rem; }
 
   .abas-visao
   {
     display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: var(--space-4) var(--space-12);
+    gap: var(--space-24);
+    overflow-x: auto;
+    border-bottom: 1px solid var(--color-line);
   }
 
   .abas-visao button
   {
-    min-height: var(--size-control);
-    padding: var(--space-4) 0;
+    flex: none;
+    min-height: var(--space-40);
+    padding: 0;
     border: 0;
     border-bottom: 2px solid transparent;
+    border-radius: 0;
     background: transparent;
     color: var(--color-muted);
     font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-ui);
     cursor: pointer;
   }
 
@@ -1750,33 +1665,7 @@
     outline-offset: 2px;
   }
 
-  .area-inativos
-  {
-    margin-top: var(--space-4);
-    border-top: 1px solid var(--color-line);
-  }
-
-  .resumo-inativos,
-  .gatilho-demandas
-  {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-8);
-    min-height: var(--size-control);
-    padding: var(--space-4) 0;
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    color: var(--color-ink);
-    cursor: pointer;
-  }
-
-  .gatilho-demandas
-  {
-    border-top: 1px solid var(--color-line);
-  }
+  .filtro-tabela { max-width: 20rem; }
 
   .lista-inativos
   {
@@ -1801,30 +1690,24 @@
     align-items: center;
     justify-content: space-between;
     min-height: var(--size-control);
-    padding: 0 var(--space-8);
+    gap: var(--space-12);
     border-top: 1px solid var(--color-line);
     font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-label);
     color: var(--color-ink);
     cursor: pointer;
   }
 
   .meta-gaveta
   {
-    font-family: var(--font-mono);
-    font-size: var(--font-size-2xs);
     color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
   }
 
   .corpo-gaveta
   {
     padding: var(--space-8);
-  }
-
-  .demandas-integradas
-  {
-    border: 0;
-    background: transparent;
   }
 
   .conteudo-demandas
@@ -1833,34 +1716,6 @@
     flex-direction: column;
     gap: var(--space-8);
     padding: var(--space-4) 0;
-  }
-
-  .barra-filtros
-  {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-4);
-  }
-
-  .filtro-btn
-  {
-    min-height: var(--size-control);
-    padding: 0 var(--space-8);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-control);
-    background: transparent;
-    color: var(--color-muted);
-    font-family: var(--font-ui);
-    font-size: var(--font-size-xs);
-    cursor: pointer;
-  }
-
-  .filtro-btn.ativo
-  {
-    border-color: var(--color-ink);
-    background: var(--color-hover);
-    color: var(--color-ink);
-    font-weight: 600;
   }
 
   .area-mesa
@@ -1900,8 +1755,10 @@
     position: sticky;
     top: 0;
     background: var(--color-surface);
-    font-size: var(--font-size-2xs);
+    font-size: var(--font-size-label);
     font-weight: 600;
+    letter-spacing: normal;
+    text-transform: none;
     color: var(--color-muted);
   }
 
@@ -2106,8 +1963,7 @@
 
   @media (width <= 960px)
   {
-    .linha-parametros { align-items: flex-end; }
-    .toolbar-planejamento { align-items: flex-start; }
+    .busca-guia { margin-left: 0; }
   }
 
   @media (width <= 620px)
@@ -2115,6 +1971,7 @@
     .gaveta-pdf,
     .lista-inativos { grid-template-columns: minmax(0, 1fr); }
     .opcoes-pdf { position: static; }
-    .linha-parametros { align-items: stretch; flex-direction: column; }
-    .acoes-planejamento { width: 100%; }
+    .acoes-planejamento { align-items: stretch; flex-direction: column; }
+    .acoes-planejamento :global(label.campo) { flex: none; }
+    .abas-visao { gap: var(--space-16); }
   }</style>

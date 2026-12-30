@@ -28,7 +28,7 @@ describe('guia do dossiê', () =>
     expect(filtrarDemandas(itens, 'DEV-045').map((entrada) => entrada.codigo)).toEqual(['DEV-045']);
     expect(filtrarDemandas(itens, 'vacina').map((entrada) => entrada.codigo)).toEqual(['DEV-045']);
     expect(filtrarDemandas(itens, '').length).toBe(2);
-    expect(textoGuia('', 2)).toMatch(/equilibre o plano/);
+    expect(textoGuia('', 2)).toMatch(/código/);
     expect(textoGuia('xyz', 0)).toMatch(/Nenhuma demanda/);
     expect(textoGuia('vacina', 1)).toMatch(/1 demanda/);
     expect(textoGuia('vacina', 1)).not.toMatch(/[—–]/);

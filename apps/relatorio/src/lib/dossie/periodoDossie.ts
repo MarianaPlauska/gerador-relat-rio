@@ -152,8 +152,106 @@ export function rotuloDoPeriodo(de: string, ate: string): string
 }
 
 // a conta parte de hoje quando hoje está no período; período futuro parte do primeiro dia e período passado, do último mês
-export function dataDePartida(de: string, ate: string, hoje: string): string
+export function dataDePartida(de: string, ate: string, hoje: string, inicio = `${de}-01`, fim = ultimoDiaDoMes(ate)): string
 {
-  if (hoje < `${de}-01`) return `${de}-01`;
-  return hoje > ultimoDiaDoMes(ate) ? `${ate}-01` : hoje;
+  if (hoje < inicio) return inicio;
+  if (hoje <= fim) return hoje;
+  return inicio > `${ate}-01` ? inicio : `${ate}-01`;
+}
+
+export interface PeriodoEscrito
+{
+  de: string;
+  ate: string;
+  inicio: string;
+  fim: string;
+}
+
+interface Trecho
+{
+  de: number;
+  ate: number;
+  ano?: number | undefined;
+  dia?: number;
+  soAno?: boolean;
+}
+
+const MES_ESCRITO = 'jan(?:eiro)?|fev(?:ereiro)?|mar(?:co)?|abr(?:il)?|maio?|jun(?:ho)?|jul(?:ho)?|ago(?:sto)?|set(?:embro)?|out(?:ubro)?|nov(?:embro)?|dez(?:embro)?';
+const ANO_ESCRITO = `(?:[\\s,/.-]*(?:d[eo]\\s+)?(\\d{4}|\\d{2})(?![\\d/]|\\.\\d|\\s*(?:de\\s+)?(?:${MES_ESCRITO})\\b))?`;
+const ORDEM_ESCRITA = '([1-4]|primeiro|segundo|terceiro|quarto)\\s*[ºo°]?\\s*';
+const mesDe = (texto: string) => MESES_CURTOS.findIndex((mes) => texto.startsWith(mes.toLowerCase()));
+const ordemDe = (texto: string) => Number(texto) || ['primeiro', 'segundo', 'terceiro', 'quarto'].indexOf(texto) + 1;
+const anoDe = (texto?: string) => (texto ? Number(texto.length === 2 ? `20${texto}` : texto) : undefined);
+const blocoDe = (ordem: number, meses: number, ano?: string): Trecho => ({ de: (ordem - 1) * meses, ate: ordem * meses - 1, ano: anoDe(ano) });
+const diaDe = (dia: string, mes: number, ano?: string): Trecho => ({ de: mes, ate: mes, ano: anoDe(ano), dia: Number(dia) });
+const mesRelativo = (mes: string): Trecho => ({ de: indiceMes(mes), ate: indiceMes(mes), ano: Number(mes.slice(0, 4)) });
+
+const LEITORES: [RegExp, (m: RegExpExecArray, hoje: string) => Trecho][] = [
+  [/(\d{4})-(\d{2})-(\d{2})(?!\d)/y, (m) => diaDe(m[3]!, Number(m[2]) - 1, m[1])],
+  [/(\d{1,2})[/.](\d{1,2})[/.](\d{4}|\d{2})(?!\d)/y, (m) => diaDe(m[1]!, Number(m[2]) - 1, m[3])],
+  [/(\d{1,2})[/.](\d{4}|\d{2}|\d)(?!\d)/y, (m) => (Number(m[2]) > 12
+    ? { de: Number(m[1]) - 1, ate: Number(m[1]) - 1, ano: anoDe(m[2]) }
+    : diaDe(m[1]!, Number(m[2]) - 1))],
+  [new RegExp(`${ORDEM_ESCRITA}tri(?:mestre)?\\b${ANO_ESCRITO}`, 'y'), (m) => blocoDe(ordemDe(m[1]!), 3, m[2])],
+  [new RegExp(`${ORDEM_ESCRITA}sem(?:estre)?\\b${ANO_ESCRITO}`, 'y'), (m) => blocoDe(ordemDe(m[1]!), 6, m[2])],
+  [new RegExp(`(\\d{1,2})[ºo°]?\\s*(?:de\\s+)?(${MES_ESCRITO})\\b${ANO_ESCRITO}`, 'y'), (m) => diaDe(m[1]!, mesDe(m[2]!), m[3])],
+  [new RegExp(`(${MES_ESCRITO})\\b${ANO_ESCRITO}`, 'y'), (m) => ({ de: mesDe(m[1]!), ate: mesDe(m[1]!), ano: anoDe(m[2]) })],
+  [/(?:este|esse) mes\b|mes atual\b/y, (_, hoje) => mesRelativo(hoje.slice(0, 7))],
+  [/proximo mes\b|mes que vem\b|mes seguinte\b/y, (_, hoje) => mesRelativo(somarMeses(hoje.slice(0, 7), 1))],
+  [/hoje\b/y, (_, hoje) => diaDe(hoje.slice(8, 10), indiceMes(hoje), hoje.slice(0, 4))],
+  [/(20\d{2})(?!\d)/y, (m) => ({ de: 0, ate: 11, ano: Number(m[1]), soAno: true })],
+];
+
+function trechosDe(texto: string, hoje: string): Trecho[]
+{
+  const trechos: Trecho[] = [];
+  let posicao = 0;
+  while (posicao < texto.length)
+  {
+    let avanco = 1;
+    // só lê a partir do começo de uma palavra ou número, senão "115/01" viraria "15/01"
+    if (!posicao || !/[a-z\d]/.test(texto[posicao - 1]!))
+    {
+      for (const [regra, montar] of LEITORES)
+      {
+        regra.lastIndex = posicao;
+        const achado = regra.exec(texto);
+        if (!achado) continue;
+        trechos.push(montar(achado, hoje));
+        avanco = achado[0].length;
+        break;
+      }
+    }
+    posicao += avanco;
+  }
+  return trechos;
+}
+
+// entende o período escrito à mão: "dez a mar", "1º trimestre de 2027", "15/01 a 28/02/2027"
+export function lerPeriodoEscrito(texto: string, hoje: string): PeriodoEscrito | undefined
+{
+  const limpo = texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const todos = trechosDe(limpo, hoje);
+  const comMes = todos.filter((t) => !t.soAno);
+  const usados = comMes.length ? comMes : todos;
+  const primeiro = usados[0];
+  const ultimo = usados.at(-1);
+  if (!primeiro || !ultimo || [primeiro, ultimo].some((t) => t.de < 0 || t.ate > 11)) return undefined;
+
+  const vira = ultimo.ate < primeiro.de ? 1 : 0;
+  let anoFim = ultimo.ano ?? (primeiro.ano === undefined ? todos.find((t) => t.soAno)?.ano : primeiro.ano + vira);
+  if (anoFim === undefined)
+  {
+    // sem ano escrito, vale o período mais próximo que ainda não terminou
+    anoFim = Number(hoje.slice(0, 4));
+    if (ultimo.ate < indiceMes(hoje)) anoFim += 1;
+  }
+  const chave = (ano: number, mes: number) => `${ano}-${String(mes + 1).padStart(2, '0')}`;
+  const de = chave(primeiro.ano ?? anoFim - vira, primeiro.de);
+  const ate = chave(anoFim, ultimo.ate);
+  const doisDigitos = (dia: number) => String(dia).padStart(2, '0');
+  const inicio = `${de}-${doisDigitos(primeiro.dia ?? 1)}`;
+  const fim = ultimo.dia && ultimo !== primeiro ? `${ate}-${doisDigitos(ultimo.dia)}` : ultimoDiaDoMes(ate);
+  if (inicio > fim || inicio.slice(8) < '01' || inicio > ultimoDiaDoMes(de) || fim > ultimoDiaDoMes(ate)) return undefined;
+  return { de, ate, inicio, fim };
 }

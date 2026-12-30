@@ -105,23 +105,22 @@
     <span>{situacao === 'concluida' ? 'Concluída' : `${fmt(horaDemanda)}h`}</span>
     {#if situacao !== 'concluida' && ['critica', 'alta'].includes(prio)}<span class="prioridade">{ROTULOS_PRIORIDADE[prio]}</span>{/if}
   </p>
-  {#if aoMover}
-    <label class="mover">
-      <span>Janela</span>
-      <select
-        aria-label={`Janela de ${item.codigo}`}
-        value={onda}
-        onchange={(e) => aoMover(item, (e.currentTarget as HTMLSelectElement).value as OndaExecutiva)}
-      >
-        {#each ORDEM_ONDAS_EXECUTIVAS as opcao (opcao)}
-          <option value={opcao}>{rotulosOnda[opcao]}</option>
-        {/each}
-      </select>
-    </label>
-  {/if}
   {#if aberto}
     <div class="detalhes">
       <p class="descricao">{motivo}{item.modulo ? ` · ${item.modulo}` : ''}{situacao === 'concluida' ? '' : ` · ${fmt(horaProjecao)}h com margem`}</p>
+      {#if aoMover}
+        <label class="inteiro">Quando entregar
+          <select
+            aria-label={`Janela de ${item.codigo}`}
+            value={onda}
+            onchange={(e) => aoMover(item, (e.currentTarget as HTMLSelectElement).value as OndaExecutiva)}
+          >
+            {#each ORDEM_ONDAS_EXECUTIVAS as opcao (opcao)}
+              <option value={opcao}>{rotulosOnda[opcao]}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
       <label class="inteiro">Responsável
         <select
           aria-label={`Responsável de ${item.codigo}`}
@@ -187,17 +186,13 @@
     display: grid;
     gap: var(--space-4);
     min-width: 0;
-    padding: var(--space-8);
-    border-left: var(--size-filete) solid var(--color-line);
+    padding: var(--space-8) 0;
     border-bottom: 1px solid var(--color-line);
     font-family: var(--font-ui);
     font-size: var(--font-size-label);
   }
 
   .card-onda[draggable='true'] { cursor: grab; }
-  .card-onda[data-prioridade='critica'] { border-left-color: var(--color-danger); }
-  .card-onda[data-prioridade='alta'] { border-left-color: var(--color-warn); }
-  .card-onda[data-prioridade='normal'] { border-left-color: var(--color-accent); }
 
   .titulo-card
   {
@@ -246,15 +241,6 @@
   .codigo { font-family: var(--font-mono); font-size: var(--font-size-sm); }
   .prioridade { color: var(--color-warn); }
   .card-onda[data-prioridade='critica'] .prioridade { color: var(--color-danger); }
-
-  .mover
-  {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    align-items: center;
-    gap: var(--space-8);
-    color: var(--color-muted);
-  }
 
   .detalhes
   {

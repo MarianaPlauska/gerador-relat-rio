@@ -18,7 +18,7 @@
     <p>
       <b>85% das entregas fecham em até:</b>
       {#each [sle.suporte, sle.sistema] as s (s.categoria)}
-        <span class="num">{NOMES_CATEGORIA[s.categoria]} {s.p85Dias} {s.p85Dias === 1 ? 'dia útil' : 'dias úteis'} ({s.fonte === 'historico' ? `${s.dias?.n} entregas` : 'padrão, pouco histórico'})</span>
+        <span class="prazo">{NOMES_CATEGORIA[s.categoria]} {s.p85Dias} {s.p85Dias === 1 ? 'dia útil' : 'dias úteis'} ({s.fonte === 'historico' ? `${s.dias?.n} entregas` : 'padrão, pouco histórico'})</span>
       {/each}
     </p>
     <a href="/ritual">Abrir o ritual da semana</a>
@@ -43,7 +43,7 @@
     font-size: var(--font-size-ui);
   }
   p { margin: 0; color: var(--t-2); }
-  span.num { margin-left: 8px; font-variant-numeric: tabular-nums; }
+  .prazo { margin-left: 8px; font-variant-numeric: tabular-nums; }
   .mono { font-family: var(--fonte-mono); }
   .alerta { color: var(--t-1); padding-left: 8px; border-left: 3px solid var(--alerta); }
   a { justify-self: start; color: var(--marca); font-size: var(--font-size-sm); }
