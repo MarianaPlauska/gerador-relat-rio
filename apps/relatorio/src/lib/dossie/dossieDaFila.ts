@@ -1,5 +1,5 @@
 import { estaConcluido, type CardSnapshot, type Pessoa } from '@supervisao/core';
-import { historicoDosCards, recalcularItemDossie } from './parserAvantExpandido.ts';
+import { historicoDosCards, origemHorasDoCard, recalcularItemDossie } from './parserAvantExpandido.ts';
 import {
   EQUIPE_PADRAO_DEV,
   PARAMETROS_SIMULACAO_PADRAO,
@@ -76,7 +76,7 @@ export function dossieDaFila(entrada: EntradaDossieDaFila): DossieVivo
       ...(card.inicio ? { inicio: card.inicio.slice(0, 10) } : {}),
       ...((card.vencimento || card.previsao) ? { vencimento: (card.vencimento || card.previsao)!.slice(0, 10) } : {}),
       ...(!concluido && (card.horasEstimadas || card.horasAteConcluir)
-        ? { horasNominais: card.horasEstimadas || card.horasAteConcluir, origemHoras: 'informada' as const }
+        ? { horasNominais: card.horasEstimadas || card.horasAteConcluir, origemHoras: origemHorasDoCard(card) }
         : {}),
       ...(card.etapaAtual ? { etapaAtual: card.etapaAtual } : {}),
     };

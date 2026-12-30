@@ -353,10 +353,11 @@ export function montarPdfDossie(
     linhaJanela(['Janela', 'Marcadas', 'Costuma fechar', 'Horas marcadas', 'Horas livres'], 'bold');
     for (const r of resumirOndas(dossie))
     {
-      const estoura = r.itens.length > 0 && (r.ocupacaoPct > 100 || !r.janela.diasUteis);
+      const marcadas = r.itens.filter((item) => !itemForaDaCargaAtiva(item)).length;
+      const estoura = marcadas > 0 && (r.ocupacaoPct > 100 || !r.janela.diasUteis);
       linhaJanela([
         `${rotulos[r.onda]}, ${ddmm(r.janela.inicio)} a ${ddmm(r.janela.fim)}`,
-        String(r.itens.length),
+        String(marcadas),
         String(r.tetoSeguro),
         `${fmt(r.horas)}h`,
         r.janela.diasUteis ? `${fmt(r.capacidadeHoras)}h` : 'sem dia útil',

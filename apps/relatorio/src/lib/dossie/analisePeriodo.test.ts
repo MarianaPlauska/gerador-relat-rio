@@ -104,6 +104,9 @@ describe('análise do período', () =>
     expect(analise.precisaMexer).toBe(true);
     expect(analise.motivos.at(-1)!.texto).toContain('11 de 12 tarefas estão sem horas no AVANT');
     expect(resumoDiretoDoPeriodo(cheia, analise, 50)).toContain('De 01/01 a 08/01 há 12 tarefas marcadas, 980% do que cabe.');
+    const comConcluida = { ...cheia, itens: { ...cheia.itens, 'DEV-010': { ...cheia.itens['DEV-010']!, situacao: 'concluida' as const, concluida: true } } };
+    expect(resumoDiretoDoPeriodo(comConcluida, analisarPeriodo(comConcluida), 50)).toContain('há 11 tarefas marcadas');
+    expect(analisarPeriodo(comConcluida).grupos[0]!.motivo).toMatch(/^Não cabe tudo: 11 tarefas/);
     const vencida = analisarPeriodo(dossie([item('DEV-001', { vencimento: '2026-11-20' })], { dataReferencia: '2026-12-30' }));
     expect(vencida.grupos[0]!.motivo).toContain('1 está com data que já passou: marcar a nova.');
     expect(vencida.motivos.at(-1)!.texto).not.toContain('não tem mais dia útil');

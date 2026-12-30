@@ -160,7 +160,7 @@ function agruparDecisoes(dossie: DossieAnalise, abertas: ItemDossie[]): GrupoDec
   const rotulos = rotulosDasOndas(dossie);
   const periodo = periodoDoDossie(dossie);
   const agora = janelas.DEZ;
-  const resumos = resumirOndas(dossie);
+  const resumos = ondasEmAberto(dossie);
   const ocupacaoAgora = resumos[0]!.ocupacaoPct;
   const excesso = (onda: OndaExecutiva) =>
   {
@@ -293,9 +293,15 @@ function montarPlano(dossie: DossieAnalise, abertas: ItemDossie[]): Pick<Analise
   };
 }
 
+// a tarefa concluída continua no quadro, mas não conta como marcada
+function ondasEmAberto(dossie: DossieAnalise)
+{
+  return resumirOndas(dossie).map((r) => ({ ...r, itens: r.itens.filter((i) => !itemForaDaCargaAtiva(i)) }));
+}
+
 function janelaMaisCheia(dossie: DossieAnalise): string | undefined
 {
-  const pior = resumirOndas(dossie).filter((r) => r.ocupacaoPct > 100).toSorted((a, b) => b.ocupacaoPct - a.ocupacaoPct)[0];
+  const pior = ondasEmAberto(dossie).filter((r) => r.ocupacaoPct > 100).toSorted((a, b) => b.ocupacaoPct - a.ocupacaoPct)[0];
   return pior && `De ${ddmm(pior.janela.inicio)} a ${ddmm(pior.janela.fim)} há ${plural(pior.itens.length, 'tarefa marcada', 'tarefas marcadas')}, ${pior.ocupacaoPct}% do que cabe`;
 }
 

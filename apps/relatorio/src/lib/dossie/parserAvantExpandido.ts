@@ -351,7 +351,7 @@ function instanteAbertura(bruto: string): number | undefined
   return Number.isFinite(instante) ? instante : undefined;
 }
 
-function parseDuracaoHoras(bruto: string | undefined): { horas?: number; unidade?: 'min' | 'h' | 'd' }
+export function parseDuracaoHoras(bruto: string | undefined): { horas?: number; unidade?: 'min' | 'h' | 'd' }
 {
   const texto = semAcento((bruto ?? '').trim()).toLowerCase();
   if (!texto || /^(0|0[.,]0+|0\s*min|0\s*h|-|--|n\/a|sem estimativa)$/.test(texto)) return {};
@@ -419,6 +419,11 @@ function extrairDiasNivelDificuldade(dificuldadeBruta: string): { nivel?: number
     ...(horasBase !== undefined ? { horasBase } : {}),
   };
 }
+
+export const horasBaseDaDificuldade = (dificuldade: string): number | undefined => extrairDiasNivelDificuldade(dificuldade).horasBase;
+
+// só o que a pessoa digitou é hora informada; regra e mediana do histórico são conta do Orbis
+export const origemHorasDoCard = (card: CardSnapshot): 'informada' | 'estimada' => (card.origemHoras === 'regra' || card.origemHoras === 'historico' ? 'estimada' : 'informada');
 
 function extrairProgressoEtapas(bruto: string, descricao: string): { progresso?: string; fracaoRestante?: number }
 {
@@ -1524,9 +1529,7 @@ export function converterCardsSnapshotParaItensDossie(
     const horasInformadas = card.horasEstimadas && card.horasEstimadas > 0
       ? card.horasEstimadas
       : (card.horasAteConcluir && card.horasAteConcluir > 0 && card.horasAteConcluir <= 24 ? card.horasAteConcluir : undefined);
-    const origemHoras: ItemDossie['origemHoras'] = horasInformadas !== undefined && card.origemHoras === 'manual'
-      ? 'informada'
-      : (horasInformadas !== undefined ? 'informada' : 'estimada');
+    const origemHoras: ItemDossie['origemHoras'] = horasInformadas !== undefined ? origemHorasDoCard(card) : 'estimada';
     const horasNominais = horasInformadas ?? estimarHorasContextuaisDossie({
       modulo: card.sistema ?? 'Kitu Sistema',
       prioridade: prioridadeOriginal,

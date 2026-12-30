@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { Button } from '#lib/ui/index.ts';
   import { primeiroDiaUtilDesde } from './analisePeriodo.ts';
   import { filtrarDemandas, tituloLimpoDemanda } from './guiaDossie.ts';
   import { formatarDataBrDossie } from './parserAvantExpandido.ts';
@@ -11,11 +12,13 @@
     itens,
     responsaveis,
     aoMudar,
+    aoLerPrint,
   }: {
     dossie: DossieVivo;
     itens: ItemDossie[];
     responsaveis: string[];
     aoMudar: (codigo: string, mudancas: MudancasItemDossie, resumo: string) => void;
+    aoLerPrint: () => void;
   } = $props();
 
   let busca = $state('');
@@ -90,6 +93,7 @@
 
 <div class="ajustes">
   <p class="situacao" role="status">{pendentes ? `${pendentes} ${pendentes === 1 ? 'tarefa está' : 'tarefas estão'} com data que já passou.` : 'Todas as tarefas têm data à frente.'}</p>
+  <Button variant="secondary" onclick={aoLerPrint}>Ler print do AVANT (ou Ctrl+V)</Button>
   <input type="search" aria-label="Buscar tarefa" placeholder="Buscar por código ou título" bind:value={busca} />
 
   {#each grupos as grupo (grupo.rotulo)}

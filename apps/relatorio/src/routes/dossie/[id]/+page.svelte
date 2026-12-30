@@ -58,6 +58,9 @@
   import ParametrosDossie from '#lib/dossie/ParametrosDossie.svelte';
   import { filtrarDemandas, textoGuia, tituloLimpoDemanda } from '#lib/dossie/guiaDossie.ts';
   import AjustesPdf from '#lib/dossie/AjustesPdf.svelte';
+  import ImportarPrints from '#lib/dossie/ImportarPrints.svelte';
+  import { mutacoesDoPrint, printsParaConferir, type MudancaDoPrint } from '#lib/dossie/printAvant.ts';
+  import { lerColagem } from '#lib/colagem.ts';
   import CombinadosReuniao from '#lib/dossie/CombinadosReuniao.svelte';
   import PreviaPdfDossie from '#lib/dossie/PreviaPdfDossie.svelte';
   import { somenteLeitura } from '#lib/nuvem.svelte.ts';
@@ -72,6 +75,7 @@
     id: string;
     rotulo: string;
     backup: Record<string, ItemDossie>;
+    incluidos?: string[];
   }
 
   type FiltroQuadro =
@@ -134,6 +138,8 @@
 
   let inputArquivo = $state<HTMLInputElement | undefined>(undefined);
   let importandoArquivo = $state(false);
+  let importarPrints = $state<ReturnType<typeof ImportarPrints> | undefined>(undefined);
+  let voltarAoPdf = false;
 
   const NIVEIS_ENTREGA: NivelEntrega[] = ['compromisso_critica', 'evolucao_estrutural', 'ajuste_suporte'];
   const COMPLEXIDADES: NivelComplexidade[] = ['alta', 'media', 'baixa'];
@@ -344,7 +350,7 @@
 
   function registrarPasso(passo: Omit<PassoSimulacao, 'id'>): string | undefined
   {
-    if (Object.keys(passo.backup).length === 0) return undefined;
+    if (Object.keys(passo.backup).length === 0 && !passo.incluidos?.length) return undefined;
     const id = `${Date.now()}-${pilhaSimulacoes.length}`;
     pilhaSimulacoes = [{ id, ...passo }, ...pilhaSimulacoes];
     return id;
@@ -440,9 +446,50 @@
       desfazerAnotacoes();
       return;
     }
-    storeDossie.restaurarBackupItensDossie(topo.backup, `Desfeita: ${topo.rotulo}`);
+    storeDossie.restaurarBackupItensDossie(topo.backup, `Desfeita: ${topo.rotulo}`, topo.incluidos);
     pilhaSimulacoes = pilhaSimulacoes.slice(1);
   }
+
+  function conferirPrints(imagens: Blob[], texto?: string): void
+  {
+    if (!importarPrints || fechado || somenteLeitura() || !(imagens.length || texto)) return;
+    voltarAoPdf ||= gavetaPdf;
+    gavetaPdf = false;
+    void importarPrints.receber(imagens, texto);
+  }
+
+  function aoFecharPrints(): void
+  {
+    if (voltarAoPdf) gavetaPdf = true;
+    voltarAoPdf = false;
+  }
+
+  function aplicarPrints(mudancas: MudancaDoPrint[]): void
+  {
+    const rotulo = mudancas.length === 1 ? '1 mudança do print' : `${mudancas.length} mudanças do print`;
+    const backup = storeDossie.aplicarLoteItensDossie(mutacoesDoPrint(mudancas), `Print do AVANT: ${rotulo}`);
+    const incluidos = storeDossie.incluirItensDossie(mudancas.flatMap((m) => m.nova ?? []), 'Tarefa nova lida do print do AVANT');
+    registrarPasso({ rotulo, backup, incluidos });
+    mostrarSalvo(`Salvo · ${rotulo}`);
+  }
+
+  function colarPrint(evento: ClipboardEvent): void
+  {
+    if (!dossie) return;
+    const colado = lerColagem(evento);
+    const alvo = evento.target instanceof HTMLElement ? evento.target.closest('input, textarea, select, [contenteditable="true"]') : null;
+    const prefixo = dossie.projeto.split('/')[0] || 'DEV';
+    if (!colado || (colado.tipo === 'texto' && (alvo || !new RegExp(`\\b${prefixo} ?- ?\\d{2,4}\\b`, 'i').test(colado.texto)))) return;
+    evento.preventDefault();
+    if (colado.tipo === 'imagem') conferirPrints([colado.imagem]);
+    else conferirPrints([], colado.texto);
+  }
+
+  // prints escolhidos na tela de criar o dossiê
+  $effect(() =>
+  {
+    if (dossie?.id === dossieId && importarPrints && printsParaConferir.arquivos.length) conferirPrints(printsParaConferir.arquivos.splice(0));
+  });
 
   function simularMudancaIndividual(
     codigo: string,
@@ -583,8 +630,16 @@
   async function aoImportarArquivo(evento: Event): Promise<void>
   {
     const input = evento.currentTarget as HTMLInputElement;
-    const arquivo = input.files?.[0];
-    if (!arquivo || !dossie) return;
+    const arquivos = [...(input.files ?? [])];
+    const imagens = arquivos.filter((a) => a.type.startsWith('image/'));
+    const arquivo = arquivos.find((a) => !a.type.startsWith('image/'));
+    if (!dossie) return;
+    if (!arquivo)
+    {
+      input.value = '';
+      conferirPrints(imagens);
+      return;
+    }
     importandoArquivo = true;
     try
     {
@@ -602,6 +657,7 @@
         importarMudancasDeTexto(texto);
       }
       input.value = '';
+      conferirPrints(imagens);
     }
     catch (e)
     {
@@ -728,7 +784,7 @@
 
 </script>
 
-<svelte:window onkeydown={atalhoTeclado} />
+<svelte:window onkeydown={atalhoTeclado} onpaste={colarPrint} />
 
 <svelte:head>
   <title>{dossie ? `${dossie.titulo} | OrbisOS` : 'Dossiê Executivo | OrbisOS'}</title>
@@ -783,7 +839,8 @@
           bind:this={inputArquivo}
           class="input-oculto"
           type="file"
-          accept=".csv,.pdf,.txt,.md"
+          accept=".csv,.pdf,.txt,.md,image/*"
+          multiple
           onchange={aoImportarArquivo}
         />
         <div class="menu-acoes">
@@ -791,7 +848,7 @@
           {#if menuAcoesAberto}
             <div class="painel-acoes" role="menu">
               <button type="button" role="menuitem" class="item-menu" disabled={importandoArquivo} onclick={() => { inputArquivo?.click(); menuAcoesAberto = false; }}>
-                Importar arquivo
+                Importar CSV ou print
               </button>
               <button type="button" role="menuitem" class="item-menu" onclick={() => { gavetaDiretrizes = true; menuAcoesAberto = false; }}>
                 Colar diretrizes
@@ -1278,7 +1335,7 @@
           {#if dossie.resumoExecutivo?.atualizadoManualmente}
             <p class="aviso-pdf">O resumo foi editado à mão e não muda com os ajustes. <button type="button" data-primitive onclick={regerarResumoExecutivo}>Refazer pelo cálculo</button></p>
           {/if}
-          <AjustesPdf {dossie} itens={itensOrdenados} responsaveis={opcoesResponsaveis} aoMudar={simularMudancaIndividual} />
+          <AjustesPdf {dossie} itens={itensOrdenados} responsaveis={opcoesResponsaveis} aoMudar={simularMudancaIndividual} aoLerPrint={() => inputArquivo?.click()} />
         {:else if abaPdf === 'anotar'}
           <CombinadosReuniao texto={dossie.narrativaExecutiva.observacoesGestao ?? ''} aoAnotar={(observacoesGestao) => { storeDossie.atualizarNarrativaDossie({ observacoesGestao }); mostrarSalvo('Salvo · Combinados da reunião'); }} />
         {:else}
@@ -1311,6 +1368,10 @@
     </div>
   {/if}
 </SideDrawer>
+
+{#if dossie}
+  <ImportarPrints bind:this={importarPrints} {dossie} aoAplicar={aplicarPrints} aoFechar={aoFecharPrints} />
+{/if}
 
 <SideDrawer bind:open={gavetaDiretrizes} title="Colar diretrizes">
   {#if dossie}

@@ -934,7 +934,7 @@ class StoreDossieVivo
     const mesclado: ItemDossie = {
       ...atual,
       ...mudancas,
-      ...(mudancas.horasNominais !== undefined ? { origemHoras: 'informada' } : {}),
+      ...(mudancas.horasNominais !== undefined ? { origemHoras: mudancas.origemHoras ?? 'informada' } : {}),
     };
     if (mudancas.situacao !== undefined)
     {
@@ -995,10 +995,26 @@ class StoreDossieVivo
     return backupItens;
   }
 
-  restaurarBackupItensDossie(backupItens: Record<string, ItemDossie>, justificativa = 'Desfeita simulação em lote'): void
+  incluirItensDossie(novos: ItemDossie[], justificativa: string): string[]
   {
     const doc = this.estado.ativo;
-    if (!doc || somenteLeitura() || !Object.keys(backupItens).length) return;
+    const itens = novos.filter((item) => !doc?.itens[item.codigo]);
+    if (!doc || somenteLeitura() || !itens.length) return [];
+    for (const item of itens) doc.itens[item.codigo] = clonar(item);
+    const codigos = itens.map((item) => item.codigo);
+    doc.ordemCodigos = [...doc.ordemCodigos, ...codigos];
+    doc.equipe = sincronizarEquipeComItens(doc.equipe, doc.itens);
+    this.registrarLog('lote', 'Fora do dossiê', codigos.join(', '), { justificativa });
+    this.agendarAutosave();
+    return codigos;
+  }
+
+  restaurarBackupItensDossie(backupItens: Record<string, ItemDossie>, justificativa = 'Desfeita simulação em lote', incluidos: string[] = []): void
+  {
+    const doc = this.estado.ativo;
+    if (!doc || somenteLeitura() || !(Object.keys(backupItens).length || incluidos.length)) return;
+    for (const codigo of incluidos) delete doc.itens[codigo];
+    doc.ordemCodigos = doc.ordemCodigos.filter((codigo) => !incluidos.includes(codigo));
     for (const [codigo, item] of Object.entries(backupItens))
     {
       doc.itens[codigo] = recalcularItemDossie(clonar(item), doc.parametros, doc.dataReferencia);
@@ -1028,8 +1044,15 @@ class StoreDossieVivo
     for (const [codigo, novo] of Object.entries(parsed.mapaItens))
     {
       const antigo = doc.itens[codigo];
-      preservados[codigo] = antigo?.notaDecisao
-        ? recalcularItemDossie({ ...novo, notaDecisao: antigo.notaDecisao }, doc.parametros, novaDataRef)
+      // o CSV não traz horas nem etapas das tarefas abertas: o que veio do print ou foi digitado continua
+      const horasMantidas = antigo?.origemHoras === 'informada' && novo.origemHoras !== 'informada';
+      preservados[codigo] = antigo
+        ? recalcularItemDossie({
+            ...novo,
+            ...(antigo.notaDecisao ? { notaDecisao: antigo.notaDecisao } : {}),
+            ...(antigo.progressoEtapas && !novo.progressoEtapas ? { progressoEtapas: antigo.progressoEtapas, horasNominais: antigo.horasNominais!, origemHoras: antigo.origemHoras! } : {}),
+            ...(horasMantidas ? { horasNominais: antigo.horasNominais!, origemHoras: 'informada' } : {}),
+          }, doc.parametros, novaDataRef)
         : novo;
     }
 

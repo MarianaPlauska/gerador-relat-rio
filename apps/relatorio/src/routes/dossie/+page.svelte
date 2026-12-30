@@ -17,6 +17,7 @@
     ultimoDiaDoMes,
     type DossieVivo,
   } from '#lib/dossie/index.ts';
+  import { printsParaConferir } from '#lib/dossie/printAvant.ts';
   import { projetoAtivo } from '#lib/minhasDemandas.ts';
   import { listarProjetos } from '#lib/shell/contexto.ts';
   import { Button, Icon, IconButton, Input, SegmentedControl, Select, SideDrawer } from '#lib/ui/index.ts';
@@ -43,6 +44,7 @@
   let tituloEscrito = $state('');
   let csvTexto = $state('');
   let nomeArquivoCsv = $state('');
+  let prints = $state.raw<File[]>([]);
 
   const projetos = listarProjetos(dadosLocais, projetoAtivo(dadosLocais)).map((nome) => ({ id: nome, label: nome }));
   const lido = $derived(lerPeriodoEscrito(textoPeriodo, hoje));
@@ -57,7 +59,7 @@
     ...(marcadas.length > 1 ? [{ id: 'marcadas', label: `Registros marcados no Diário (${conta(juntarLeituras(marcadas).length)})` }] : []),
     ...leituras.slice(0, 12).map((f) => ({ id: f.data, label: `Leitura de ${formatarDataBrDossie(f.data)} (${conta(f.cards?.length ?? 0)})` })),
     ...(leituras.length > 1 ? [{ id: 'todas', label: `Todas as leituras, a mais recente de cada demanda (${conta(juntarLeituras(leituras).length)})` }] : []),
-    { id: 'csv', label: 'Arquivo CSV do AVANT' },
+    { id: 'csv', label: 'CSV e prints do AVANT' },
     { id: 'baseline', label: 'Base auditada DEV/KITU (Dez/26 e Jan/27)' },
   ]);
   const origem = $derived(origens.some((o) => o.id === origemEscolhida)
@@ -79,7 +81,7 @@
     return `${folga}. O primeiro dia de trabalho é ${formatarDataBrDossie(dia)}.`;
   });
   const tituloSugerido = $derived(`Dossiê ${projetoNovo}, ${rotuloPeriodo}`);
-  const pronto = $derived(origem === 'baseline' || Boolean(lido && partidaValida && (origem !== 'csv' || csvTexto.trim())));
+  const pronto = $derived(origem === 'baseline' || Boolean(lido && partidaValida && (origem !== 'csv' || csvTexto.trim() || prints.length)));
 
   function escreverPeriodo(texto: string): void
   {
@@ -110,12 +112,15 @@
     }
   }
 
-  async function aoEscolherCsv(evento: Event): Promise<void>
+  async function aoEscolherArquivos(evento: Event): Promise<void>
   {
-    const arquivo = (evento.currentTarget as HTMLInputElement).files?.[0];
-    if (!arquivo) return;
-    nomeArquivoCsv = arquivo.name;
-    csvTexto = await arquivo.text();
+    const arquivos = [...((evento.currentTarget as HTMLInputElement).files ?? [])];
+    const imagens = arquivos.filter((a) => a.type.startsWith('image/'));
+    const csv = arquivos.find((a) => !a.type.startsWith('image/'));
+    if (imagens.length) prints = imagens;
+    if (!csv) return;
+    nomeArquivoCsv = csv.name;
+    csvTexto = await csv.text();
   }
 
   async function criarDossie(): Promise<void>
@@ -143,6 +148,7 @@
               pessoasProjeto: dadosLocais.pessoas.filter((p) => !p.pastas?.length || p.pastas.some((pasta) => pasta.toUpperCase() === alvo)),
             });
       gavetaNovo = false;
+      printsParaConferir.arquivos = origem === 'csv' ? prints : [];
       await goto(`/dossie/${resultado.dossie.id}?visao=relatorio`);
     }
     catch (e)
@@ -282,10 +288,10 @@
 
     {#if origem === 'csv'}
       <label class="campo-form">
-        <span>Arquivo CSV (.csv)</span>
-        <input type="file" accept=".csv,.txt" onchange={aoEscolherCsv} />
-        {#if nomeArquivoCsv}
-          <small class="hint-arquivo">Arquivo carregado: {nomeArquivoCsv}</small>
+        <span>Arquivo CSV e prints da tela</span>
+        <input type="file" accept=".csv,.txt,image/*" multiple onchange={aoEscolherArquivos} />
+        {#if nomeArquivoCsv || prints.length}
+          <small class="hint-arquivo">{[nomeArquivoCsv, prints.length ? `${prints.length} ${prints.length === 1 ? 'print' : 'prints'} para conferir depois de gerar` : ''].filter(Boolean).join(', ')}</small>
         {/if}
       </label>
     {/if}
