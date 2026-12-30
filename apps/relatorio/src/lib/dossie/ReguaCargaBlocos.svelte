@@ -207,7 +207,7 @@
 
 <div class="regua-blocos" aria-label="Régua de capacidade por pessoa com blocos proporcionais às horas">
   <header class="topo-regua">
-    <h2 class="titulo-regua">Carga semanal por pessoa</h2>
+    <h2 class="titulo-regua">{(linhasEquipe[0]?.pessoa.semanas ?? 1) > 1 ? 'Carga do mês por pessoa' : 'Carga semanal por pessoa'}</h2>
   </header>
 
   <div class="lista-pessoas">

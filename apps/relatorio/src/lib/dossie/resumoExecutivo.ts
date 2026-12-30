@@ -1,5 +1,6 @@
 import { classificarPrioridade } from './agenteDecisao.ts';
 import { cargaPorPessoaNaJanela, horasProjetadas, janelasDasOndas, resumirOndas, rotulosDasOndas, ondaExecutivaDoItem } from './pdfVetorial/ondas.ts';
+import { analisarPeriodo, resumoDiretoDoPeriodo } from './analisePeriodo.ts';
 import { periodoDoDossie } from './periodoDossie.ts';
 import { formatarDataBrDossie } from './parserAvantExpandido.ts';
 import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, type DossieVivo, type ItemDossie, type ResumoExecutivoDossie } from './typesDossie.ts';
@@ -76,16 +77,8 @@ export function gerarResumoExecutivoPadrao(
 ): ResumoExecutivoDossie
 {
   const parecer = gerarParecerAgente(dossie);
-  const ondas = resumirOndas(dossie);
-  const atual = ondas[0]!;
-  const ocupacao = parecer.equipe.filter((pessoa) => pessoa.capacidadeSaudavelHoras > 0);
-  const acima = ocupacao.filter((pessoa) => pessoa.horasProjetadasAtivas > pessoa.capacidadeSaudavelHoras);
-  const ocupacaoPct = ocupacao.length
-    ? Math.round(ocupacao.reduce((soma, pessoa) => soma + pessoa.percentualUso, 0) / ocupacao.length)
-    : 0;
-  const resumoDireto = semTracos(
-    `${atual.itens.length} entregas na janela atual, com limite seguro de ${parecer.dezembro.limiteSeguroEntregas} e ${parecer.dezembro.chanceCumprimentoPct}% de chance de conclusão. ${acima.length ? `${acima.length} pessoa(s) excedem a capacidade disponível.` : 'A equipe está dentro da capacidade disponível.'} Reserva de suporte: ${dossie.parametros.reservaSuportePct}%.`,
-  );
+  const analise = analisarPeriodo(dossie);
+  const resumoDireto = semTracos(resumoDiretoDoPeriodo(dossie, analise, parecer.dezembro.chanceCumprimentoPct));
 
   const confirmacoes = new Set<string>();
   for (const item of Object.values(dossie.itens))
@@ -108,17 +101,7 @@ export function gerarResumoExecutivoPadrao(
   return {
     resumoDireto,
     confirmacoesGestao: [...confirmacoes].slice(0, 8).map(semTracos),
-    regrasOperacao: {
-      protecao: [
-        `Manter cada pessoa em até 100% da capacidade útil da janela (${dossie.parametros.reservaSuportePct}% reservado para suporte).`,
-        `Limitar frentes simultâneas a ${dossie.parametros.limiteSimultaneasPorPessoa} por pessoa.`,
-        'Mover excedentes para a próxima janela somente após confirmar prazo e dependências.',
-      ],
-      suporteAlinhamento: [
-        'Registrar chamados urgentes e impacto antes de alterar a sequência planejada.',
-        'Sinalizar bloqueio externo e responsável pelo desbloqueio assim que identificado.',
-      ],
-    },
+    regrasOperacao: { protecao: analise.parteA.linhas.map(semTracos), suporteAlinhamento: analise.parteB.linhas.map(semTracos) },
     atualizadoManualmente: false,
   };
 }

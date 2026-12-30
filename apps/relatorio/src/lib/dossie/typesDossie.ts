@@ -32,6 +32,8 @@ export interface ItemDossie
   responsavel: string;
   inicio?: string;
   vencimento?: string;
+  // prazo que a demanda tinha antes da primeira mudança feita no dossiê
+  vencimentoOriginal?: string;
   horasNominais?: number;
   origemHoras?: 'informada' | 'estimada';
   bloqueioExterno?: string;
@@ -179,6 +181,24 @@ export interface AnotacoesAplicadasDossie
   alertas: AlertaAnotacaoDossie[];
 }
 
+export interface PessoaHistorico
+{
+  nome: string;
+  entregues: number;
+  horasComum?: number;
+  horasSeguras?: number;
+}
+
+export interface HistoricoDossie
+{
+  total: number;
+  entregues: number;
+  suporte: number;
+  horasComum?: number;
+  horasSeguras?: number;
+  pessoas: PessoaHistorico[];
+}
+
 export interface DossieVivo
 {
   id: string;
@@ -192,6 +212,7 @@ export interface DossieVivo
   narrativaExecutiva: NarrativaExecutivaDossie;
   resumoExecutivo?: ResumoExecutivoDossie;
   equipe: CapacidadePessoaDossie[];
+  historico?: HistoricoDossie;
   itens: Record<string, ItemDossie>;
   ordemCodigos: string[];
   situacao?: 'aberto' | 'fechado';

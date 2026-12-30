@@ -1,14 +1,15 @@
 import type { jsPDF } from 'jspdf';
 import { semAcento } from '@supervisao/core';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
-import { gerarDiretrizesPorPessoa, cabeAoResponsavel, type ParecerAgente } from './agenteDecisao.ts';
+import { gerarDiretrizesPorPessoa, type ParecerAgente } from './agenteDecisao.ts';
 import { formatarDataBrDossie } from './parserAvantExpandido.ts';
 import { OPACIDADE_SECUNDARIA, PALETA_IMPRESSAO as P, truncarPorPalavra, type Cena } from './pdfVetorial/cena.ts';
 import { desenharCena, type FamiliasPdf } from './pdfVetorial/desenharCena.ts';
+import { analisarPeriodo, fmtHoras } from './analisePeriodo.ts';
 import { carregarFontesPdf, registrarFontesPdf, type FontesPdf } from './pdfVetorial/fontesPdf.ts';
-import { cenaMarcaOrbis, graficoCapacidade, graficoGantt, graficoKanban, graficoLinhaTempo } from './pdfVetorial/graficos.ts';
-import { cargaPorPessoaNaJanela, horasProjetadas, janelasDasOndas, ondaExecutivaDoItem, resumirOndas, rotulosDasOndas } from './pdfVetorial/ondas.ts';
-import { motivoDecisaoPdf, tituloLimpoDemanda } from './guiaDossie.ts';
+import { cenaMarcaOrbis, graficoCapacidade, graficoEquipe, graficoGantt, graficoKanban, graficoLinhaTempo } from './pdfVetorial/graficos.ts';
+import { horasProjetadas, janelasDasOndas, ondaExecutivaDoItem, rotulosDasOndas } from './pdfVetorial/ondas.ts';
+import { tituloLimpoDemanda } from './guiaDossie.ts';
 import { gerarResumoExecutivoPadrao } from './resumoExecutivo.ts';
 import { itemCanceladoOuProrrogado, itemForaDaCargaAtiva, ROTULOS_SITUACAO_ITEM, situacaoDoItem, type AlertaAnotacaoDossie, type DossieVivo, type ItemDossie, type ResumoExecutivoDossie } from './typesDossie.ts';
 
@@ -193,6 +194,46 @@ export function montarPdfDossie(
     y += 6;
     escrever(titulo, { tam: 11.5, peso: 'bold', apos: 6 });
   };
+  let numeroSecao = 0;
+  const numerado = (titulo: string) => `${++numeroSecao}. ${titulo}`;
+  // "Título: texto" sai com o título em negrito na mesma linha
+  const itemComTitulo = (titulo: string, texto: string, tam = 8.8) =>
+  {
+    fonte('bold', tam);
+    const cabeca = titulo ? `${textoSeguroPdfDossie(titulo)}: ` : '';
+    const larguraCabeca = doc.getTextWidth(cabeca);
+    fonte('normal', tam);
+    const palavras = textoSeguroPdfDossie(texto).split(' ');
+    const linhas: string[] = [];
+    let atual = '';
+    for (const palavra of palavras)
+    {
+      const tentativa = atual ? `${atual} ${palavra}` : palavra;
+      if (doc.getTextWidth(tentativa) > larguraUtil() - 10 - (linhas.length ? 0 : larguraCabeca) && atual)
+      {
+        linhas.push(atual);
+        atual = palavra;
+      }
+      else atual = tentativa;
+    }
+    linhas.push(atual);
+    garantir(linhas.length * tam * 1.32 + 3);
+    doc.setTextColor(P.tinta);
+    doc.setFillColor(P.seguro);
+    doc.rect(MARGEM, y + tam * 0.5, 3, 3, 'F');
+    linhas.forEach((linha, indice) =>
+    {
+      if (!indice && cabeca)
+      {
+        fonte('bold', tam);
+        doc.text(cabeca, MARGEM + 10, y + tam);
+        fonte('normal', tam);
+      }
+      doc.text(linha, MARGEM + 10 + (indice ? 0 : larguraCabeca), y + tam);
+      y += tam * 1.32;
+    });
+    y += 3;
+  };
   const cena = (c: Cena, grafico: GraficoPdf, escala = 1) =>
   {
     cenas.push(c);
@@ -222,7 +263,8 @@ export function montarPdfDossie(
   if (resumoExibido.trim())
   {
     secao('Resumo direto');
-    const linhasResumo = (doc.splitTextToSize(textoSeguroPdfDossie(resumoExibido), larguraUtil()) as string[]).slice(0, 3);
+    fonte('normal', 9.4);
+    const linhasResumo = (doc.splitTextToSize(textoSeguroPdfDossie(resumoExibido), larguraUtil()) as string[]).slice(0, 6);
     for (const linhaResumo of linhasResumo) escrever(linhaResumo, { tam: 9.4, apos: 1 });
   }
   if (anotacoes?.movidos.length)
@@ -230,63 +272,66 @@ export function montarPdfDossie(
     escrever(`Ajustes da reunião de ${formatarDataBrDossie(anotacoes.aplicadaEm)} aplicados ao cronograma: ${anotacoes.movidos.join(', ')}.`, { tam: 8.8, apos: 4 });
   }
 
-  const carga = cargaPorPessoaNaJanela(dossie);
+  const analise = analisarPeriodo(dossie);
+  const { conta } = analise;
+  const historico = dossie.historico;
   const meta = dossie.parametros.metaConfiancaPct ?? 85;
-  const emDias = (dias: number) =>
-  {
-    const inteiro = Math.round(dias);
-    return `${Math.abs(dias - inteiro) < 0.05 ? '' : 'cerca de '}${inteiro} ${inteiro === 1 ? 'dia' : 'dias'}`;
-  };
-  secao('Conta real do tempo');
-  const contas = [
-    ['Dias úteis reais', emDias(carga.diasUteis)],
-    [`Tempo seguro (${meta}%)`, emDias(carga.diasUteis * (meta / 100))],
-    ['Fatia do suporte', `${dossie.parametros.reservaSuportePct}%`],
-    ['Dias livres para projetos', emDias(carga.diasUteis * (1 - dossie.parametros.reservaSuportePct / 100))],
-  ];
-  const colGrade = larguraUtil() / 2;
-  const yGrade = y;
-  contas.forEach(([rotulo, valor], indice) =>
-  {
-    const x = MARGEM + (indice % 2) * colGrade;
-    const linhaY = yGrade + Math.floor(indice / 2) * 22;
-    fonte('normal', 8);
-    opacidade(OPACIDADE_SECUNDARIA);
-    doc.setTextColor(P.tinta);
-    doc.text(rotulo ?? '', x, linhaY + 8);
-    opacidade(1);
-    fonte('bold', 11);
-    doc.text(valor ?? '', x + colGrade - 12, linhaY + 8, { align: 'right' });
-  });
-  y = yGrade + 48;
+  secao(numerado(analise.precisaMexer ? 'Por que precisamos mexer no cronograma' : 'Como o cronograma cabe no período'));
+  for (const motivo of analise.motivos) itemComTitulo(motivo.titulo, motivo.texto);
 
-  secao('Retrato da equipe');
-  const colunasEquipe = [0, 128, 198, 262, 338, 430];
-  const cabecalhoEquipe = ['Responsável', 'Já entregou', 'Em aberto', 'Tempo comum', `Tempo seguro (${meta}%)`, 'Críticas/Altas'];
-  fonte('bold', 7.2);
-  doc.setTextColor(P.tinta);
-  cabecalhoEquipe.forEach((rotulo, indice) => doc.text(rotulo, MARGEM + (colunasEquipe[indice] ?? 0), y + 8));
-  y += 16;
-  for (const pessoa of carga.pessoas)
+  secao(numerado('Como a conta do tempo foi feita'));
+  const contas: Array<[string, string, string]> = [
+    ['Dias de trabalho reais', `${conta.diasCalendario} no calendário, menos ${conta.fimDeSemana} de fim de semana, menos ${conta.folgas} de recesso e feriado`, `${conta.diasUteis} dias`],
+    ...(historico?.horasSeguras ? [[`Tempo seguro de entrega (${meta}%)`, `tempo que cobriu ${meta}% das ${historico.entregues} tarefas já entregues`, `${fmtHoras(historico.horasSeguras)}h`] as [string, string, string]] : []),
+    ...(historico?.suporte ? [['Fatia do suporte', `${historico.suporte} chamados em ${historico.total} tarefas lidas; o plano reserva ${conta.reservaPct}%`, `${Math.round((historico.suporte / historico.total) * 100)}%`] as [string, string, string]] : []),
+    ['Dias livres para projetos', `${conta.diasUteis} dias úteis x ${100 - conta.reservaPct}%, por pessoa`, `cerca de ${conta.diasLivres} dias`],
+  ];
+  for (const [rotulo, formula, resultado] of contas)
   {
-    const dela = Object.values(dossie.itens).filter((item) => cabeAoResponsavel(item.responsavel, pessoa.nome) && !itemCanceladoOuProrrogado(item));
-    const entregues = dela.filter((item) => item.concluida || /conclu|resolv/i.test(item.statusOriginal)).length;
-    const abertos = dela.length - entregues;
-    const criticas = dela.filter((item) => /critic|alta/i.test(item.prioridadeOriginal ?? '') || item.prioridadeManual === 'critica' || item.prioridadeManual === 'alta').length;
-    const valores = [
-      pessoa.nome.split(' ')[0] ?? pessoa.nome,
-      String(entregues),
-      String(abertos),
-      `${fmt(pessoa.capacidadeTotal)}h`,
-      `${fmt(pessoa.capacidadePlanejavel)}h`,
-      String(criticas),
-    ];
-    fonte('normal', 8);
-    valores.forEach((valor, indice) => doc.text(valor, MARGEM + (colunasEquipe[indice] ?? 0), y + 8));
-    y += 13;
+    garantir(16);
+    doc.setTextColor(P.tinta);
+    fonte('bold', 8.4);
+    doc.text(rotulo, MARGEM, y + 9);
+    doc.text(resultado, MARGEM + larguraUtil(), y + 9, { align: 'right' });
+    fonte('normal', 8.4);
+    opacidade(OPACIDADE_SECUNDARIA);
+    doc.text(formula, MARGEM + 138, y + 9);
+    opacidade(1);
+    y += 15;
   }
 
-  if (secoes.capacidade)
+  const equipeCena = graficoEquipe(analise.equipe, conta.reservaPct, larguraUtil());
+  garantir(48 + equipeCena.altura + (historico ? 20 + analise.equipe.length * 13 : 0));
+  secao(numerado('Como está a equipe hoje'));
+  cenas.push(equipeCena);
+  desenharCena(doc, equipeCena, MARGEM, y, 1, familias);
+  y += equipeCena.altura + 8;
+  if (historico)
+  {
+    const colunasEquipe = [0, 170, 250, 335, 425];
+    const cabecalhoEquipe = ['Responsável', 'Já entregou', 'Em aberto', 'Tempo comum', `Tempo seguro (${meta}%)`];
+    const linhaEquipe = (valores: string[], peso: 'normal' | 'bold') =>
+    {
+      fonte(peso, 8);
+      doc.setTextColor(P.tinta);
+      valores.forEach((valor, indice) => doc.text(textoSeguroPdfDossie(valor), MARGEM + (colunasEquipe[indice] ?? 0), y + 8));
+      y += 13;
+    };
+    linhaEquipe(cabecalhoEquipe, 'bold');
+    for (const pessoa of analise.equipe)
+    {
+      linhaEquipe([
+        pessoa.nome,
+        String(pessoa.entregues ?? 0),
+        String(pessoa.abertas),
+        pessoa.horasComum !== undefined ? `${fmtHoras(pessoa.horasComum)}h` : 'sem base',
+        pessoa.horasSeguras !== undefined ? `${fmtHoras(pessoa.horasSeguras)}h` : 'poucas entregas',
+      ], 'normal');
+    }
+  }
+
+  // sem dia útil na janela atual a barra de capacidade seria só estouro
+  if (secoes.capacidade && janelasDasOndas(dossie).DEZ.diasUteis > 0)
   {
     const capacidade = graficoCapacidade(dossie, larguraUtil());
     const alturaTitulo = 36;
@@ -295,10 +340,12 @@ export function montarPdfDossie(
     cena(capacidade, 'capacidade', Math.min(1, (limiteY() - y) / capacidade.altura));
   }
 
+  const temVisual = secoes.raias || secoes.gantt || secoes.kanban;
+  if (temVisual) numeroSecao += 1;
   if (secoes.raias)
   {
     novaPagina('landscape');
-    tituloPaisagem('Linha do tempo por pessoa', '2 raias por pessoa.');
+    tituloPaisagem(`${numeroSecao}. Novo cronograma: linha do tempo por pessoa`, '2 raias por pessoa.');
     const linhaTempo = graficoLinhaTempo(dossie, larguraUtil());
     cena(linhaTempo, 'linhaTempo', Math.min(1, (limiteY() - y) / linhaTempo.altura));
   }
@@ -306,7 +353,7 @@ export function montarPdfDossie(
   if (secoes.gantt || secoes.kanban)
   {
     novaPagina('landscape');
-    tituloPaisagem('Gantt e kanban por onda', 'Início, vencimento e teto da janela.');
+    tituloPaisagem(`${numeroSecao}. Novo cronograma: ${secoes.gantt && secoes.kanban ? 'datas e quadro por janela' : secoes.gantt ? 'datas por janela' : 'quadro por janela'}`, 'Início, vencimento e teto da janela.');
     if (secoes.gantt)
     {
       const gantt = graficoGantt(dossie, larguraUtil(), 8)[0];
@@ -316,64 +363,87 @@ export function montarPdfDossie(
     if (secoes.kanban) cena(graficoKanban(dossie, larguraUtil(), Math.max(140, limiteY() - y - 8)), 'kanban');
   }
 
-  novaPagina('portrait');
-  secao('O que manter, adiantar ou adiar');
-  const ondas = resumirOndas(dossie);
-  const acaoDe = (onda: string) => onda === 'DEZ' ? 'Manter' : onda === 'VIRADA' ? 'Adiantar' : 'Adiar';
-  const linhasDecisao = ondas.flatMap((onda) => onda.itens.slice(0, 2).map((item) => ({
-    fazer: acaoDe(onda.onda),
-    tarefa: `${item.codigo} ${tituloLimpoDemanda(item.titulo)}`,
-    prazo: formatarDataBrDossie(item.vencimento).slice(0, 5) || 'Sem data',
-    motivo: motivoDecisaoPdf(item.notaDecisao, rotulosDasOndas(dossie)[onda.onda], onda.onda === 'DEZ'),
-  }))).slice(0, 8);
-  const colunasDecisao = [0, 58, 262, 320];
-  const cabecalhoDecisao = ['O que fazer', 'Tarefa AVANT', 'Novo prazo', 'Motivo'];
-  fonte('bold', 8);
-  doc.setTextColor(P.tinta);
-  cabecalhoDecisao.forEach((rotulo, indice) => doc.text(rotulo, MARGEM + (colunasDecisao[indice] ?? 0), y + 8));
-  y += 14;
-  if (!linhasDecisao.length) escrever('Nenhuma tarefa na base desta versão.', { tam: 8.4, apos: 2 });
-  for (const linha of linhasDecisao)
+  if (temVisual) novaPagina('portrait');
+  secao(numerado('O que vamos manter, adiantar ou adiar'));
+  const colunasDecisao = [0, 92, 318, 384];
+  const larguraColuna = (indice: number) => (colunasDecisao[indice + 1] ?? larguraUtil() + 10) - (colunasDecisao[indice] ?? 0) - 10;
+  const cabecalhoDecisao = () =>
   {
-    fonte('normal', 8);
-    const celulas = [linha.fazer, linha.tarefa, linha.prazo, linha.motivo].map((valor, indice) =>
+    fonte('bold', 8);
+    doc.setTextColor(P.tinta);
+    ['O que fazer', 'Tarefas', 'Novo prazo', 'Por que decidimos assim'].forEach((rotulo, indice) => doc.text(rotulo, MARGEM + (colunasDecisao[indice] ?? 0), y + 8));
+    y += 14;
+  };
+  const partir = (texto: string, coluna: number, peso: 'normal' | 'bold' = 'normal') =>
+  {
+    fonte(peso, 8);
+    return doc.splitTextToSize(textoSeguroPdfDossie(texto), larguraColuna(coluna)) as string[];
+  };
+  cabecalhoDecisao();
+  if (!analise.grupos.length) escrever('Nenhuma tarefa em aberto nesta versão.', { tam: 8.4, apos: 2 });
+  for (const grupo of analise.grupos)
+  {
+    const fazer = partir(grupo.fazer, 0, 'bold');
+    const janela = partir(grupo.janela, 0);
+    const motivo = partir(grupo.motivo, 3);
+    const prazo = partir(grupo.prazo, 2);
+    const tarefas = grupo.pessoas.flatMap((p) => [
+      { texto: p.nome, titulo: true },
+      // com a tabela completa no mesmo PDF, o título já está lá
+      ...(secoes.tabela ? partir(p.tarefas.map((t) => t.codigo).join(', '), 1) : p.tarefas.flatMap((t) => partir(`${t.codigo} ${t.titulo}`, 1))).map((texto) => ({ texto, titulo: false })),
+    ]);
+    const cabeca = Math.max(fazer.length + janela.length, motivo.length, prazo.length, Math.min(tarefas.length, 3));
+    if (y + cabeca * 10 + 6 > limiteY())
     {
-      const partes = doc.splitTextToSize(textoSeguroPdfDossie(valor), (colunasDecisao[indice + 1] ?? larguraUtil()) - (colunasDecisao[indice] ?? 0) - 12) as string[];
-      return partes.length > 3 ? [...partes.slice(0, 2), `${partes[2]!.trimEnd()}...`] : partes;
-    });
-    const alturaLinha = Math.max(...celulas.map((linhas) => linhas.length)) * 10 + 5;
-    garantir(alturaLinha);
-    fonte('normal', 8);
-    celulas.forEach((linhas, coluna) =>
-      linhas.forEach((parte, indice) => doc.text(parte, MARGEM + (colunasDecisao[coluna] ?? 0), y + 8 + indice * 10)));
-    y += alturaLinha;
+      novaPagina('portrait');
+      cabecalhoDecisao();
+    }
+    doc.setDrawColor(P.estrutura);
+    doc.setLineWidth(0.4);
+    doc.line(MARGEM, y, MARGEM + larguraUtil(), y);
+    y += 3;
+    const topo = y;
+    const escreverColuna = (linhas: string[], coluna: number, peso: 'normal' | 'bold', desde = 0) =>
+    {
+      fonte(peso, 8);
+      doc.setTextColor(P.tinta);
+      linhas.forEach((linha, indice) => doc.text(linha, MARGEM + (colunasDecisao[coluna] ?? 0), topo + 8 + (desde + indice) * 10));
+    };
+    escreverColuna(fazer, 0, 'bold');
+    escreverColuna(janela, 0, 'normal', fazer.length);
+    escreverColuna(prazo, 2, 'normal');
+    escreverColuna(motivo, 3, 'normal');
+    const paginaDoTopo = doc.getNumberOfPages();
+    for (const linha of tarefas)
+    {
+      if (y + 11 > limiteY())
+      {
+        novaPagina('portrait');
+        cabecalhoDecisao();
+      }
+      fonte(linha.titulo ? 'bold' : 'normal', 8);
+      doc.setTextColor(P.tinta);
+      doc.text(linha.texto, MARGEM + (colunasDecisao[1] ?? 0), y + 8);
+      y += 10;
+    }
+    if (doc.getNumberOfPages() === paginaDoTopo) y = Math.max(y, topo + cabeca * 10);
+    y += 4;
   }
 
-  secao('Plano de ação');
   const plano = opcoes.resumoExecutivo ?? gerarResumoExecutivoPadrao(dossie);
-  const metade = larguraUtil() / 2;
-  const parteA = plano.regrasOperacao.protecao.slice(0, 4);
-  const parteB = plano.regrasOperacao.suporteAlinhamento.slice(0, 4);
-  const yPlano = y;
-  fonte('bold', 9);
-  doc.text('Parte A, fechar a janela atual', MARGEM, yPlano + 9);
-  doc.text('Parte B, puxar o principal da próxima janela', MARGEM + metade + 8, yPlano + 9);
-  const escreverParte = (itens: string[], x: number) =>
+  const alturaPlano = 60 + (plano.regrasOperacao.protecao.length + plano.regrasOperacao.suporteAlinhamento.length) * 26;
+  if (y + alturaPlano > limiteY() && alturaPlano < altura() - MARGEM * 2) novaPagina('portrait');
+  secao(numerado('Plano de ação'));
+  for (const [titulo, linhas] of [[analise.parteA.titulo, plano.regrasOperacao.protecao], [analise.parteB.titulo, plano.regrasOperacao.suporteAlinhamento]] as const)
   {
-    let linhaY = yPlano + 24;
-    fonte('normal', 8);
-    for (const item of itens)
+    escrever(titulo, { tam: 9.4, peso: 'bold', apos: 4 });
+    for (const linha of linhas)
     {
-      for (const parte of doc.splitTextToSize(textoSeguroPdfDossie(item), metade - 16) as string[])
-      {
-        doc.text(parte, x, linhaY);
-        linhaY += 10;
-      }
-      linhaY += 3;
+      const corte = linha.indexOf(': ');
+      itemComTitulo(corte > 0 && corte < 60 ? linha.slice(0, corte) : '', corte > 0 && corte < 60 ? linha.slice(corte + 2) : linha, 8.6);
     }
-    return linhaY;
-  };
-  y = Math.max(escreverParte(parteA, MARGEM), escreverParte(parteB, MARGEM + metade + 8)) + 4;
+    y += 4;
+  }
 
   const confirmacoes = plano.ocultarConfirmacoesPdf ? [] : plano.confirmacoesGestao.filter((item) => textoSeguroPdfDossie(item));
   if (confirmacoes.length)
@@ -400,8 +470,8 @@ export function montarPdfDossie(
   if (secoes.diretrizes)
   {
     const diretrizes = gerarDiretrizesPorPessoa(dossie);
-    const altura = 28 + diretrizes.length * 12;
-    if (y + altura <= limiteY() || diretrizes.length > 3) 
+    const altura = 44 + diretrizes.length * 12;
+    if (y + altura <= limiteY() || diretrizes.length > 3 || secoes.tabela)
     {
       if (y + altura > limiteY()) novaPagina('portrait');
       secao('Diretrizes');

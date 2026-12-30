@@ -28,6 +28,7 @@ import {
   type CampoAuditavelDossie,
   type CapacidadePessoaDossie,
   type DossieVivo,
+  type HistoricoDossie,
   type ItemDossie,
   type LogAuditoriaDossie,
   type MudancaRevisaoDossie,
@@ -486,6 +487,7 @@ class StoreDossieVivo
     let mapaItens: Record<string, ItemDossie> = {};
     let ordemCodigos: string[] = [];
     let resumoImportacao: ResumoImportacaoAvant | undefined;
+    let historico: HistoricoDossie | undefined;
 
     if (opcoes.csvTexto && opcoes.csvTexto.trim())
     {
@@ -497,6 +499,7 @@ class StoreDossieVivo
       mapaItens = parsed.mapaItens;
       ordemCodigos = parsed.ordemCodigos;
       resumoImportacao = parsed.resumo;
+      historico = parsed.historico;
     }
     else if (opcoes.cardsSnapshot && opcoes.cardsSnapshot.length)
     {
@@ -507,6 +510,7 @@ class StoreDossieVivo
       });
       mapaItens = convertido.mapaItens;
       ordemCodigos = convertido.ordemCodigos;
+      historico = convertido.historico;
     }
     else if (opcoes.usarBaselineDevKitu ?? true)
     {
@@ -541,6 +545,7 @@ class StoreDossieVivo
       parametros,
       narrativaExecutiva,
       equipe,
+      ...(historico ? { historico } : {}),
       itens: mapaItens,
       ordemCodigos,
       criadoEm: agora,
@@ -952,6 +957,7 @@ class StoreDossieVivo
       mesclado.concluida = false;
       if (/conclu|cancel|prorrog/i.test(atual.statusOriginal)) mesclado.statusOriginal = 'Em andamento';
     }
+    if (mudancas.vencimento !== undefined && atual.vencimento && atual.vencimento !== mudancas.vencimento) mesclado.vencimentoOriginal ??= atual.vencimento;
     if (mudancas.inicio === '') delete mesclado.inicio;
     if (mudancas.vencimento === '') delete mesclado.vencimento;
     if (mudancas.notaDecisao === '') delete mesclado.notaDecisao;
@@ -1034,6 +1040,7 @@ class StoreDossieVivo
     );
     doc.dataReferencia = novaDataRef;
     doc.itens = preservados;
+    if (parsed.historico) doc.historico = parsed.historico;
     doc.ordemCodigos = parsed.ordemCodigos;
     doc.equipe = sincronizarEquipeComItens(doc.equipe, preservados);
     this.agendarAutosave();

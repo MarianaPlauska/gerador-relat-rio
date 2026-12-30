@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filtrarDemandas, iconeConclusao, motivoDecisaoPdf, motivoLimpoCard, textoGuia, tituloLimpoDemanda } from './guiaDossie.ts';
+import { filtrarDemandas, iconeConclusao, motivoLimpoCard, textoGuia, tituloLimpoDemanda, veioDaReuniao } from './guiaDossie.ts';
 import type { ItemDossie } from './typesDossie.ts';
 
 const item = (parcial: Partial<ItemDossie>): ItemDossie => ({
@@ -43,12 +43,11 @@ describe('guia do dossiê', () =>
     expect(motivoLimpoCard('Anotação da gestão: mover')).toBeUndefined();
   });
 
-  it('troca a anotação colada por um motivo curto e preserva os motivos normais', () =>
+  it('reconhece a nota que veio colada da reunião', () =>
   {
-    const limpo = 'Realocado para Meio Jan/27 conforme alinhamento da gestão';
-    expect(motivoDecisaoPdf('Anotação da gestão: "Douglas: DEV-045 (Vacinas) COLOCAR PARA FIM DE JANEIRO".', 'Meio Jan/27', false)).toBe(limpo);
-    expect(motivoDecisaoPdf('Douglas: DEV-045 (Vacinas) colocar para janeiro', 'Meio Jan/27', false)).toBe(limpo);
-    expect(motivoDecisaoPdf('Transferida para Rodrigo Cinelli na mesa de capacidade.', 'Dez/26 (agora)', true)).toBe('Transferida para Rodrigo Cinelli na mesa de capacidade.');
-    expect(motivoDecisaoPdf(undefined, 'Virada', false)).toBe('Planejada para Virada');
+    expect(veioDaReuniao('Anotação da gestão: "Douglas: DEV-045 (Vacinas) COLOCAR PARA FIM DE JANEIRO".')).toBe(true);
+    expect(veioDaReuniao('Douglas: DEV-045 (Vacinas) colocar para janeiro')).toBe(true);
+    expect(veioDaReuniao('Transferida para Rodrigo Cinelli na mesa de capacidade.')).toBe(false);
+    expect(veioDaReuniao(undefined)).toBe(false);
   });
 });

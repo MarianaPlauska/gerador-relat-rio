@@ -28,7 +28,7 @@ describe('PDF do resumo executivo', () =>
     const { jsPDF } = await import('jspdf');
     const dossie = criarDossie();
     const resumo = gerarResumoExecutivoPadrao(dossie);
-    resumo.resumoDireto = `${'Entrega da janela atual dentro do teto seguro. '.repeat(12)}MARCA_CORTADA`;
+    resumo.resumoDireto = `${'Entrega da janela atual dentro do teto seguro. '.repeat(24)}MARCA_CORTADA`;
     const { doc, textos, paginasGraficos, textosPorPagina } = montarPdfResumoExecutivo(jsPDF, fontes, dossie, resumo, false);
     expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(4);
     expect(doc.getNumberOfPages()).toBeLessThanOrEqual(5);
@@ -58,8 +58,8 @@ describe('PDF do resumo executivo', () =>
     expect(bruto).not.toMatch(/\/XObject\s*<<\s*\/[A-Za-z]/);
     expect([...textos, bruto].join('\n')).not.toMatch(/[—–]/);
     expect(textos.join('\n')).toContain('Mariana Coutinho');
-    expect(textos.join('\n')).toContain('Conta real do tempo');
-    expect(textos.join('\n')).toContain('O que manter, adiantar ou adiar');
+    expect(textos.join('\n')).toContain('Como a conta do tempo foi feita');
+    expect(textos.join('\n')).toContain('O que vamos manter, adiantar ou adiar');
     expect(textos.join('\n')).not.toContain('MARCA_CORTADA');
     expect(textos.join('\n')).not.toMatch(/Como as contas foram feitas|Diretrizes de direcionamento/);
     expect(textosPorPagina.at(-1)!.length).toBeGreaterThan(3);

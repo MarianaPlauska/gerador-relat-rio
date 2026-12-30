@@ -33,14 +33,12 @@ export function motivoLimpoCard(motivo: string | undefined): string | undefined
   return motivo;
 }
 
-export function motivoDecisaoPdf(nota: string | undefined, onda: string, naJanelaAtual: boolean): string
+export function veioDaReuniao(nota: string | undefined): boolean
 {
-  const texto = nota?.trim();
-  if (!texto) return `Planejada para ${onda}`;
-  const coladoDaReuniao = /anotação da gestão|diretriz da supervisão|\*\*/i.test(texto)
+  const texto = nota?.trim() ?? '';
+  return /anotação da gestão|diretriz da supervisão|\*\*/i.test(texto)
     || /^[\p{L} ]+:\s*(?:DEV|SST)[-\s]?\d/u.test(texto)
     || /\p{Lu}{4,}(?:\s+\p{Lu}{2,}){2,}/u.test(texto);
-  return coladoDaReuniao ? `${naJanelaAtual ? 'Mantido na janela atual' : `Realocado para ${onda}`} conforme alinhamento da gestão` : texto;
 }
 
 export function textoGuia(consulta: string, quantidade: number): string

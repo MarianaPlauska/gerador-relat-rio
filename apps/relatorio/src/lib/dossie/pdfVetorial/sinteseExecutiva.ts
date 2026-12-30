@@ -47,6 +47,8 @@ export function sintetizarOndas(dossie: DossiePdf, resumo: ResumoOnda[] = resumi
   return resumo.map((r) =>
   {
     const excesso = r.itens.length - r.tetoSeguro;
+    const rotulo = rotulosDasOndas(dossie)[r.onda];
+    if (!r.janela.diasUteis) return { rotulo, frase: limparTextoCena(r.itens.length ? `Sem dia útil para ${r.itens.length === 1 ? '1 demanda' : `${r.itens.length} demandas`} (${fmt(r.horas)} h): mover para a próxima janela.` : 'Sem dia útil nesta janela.'), status: r.itens.length ? 'estouro' : 'ok' };
     const status = excesso > 0 || r.ocupacaoPct > 100 ? 'estouro' : r.ocupacaoPct >= 85 ? 'atencao' : 'ok';
     const base = `${r.itens.length} ${r.itens.length === 1 ? 'demanda' : 'demandas'}, ${fmt(r.horas)} h para ${fmt(r.capacidadeHoras)} h disponíveis (${r.ocupacaoPct}%). Teto seguro: ${r.tetoSeguro} entregas.`;
     const decisao = excesso > 0
@@ -54,7 +56,7 @@ export function sintetizarOndas(dossie: DossiePdf, resumo: ResumoOnda[] = resumi
       : status === 'atencao'
         ? ' Cabe, mas sem folga para imprevistos.'
         : ' Cabe com folga.';
-    return { rotulo: rotulosDasOndas(dossie)[r.onda], frase: limparTextoCena(base + decisao), status };
+    return { rotulo, frase: limparTextoCena(base + decisao), status };
   });
 }
 

@@ -113,13 +113,13 @@ describe('auditoria do stream PDF', () =>
     });
     const capacidade = cenas.find((c) => c.id === 'capacidade')!.prims.flatMap((p) => p.t === 'text' ? [p.texto] : []);
     expect(capacidade.filter((t) => /^(?:DEV|SST)-(\d+) Nome\1 · [\d,]+ h$/.test(t)).length).toBeGreaterThan(3);
-    const decisoes = textos.slice(textos.indexOf('Motivo'), textos.indexOf('Plano de ação'));
+    const decisoes = textos.slice(textos.indexOf('Por que decidimos assim'), textos.findIndex((t) => t.endsWith('Plano de ação')));
     expect(decisoes.filter((t) => /^(?:DEV|SST)-(\d+) Nome\1$/.test(t)).length).toBeGreaterThan(3);
-    expect(textos).toContain('cerca de 7 dias');
-    expect(textos).toContain('cerca de 6 dias');
+    expect(textos).toContain('28 dias');
+    expect(textos).toContain('cerca de 20 dias');
   });
 
-  it.each([27, 35])('Tabela completa com %i demandas ocupa 1 página e o PDF fica em até 5', async (quantidade) =>
+  it.each([[27, 5], [35, 6]])('Tabela completa com %i demandas ocupa 1 página e o PDF fica em até %i', async (quantidade, limite) =>
   {
     expect(SECOES_PDF_PADRAO.tabela).toBe(false);
     const { doc, textosPorPagina } = await gerar((dossie) =>
@@ -153,7 +153,7 @@ describe('auditoria do stream PDF', () =>
       expect(titulo).toMatch(/\.\.\.$/);
       expect(`${TITULO_LONGO} `.startsWith(`${titulo.slice(0, -3)} `), titulo).toBe(true);
     }
-    expect(doc.getNumberOfPages()).toBeLessThanOrEqual(5);
+    expect(doc.getNumberOfPages()).toBeLessThanOrEqual(limite);
   });
 
   it('confirmações da gestão seguem a edição e somem quando vazias ou ocultas', async () =>
@@ -175,7 +175,7 @@ describe('auditoria do stream PDF', () =>
     });
     const texto = textos.join(' ');
     expect(texto).not.toMatch(/Anotação da gestão|COLOCAR PARA/);
-    expect(texto).toContain('conforme alinhamento da gestão');
+    expect(texto).toMatch(/conforme alinhamento da gestão/i);
   });
 
   it('lista cancelados e prorrogados com a situação', async () =>

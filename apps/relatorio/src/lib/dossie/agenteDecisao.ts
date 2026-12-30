@@ -108,6 +108,8 @@ export interface CargaPessoaAgente
   id: string;
   nome: string;
   horasSemanais: number;
+  // quantas semanas de trabalho a janela atual tem; em dezembro o limite segue semanal
+  semanas: number;
   capacidadeSaudavelHoras: number;
   horasNominaisAtivas: number;
   horasProjetadasAtivas: number;
@@ -362,18 +364,28 @@ function contarColisoesPrazoPessoa(itensAtivosPessoa: ItemDossie[]): number
   return colisoes;
 }
 
+function semanasDaJanela(dataReferencia: string, parametros: ParametrosSimulacao): number
+{
+  const { viraAno, janelas: { DEZ } } = periodoDoDossie({ dataReferencia, parametros });
+  return viraAno ? 1 : Math.max(1, contarDiasUteisDossie(DEZ.inicio, DEZ.fim, { ...calendarioDe(parametros), considerarRecesso: true }) / 5);
+}
+
+const doLimite = (pessoa: Pick<CargaPessoaAgente, 'semanas'>) => (pessoa.semanas > 1 ? 'do mês' : 'semanal');
+
 function calcularCargaEquipe(
   itens: ItemDossie[],
   equipe: CapacidadePessoaDossie[],
   parametros: ParametrosSimulacao,
+  dataReferencia: string,
 ): CargaPessoaAgente[]
 {
+  const semanas = semanasDaJanela(dataReferencia, parametros);
   const fracaoPlanejavel = Math.max(0.3, (100 - parametros.reservaSuportePct) / 100);
   const fatorMargem = parametros.fatorMargem;
 
   return equipe.map((pessoa) =>
   {
-    const capacidadeSaudavelHoras = arred1(pessoa.horasSemanais * fracaoPlanejavel);
+    const capacidadeSaudavelHoras = arred1(pessoa.horasSemanais * semanas * fracaoPlanejavel);
     const itensDaPessoa = itens.filter((item) => cabeAoResponsavel(item.responsavel, pessoa.nome));
 
     let horasNominaisDezembro = 0;
@@ -439,6 +451,7 @@ function calcularCargaEquipe(
       id: pessoa.id,
       nome: pessoa.nome,
       horasSemanais: pessoa.horasSemanais,
+      semanas,
       capacidadeSaudavelHoras,
       horasNominaisAtivas,
       horasProjetadasAtivas,
@@ -570,7 +583,7 @@ function simularImpactoMutacoes(opcoes: {
     semente: 20261211,
     ehDezembro: periodo.viraAno,
   });
-  const equipeDepois = calcularCargaEquipe(itensDepois, equipeBase, parametros);
+  const equipeDepois = calcularCargaEquipe(itensDepois, equipeBase, parametros, dataReferencia);
   const filaDepois = calcularAnaliseFila(itensDepois, equipeBase, parametros);
 
   const horasAtivasAntes = arred1(equipeAntes.reduce((s, p) => s + p.horasProjetadasAtivas, 0));
@@ -690,7 +703,7 @@ function detectarConflitosReais(opcoes: {
           severidade: pessoa.status === 'sobrecarregado' ? 'critico' : 'atencao',
           titulo: limpar(`Colisão de vencimentos em ${pessoa.nome.split(' ')[0]} (${datasTexto})`),
           detalhe: limpar(
-            `${colidindo.map((i) => i.codigo).join(', ')} vencem na mesma janela de 24h a 48h e somam ${fmtNumero(horasColisao)}h projetadas frente ao teto semanal de ${fmtNumero(pessoa.capacidadeSaudavelHoras)}h.`,
+            `${colidindo.map((i) => i.codigo).join(', ')} vencem na mesma janela de 24h a 48h e somam ${fmtNumero(horasColisao)}h projetadas frente ao teto ${doLimite(pessoa)} de ${fmtNumero(pessoa.capacidadeSaudavelHoras)}h.`,
           ),
           codigos: colidindo.map((i) => i.codigo),
           pessoas: [pessoa.nome],
@@ -731,7 +744,7 @@ function detectarConflitosReais(opcoes: {
       severidade: 'critico',
       titulo: limpar(`Assimetria de carga entre ${maisCheio.nome.split(' ')[0]} (${maisCheio.percentualUso}%) e ${maisLivre.nome.split(' ')[0]} (${maisLivre.percentualUso}%)`),
       detalhe: limpar(
-        `${maisCheio.nome} acumula ${fmtNumero(maisCheio.horasProjetadasAtivas)}h projetadas para um limite saudável de ${fmtNumero(maisCheio.capacidadeSaudavelHoras)}h, enquanto ${maisLivre.nome.split(' ')[0]} ainda dispõe de ${fmtNumero(folgaLivre)}h livres na semana.`,
+        `${maisCheio.nome} acumula ${fmtNumero(maisCheio.horasProjetadasAtivas)}h projetadas para um limite saudável de ${fmtNumero(maisCheio.capacidadeSaudavelHoras)}h, enquanto ${maisLivre.nome.split(' ')[0]} ainda dispõe de ${fmtNumero(folgaLivre)}h livres ${maisLivre.semanas > 1 ? 'no mês' : 'na semana'}.`,
       ),
       codigos: maisCheio.codigosAtivos,
       pessoas: [maisCheio.nome, maisLivre.nome],
@@ -894,7 +907,7 @@ export function gerarParecerAgente(
     ehDezembro: periodo.mesSeguinte.endsWith('-12'),
   });
 
-  const equipe = calcularCargaEquipe(itens, equipeBase, parametros);
+  const equipe = calcularCargaEquipe(itens, equipeBase, parametros, dataRef);
   const fila = calcularAnaliseFila(itens, equipeBase, parametros);
 
   const conflitos = detectarConflitosReais({
@@ -1060,7 +1073,7 @@ export function gerarParecerAgente(
     const nomeLivre = destinoLivre.nome.split(' ')[0]!;
     gargalos.push(
       limpar(
-        `Desequilíbrio na equipe: ${nomesCheios} ${sobrecarregados.length === 1 ? 'opera acima' : 'operam acima'} do limite saudável semanal enquanto ${nomeLivre} opera a ${destinoLivre.percentualUso}% (${fmtNumero(destinoLivre.horasProjetadasAtivas)}h de ${fmtNumero(destinoLivre.capacidadeSaudavelHoras)}h).`,
+        `Desequilíbrio na equipe: ${nomesCheios} ${sobrecarregados.length === 1 ? 'opera acima' : 'operam acima'} do limite saudável ${doLimite(destinoLivre)} enquanto ${nomeLivre} opera a ${destinoLivre.percentualUso}% (${fmtNumero(destinoLivre.horasProjetadasAtivas)}h de ${fmtNumero(destinoLivre.capacidadeSaudavelHoras)}h).`,
       ),
     );
 
@@ -1114,10 +1127,10 @@ export function gerarParecerAgente(
         tipoAcao: 'redistribuir_carga',
         eixoDecisao: 'equilibrio_equipe',
         titulo: limpar(`Transferir ${itemTransferir.codigo} (${itemTransferir.titulo}) de ${origemSobrecarregada.nome.split(' ')[0]} para ${destinoLivre.nome.split(' ')[0]}`),
-        problemaCurto: limpar(`${origemSobrecarregada.nome.split(' ')[0]} está acima do limite semanal (${fmtNumero(origemSobrecarregada.horasProjetadasAtivas)}h / ${fmtNumero(origemSobrecarregada.capacidadeSaudavelHoras)}h) enquanto ${destinoLivre.nome.split(' ')[0]} tem margem disponível.`),
+        problemaCurto: limpar(`${origemSobrecarregada.nome.split(' ')[0]} está acima do limite ${doLimite(origemSobrecarregada)} (${fmtNumero(origemSobrecarregada.horasProjetadasAtivas)}h / ${fmtNumero(origemSobrecarregada.capacidadeSaudavelHoras)}h) enquanto ${destinoLivre.nome.split(' ')[0]} tem margem disponível.`),
         ganhoAntesDepois: limpar(ganhosTroca || `${origemSobrecarregada.nome.split(' ')[0]}: menos ${fmtNumero(horasItemProj)}h`),
         impactoEsperado: limpar(
-          `Redistribui ${fmtNumero(horasItemProj)}h projetadas na semana sem adiar a entrega de ${periodo.atual} (${impactoSimulado.resumoDelta}).`,
+          `Redistribui ${fmtNumero(horasItemProj)}h projetadas sem adiar a entrega de ${periodo.atual} (${impactoSimulado.resumoDelta}).`,
         ),
         codigosAfetados: [itemTransferir.codigo],
         mutacoes: mutacoesTroca,
@@ -1633,7 +1646,7 @@ export function planejarReorganizacao(
   });
 
   const dezembroAntes = simularDezembro(itensAntes);
-  const cargaAntes = calcularCargaEquipe(itensAntes, equipeBase, parametros);
+  const cargaAntes = calcularCargaEquipe(itensAntes, equipeBase, parametros, dataRef);
 
   const fecharMesDaBase = objetivo === 'fechar_dezembro' && dataRef.slice(5, 7) !== '12';
   if (objetivo === 'fechar_dezembro' && !fecharMesDaBase)
@@ -1684,7 +1697,7 @@ export function planejarReorganizacao(
     const movidos = new Set<string>();
     for (let rodada = 0; rodada < 12; rodada++)
     {
-      const carga = calcularCargaEquipe(estadoAtual(), equipeBase, parametros);
+      const carga = calcularCargaEquipe(estadoAtual(), equipeBase, parametros, dataRef);
       const origem = carga
         .filter((p) => p.horasProjetadasAtivas > p.capacidadeSaudavelHoras)
         .sort((a, b) => b.percentualUso - a.percentualUso)[0];
@@ -1723,7 +1736,7 @@ export function planejarReorganizacao(
     for (const i of itensAntes.filter((x) => !itemForaDaCargaAtiva(x) && x.semResponsavel && (x.onda === 'dezembro' || x.onda === 'estabilizacao')))
     {
       const horas = (i.horasNominais ?? 0) * parametros.fatorMargem;
-      const destino = calcularCargaEquipe(estadoAtual(), equipeBase, parametros)
+      const destino = calcularCargaEquipe(estadoAtual(), equipeBase, parametros, dataRef)
         .filter((p) => p.horasProjetadasAtivas + horas <= p.capacidadeSaudavelHoras)
         .sort((a, b) => a.percentualUso - b.percentualUso)[0];
       if (destino) mudar(i.codigo, { responsavel: destino.nome, notaDecisao: `Atribuída a ${destino.nome.split(' ')[0]}, que tem mais folga.` });
@@ -1822,7 +1835,7 @@ export function planejarReorganizacao(
   const movimentadosPorCapacidade = new Set<string>();
   for (let rodada = 0; rodada < itensAntes.length; rodada++)
   {
-    const carga = calcularCargaEquipe(estadoAtual(), equipeBase, parametros);
+    const carga = calcularCargaEquipe(estadoAtual(), equipeBase, parametros, dataRef);
     const origem = carga.filter((p) => p.horasProjetadasAtivas > p.capacidadeSaudavelHoras)
       .sort((a, b) => b.percentualUso - a.percentualUso)[0];
     if (!origem) break;
@@ -1923,8 +1936,8 @@ export function montarPreviaReorganizacao(
     (mudancas.has(i.codigo) ? recalcularItemDossie({ ...i, ...mudancas.get(i.codigo) }, parametros, dataRef) : i));
   const dezembroAntes = simularDezembro(itensAntes);
   const dezembroDepois = simularDezembro(itensDepois);
-  const cargaAntes = calcularCargaEquipe(itensAntes, equipeBase, parametros);
-  const cargaDepois = calcularCargaEquipe(itensDepois, equipeBase, parametros);
+  const cargaAntes = calcularCargaEquipe(itensAntes, equipeBase, parametros, dataRef);
+  const cargaDepois = calcularCargaEquipe(itensDepois, equipeBase, parametros, dataRef);
   const filaAntes = calcularAnaliseFila(itensAntes, equipeBase, parametros);
   const filaDepois = calcularAnaliseFila(itensDepois, equipeBase, parametros);
   const porCodigoDepois = new Map(itensDepois.map((i) => [i.codigo, i]));
@@ -2087,7 +2100,7 @@ export function gerarDiretrizesPorPessoa(
   const equipeBase = dossie.equipe?.length ? dossie.equipe : EQUIPE_PADRAO_DEV;
   const periodo = periodoDoDossie(dossie);
   const itens = Object.values(dossie.itens).filter((item) => !itemForaDaCargaAtiva(item));
-  const carga = calcularCargaEquipe(itens, equipeBase, parametros);
+  const carga = calcularCargaEquipe(itens, equipeBase, parametros, dossie.dataReferencia);
 
   return carga.map((pessoa) =>
   {
@@ -2116,7 +2129,7 @@ export function gerarDiretrizesPorPessoa(
     {
       frases.push(criticasDez.length
         ? `Foco exclusivo nas entregas críticas e compromissos (${codigos(criticasDez)}); repassar ajustes simples para quem tem folga.`
-        : `Carga acima do teto: repassar ou adiar itens sem compromisso até voltar a ${fmtNumero(pessoa.capacidadeSaudavelHoras)}h por semana.`);
+        : `Carga acima do teto: repassar ou adiar itens sem compromisso até voltar a ${fmtNumero(pessoa.capacidadeSaudavelHoras)}h ${pessoa.semanas > 1 ? 'no mês' : 'por semana'}.`);
     }
     else if (pessoa.status === 'com_espaco')
     {
@@ -2201,7 +2214,7 @@ export function calcularCargaComMudancas(
   const dataRef = dossie.dataReferencia || '2026-12-10';
   const itens = Object.values(dossie.itens).map((i) =>
     (mudancas.has(i.codigo) ? recalcularItemDossie({ ...i, ...mudancas.get(i.codigo) }, parametros, dataRef) : i));
-  return calcularCargaEquipe(itens, dossie.equipe?.length ? dossie.equipe : EQUIPE_PADRAO_DEV, parametros);
+  return calcularCargaEquipe(itens, dossie.equipe?.length ? dossie.equipe : EQUIPE_PADRAO_DEV, parametros, dataRef);
 }
 
 export function legendaReguaCarga(parametros: ParametrosSimulacao): Array<{ tipo: 'dez' | 'estouro' | 'p2' | 'traco'; rotulo: string; texto: string }>

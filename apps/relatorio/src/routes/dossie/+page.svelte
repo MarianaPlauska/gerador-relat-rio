@@ -4,12 +4,15 @@
   import { agoraLocal } from '@supervisao/core';
   import { carregar } from '#lib/armazenamento.ts';
   import {
+    calendarioDe,
     dataDePartida,
+    descreverDiaNaoUtilBrRj,
     formatarDataBrDossie,
     mesCurto,
     PARAMETROS_SIMULACAO_PADRAO,
     periodosSugeridos,
     rotuloDoPeriodo,
+    somarDiasIsoDossie,
     somarMeses,
     storeDossie,
     ultimoDiaDoMes,
@@ -69,6 +72,14 @@
   const fimPeriodo = $derived(ultimoDiaDoMes(ate));
   const partida = $derived(partidaEscolhida ?? dataDePartida(de, ate, hoje));
   const partidaValida = $derived(partida >= `${de}-01` && partida <= fimPeriodo);
+  const avisoPartida = $derived.by(() =>
+  {
+    const folga = partidaValida ? descreverDiaNaoUtilBrRj(partida, calendarioDe(PARAMETROS_SIMULACAO_PADRAO)) : undefined;
+    if (!folga) return 'Os dias livres contam deste dia até o fim do período.';
+    let dia = partida;
+    while (descreverDiaNaoUtilBrRj(dia, calendarioDe(PARAMETROS_SIMULACAO_PADRAO))) dia = somarDiasIsoDossie(dia, 1);
+    return `${folga}. O primeiro dia de trabalho é ${formatarDataBrDossie(dia)}.`;
+  });
   const tituloSugerido = $derived(`Dossiê ${projetoNovo}, ${rotuloDoPeriodo(de, ate)}`);
 
   $effect(() =>
@@ -275,7 +286,7 @@
         value={partida}
         min={`${de}-01`}
         max={fimPeriodo}
-        hint="Os dias livres contam deste dia até o fim do período."
+        hint={avisoPartida}
         error={partidaValida ? '' : 'Escolha um dia dentro do período.'}
         aodigitar={(data) => (partidaEscolhida = data)}
       />

@@ -8,10 +8,12 @@ import {
   type Pessoa,
 } from '@supervisao/core';
 import { higienizarTextoPdf } from '../pdfHigiene.ts';
+import { montarHistorico, type TarefaHistorico } from './historicoDossie.ts';
 import { periodoDoDossie, type PeriodoDossie } from './periodoDossie.ts';
 import {
   ehParaTodos,
   PARAMETROS_SIMULACAO_PADRAO,
+  type HistoricoDossie,
   type ItemDossie,
   type OndaDossie,
   type ParametrosSimulacao,
@@ -1085,6 +1087,7 @@ export function parseCsvAvantExpandido(
   mapaItens: Record<string, ItemDossie>;
   ordemCodigos: string[];
   resumo: ResumoImportacaoAvant;
+  historico?: HistoricoDossie;
 }
 {
   const parametros = opcoes.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
@@ -1184,6 +1187,7 @@ export function parseCsvAvantExpandido(
   // Passagem 1: aprende o esforço típico das demandas já concluídas no mesmo CSV
   const amostrasPorChave = new Map<string, number[]>();
   const todasAmostras: number[] = [];
+  const tarefas = new Map<number, TarefaHistorico>();
 
   for (const linha of linhas)
   {
@@ -1193,10 +1197,19 @@ export function parseCsvAvantExpandido(
     const situacaoBruta = cel(linha, col.situacao);
     const conclusaoData = parseDataParaIso(cel(linha, col.conclusao));
     const jaConcluido = Boolean(conclusaoData) || /resolvido|cancelado|conclu/i.test(semAcento(`${statusBruto} ${situacaoBruta}`));
+    const durReal = parseDuracaoHoras(cel(linha, col.horas));
+    if (!/cancel/i.test(`${statusBruto} ${situacaoBruta}`))
+    {
+      tarefas.set(chave.numeroUnico, {
+        responsavel: normalizarResponsavel(cel(linha, col.responsavel)).responsavel,
+        concluida: jaConcluido,
+        horas: durReal.horas,
+        tipo: cel(linha, col.tipo),
+      });
+    }
     if (!jaConcluido) continue;
 
     const durEst = parseDuracaoHoras(cel(linha, col.horasEstimadas));
-    const durReal = parseDuracaoHoras(cel(linha, col.horas));
     const brutoH = durEst.horas ?? durReal.horas;
     if (!brutoH || brutoH <= 0) continue;
 
@@ -1442,7 +1455,18 @@ export function parseCsvAvantExpandido(
     contagemPorOnda,
   };
 
-  return { itens, mapaItens, ordemCodigos, resumo };
+  const historico = montarHistorico([...tarefas.values()], parametros.metaConfiancaPct);
+  return { itens, mapaItens, ordemCodigos, resumo, ...(historico ? { historico } : {}) };
+}
+
+export function historicoDosCards(cards: CardSnapshot[], nomePessoa: (id: string | undefined) => string): HistoricoDossie | undefined
+{
+  return montarHistorico(cards.filter((card) => !/cancel/i.test(card.statusCard ?? '')).map((card) => ({
+    responsavel: normalizarResponsavel(nomePessoa(card.responsavelEtapaAtual ?? card.responsaveis[0])).responsavel,
+    concluida: estaConcluido(card),
+    horas: card.horasAteConcluir,
+    tipo: card.sistema ?? '',
+  })));
 }
 
 export function converterCardsSnapshotParaItensDossie(
@@ -1457,6 +1481,7 @@ export function converterCardsSnapshotParaItensDossie(
   itens: ItemDossie[];
   mapaItens: Record<string, ItemDossie>;
   ordemCodigos: string[];
+  historico?: HistoricoDossie;
 }
 {
   const parametros = opcoes.parametros ?? PARAMETROS_SIMULACAO_PADRAO;
@@ -1578,7 +1603,8 @@ export function converterCardsSnapshotParaItensDossie(
     mapaItens[item.codigo] = item;
     ordemCodigos.push(item.codigo);
   }
-  return { itens, mapaItens, ordemCodigos };
+  const historico = historicoDosCards(cards, nomePessoa);
+  return { itens, mapaItens, ordemCodigos, ...(historico ? { historico } : {}) };
 }
 
 export function criarItensBaselineDevKitu(parametros: ParametrosSimulacao = PARAMETROS_SIMULACAO_PADRAO): {

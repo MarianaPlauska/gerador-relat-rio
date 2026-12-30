@@ -301,7 +301,7 @@ export function interpretarDiretrizes(texto: string, dossie: DossieBase): Result
           const horas = (item.horasNominais ?? 0) * parametros.fatorMargem;
           if (cargaDestino && cargaDestino.horasProjetadasAtivas + horas > cargaDestino.capacidadeSaudavelHoras * 1.1)
           {
-            avisos.push(`${item.codigo} não foi para ${nomeDestino.split(' ')[0]}: passaria do teto semanal.`);
+            avisos.push(`${item.codigo} não foi para ${nomeDestino.split(' ')[0]}: passaria do limite de horas.`);
             continue;
           }
         }

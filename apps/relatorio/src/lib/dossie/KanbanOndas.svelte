@@ -55,7 +55,7 @@
     >
       <header class="cabecalho-onda">
         <h2>{rotulosOnda[coluna.onda]}</h2>
-        <p>{coluna.janela.diasUteis} d.u. · {coluna.ocupacaoPct}% · teto {coluna.tetoSeguro}</p>
+        <p>{coluna.janela.diasUteis ? `${coluna.janela.diasUteis} d.u. · ${coluna.ocupacaoPct}% · teto ${coluna.tetoSeguro}` : 'Sem dia útil'}</p>
       </header>
       <ul class="lista-cards">
         {#each coluna.itens.filter(visivel) as item (item.codigo)}

@@ -1,5 +1,5 @@
 import { estaConcluido, type CardSnapshot, type Pessoa } from '@supervisao/core';
-import { recalcularItemDossie } from './parserAvantExpandido.ts';
+import { historicoDosCards, recalcularItemDossie } from './parserAvantExpandido.ts';
 import {
   EQUIPE_PADRAO_DEV,
   PARAMETROS_SIMULACAO_PADRAO,
@@ -85,6 +85,7 @@ export function dossieDaFila(entrada: EntradaDossieDaFila): DossieVivo
   }
 
   const agora = new Date().toISOString();
+  const historico = historicoDosCards(entrada.cards, (nome) => entrada.pessoas.find((p) => p.id === nome)?.nome ?? nome ?? '');
   return {
     id: `semana-${entrada.projeto}-${entrada.semana}`,
     titulo: `Dossiê executivo ${entrada.projeto}`,
@@ -95,6 +96,7 @@ export function dossieDaFila(entrada: EntradaDossieDaFila): DossieVivo
     parametros,
     narrativaExecutiva: { abertura: '' },
     equipe: equipeDe(entrada.pessoas),
+    ...(historico ? { historico } : {}),
     itens,
     ordemCodigos,
     criadoEm: agora,

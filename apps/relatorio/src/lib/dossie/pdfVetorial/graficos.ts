@@ -32,6 +32,7 @@ import {
   type OndaExecutiva,
 } from './ondas.ts';
 import { periodoDoDossie } from '../periodoDossie.ts';
+import { fmtHoras, type PessoaPeriodo } from '../analisePeriodo.ts';
 
 const fmt = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const dataLocal = (iso: string) => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
@@ -86,6 +87,12 @@ function eixoTempo(
     const x1 = x(somarDiasIsoDossie(f.fim, 1));
     prims.push({ t: 'rect', x: x0, y: yTopo, w: Math.max(1.5, x1 - x0), h: yBase - yTopo, fill: P.estrutura, op: 0.45 });
   }
+  const xHoje = x(dataReferencia);
+  // o eixo começa em hoje: o rótulo de hoje fica à esquerda e a data de segunda cede lugar ao nome do mês
+  const meses: number[] = [];
+  for (let d = inicio; d <= fim; d = somarDiasIsoDossie(d, 1)) if (d.endsWith('-01')) meses.push(x(d));
+  const mesAntes = meses.find((m) => m < xHoje && m > xHoje - 80);
+  const segundaCabe = (pos: number) => pos > xHoje + (mesAntes === undefined ? 12 : 90) && meses.every((m) => pos + 12 < m || pos - 12 > m + 32);
   let dia = inicio;
   let contadorSegunda = 0;
   while (dia <= fim)
@@ -99,7 +106,7 @@ function eixoTempo(
     }
     if (d.getDay() === 1)
     {
-      if (contadorSegunda % 2 === 0)
+      if (contadorSegunda % 2 === 0 && segundaCabe(x(dia)))
       {
         prims.push({ t: 'line', x1: x(dia), y1: yData + 3, x2: x(dia), y2: yData + 8, stroke: P.tinta, sw: 0.5, op: OPACIDADE_SECUNDARIA });
         prims.push(texto(x(dia), yData, ddmm(dia), 6.4, { ancora: 'middle', op: OPACIDADE_SECUNDARIA }));
@@ -108,11 +115,13 @@ function eixoTempo(
     }
     dia = somarDiasIsoDossie(dia, 1);
   }
-  const xHoje = x(dataReferencia);
   const yHoje = yTopo - 16 - respiro;
   prims.push({ t: 'line', x1: xHoje, y1: yTopo, x2: xHoje, y2: yBase, stroke: P.estouro, sw: 1, dash: [3, 2] });
   prims.push({ t: 'line', x1: xHoje, y1: yHoje + 3, x2: xHoje, y2: yHoje + 8, stroke: P.estouro, sw: 1, dash: [3, 2] });
-  prims.push(texto(xHoje + 16, yHoje, `Hoje ${ddmm(dataReferencia)}`, 6.6, { peso: 'bold', cor: P.estouro }));
+  const rotuloHoje = `Hoje ${ddmm(dataReferencia)}`;
+  prims.push(mesAntes === undefined
+    ? texto(xHoje - 4, yHoje, rotuloHoje, 6.6, { ancora: 'end', peso: 'bold', cor: P.estouro })
+    : texto(Math.max(xHoje + 4, mesAntes + 36), yHoje, rotuloHoje, 6.6, { peso: 'bold', cor: P.estouro }));
 }
 
 // Gráfico 1: capacidade por pessoa na janela de dezembro (planejável x reserva de suporte).
@@ -186,7 +195,7 @@ export function graficoCapacidade(dossie: DossiePdf, largura = 515): Cena
     const corPct: CorImpressao = p.ocupacaoPct > 100 ? P.estouro : p.ocupacaoPct >= 85 ? P.atencao : P.tinta;
     const xValor = largura - colValor + 10;
     prims.push(texto(xValor, yBarra + 7, `${fmt(p.horas)} h de ${fmt(p.capacidadePlanejavel)} h`, 8.4, { peso: 'bold' }));
-    prims.push(texto(xValor, yBarra + 17, `${p.ocupacaoPct}% do planejável`, 7.2, { cor: corPct, peso: corPct === P.tinta ? 'normal' : 'bold' }));
+    prims.push(texto(xValor, yBarra + 17, diasUteis ? `${p.ocupacaoPct}% do planejável` : 'sem dia útil na janela', 7.2, { cor: corPct, peso: corPct === P.tinta ? 'normal' : 'bold' }));
     yPessoa += alturaLinha + p.blocos.length * alturaTarefa;
   }
 
@@ -209,6 +218,50 @@ export function graficoCapacidade(dossie: DossiePdf, largura = 515): Cena
   });
 
   return { id: 'capacidade', titulo: 'Capacidade por pessoa', largura, altura: yLegenda + Math.ceil(legenda.length / 2) * 13 + 4, prims };
+}
+
+// Gráfico da equipe: horas do período por pessoa, divididas entre projeto e suporte, com o esforço em aberto por cima.
+export function graficoEquipe(equipe: PessoaPeriodo[], reservaPct: number, largura = 515): Cena
+{
+  const colNome = 128;
+  const colValor = 128;
+  const alturaLinha = 27;
+  const hBarra = 12;
+  const maximo = Math.max(1, ...equipe.map((p) => Math.max(p.horasPeriodo, p.horasAbertas)));
+  const x = scaleLinear().domain([0, maximo]).range([colNome, largura - colValor]);
+  const prims: Primitiva[] = [];
+  equipe.forEach((p, i) =>
+  {
+    const yBarra = i * alturaLinha + 4;
+    const barra = (de: number, ate: number, cor: CorImpressao, op = 1): void =>
+    {
+      const w = x(ate) - x(de);
+      if (w > 0) prims.push({ t: 'rect', x: x(de), y: yBarra + 2, w: Math.max(0.6, w - 0.8), h: hBarra - 4, fill: cor, op });
+    };
+    prims.push(texto(0, yBarra + 5, truncarTexto(p.nome, colNome - 8, 8.4, 'bold'), 8.4, { peso: 'bold' }));
+    prims.push(texto(0, yBarra + 14.5, `${p.abertas} em aberto · ${p.criticasAltas} críticas ou altas`, 6.8, { op: OPACIDADE_SECUNDARIA }));
+    prims.push({ t: 'rect', x: x(0), y: yBarra, w: x(p.horasPeriodo) - x(0), h: hBarra, fill: P.fundo, stroke: P.estrutura, sw: 0.75 });
+    prims.push({ t: 'rect', x: x(p.horasLivres), y: yBarra, w: x(p.horasPeriodo) - x(p.horasLivres), h: hBarra, fill: P.estrutura, op: 0.55 });
+    barra(0, Math.min(p.horasAbertas, p.horasLivres), P.seguro);
+    barra(p.horasLivres, p.horasAbertas, P.estouro);
+    const acima = p.horasAbertas > p.horasLivres;
+    prims.push(texto(largura - colValor + 10, yBarra + 5, `${fmtHoras(p.horasAbertas)}h de ${fmtHoras(p.horasLivres)}h livres`, 8, { peso: 'bold' }));
+    prims.push(texto(largura - colValor + 10, yBarra + 14.5, acima ? `Passa em ${fmtHoras(p.horasAbertas - p.horasLivres)}h` : `Sobram ${fmtHoras(p.horasLivres - p.horasAbertas)}h`, 6.8, acima ? { peso: 'bold', cor: P.estouro } : { op: OPACIDADE_SECUNDARIA }));
+  });
+  const yLegenda = equipe.length * alturaLinha + 4;
+  const legenda: Array<{ cor: CorImpressao; op?: number; borda?: boolean; rotulo: string }> = [
+    { cor: P.seguro, rotulo: 'Em aberto' },
+    { cor: P.estouro, rotulo: 'Acima do limite' },
+    { cor: P.fundo, borda: true, rotulo: 'Livre para projetos' },
+    { cor: P.estrutura, op: 0.55, borda: true, rotulo: `Suporte (${reservaPct}%)` },
+  ];
+  legenda.forEach((l, i) =>
+  {
+    const lx = colNome + i * 92;
+    prims.push({ t: 'rect', x: lx, y: yLegenda, w: 8, h: 6, fill: l.cor, ...(l.op ? { op: l.op } : {}), ...(l.borda ? { stroke: P.estrutura, sw: 0.5 } : {}) });
+    prims.push(texto(lx + 12, yLegenda + 5.6, l.rotulo, 7));
+  });
+  return { id: 'equipe', titulo: 'Horas da equipe no período', largura, altura: yLegenda + 10, prims };
 }
 
 interface BarraRaia
@@ -514,7 +567,7 @@ export function graficoKanban(dossie: DossiePdf, largura = 770, altura = 470): C
     prims.push(texto(x0 + 8, 16, rotulosDasOndas(dossie)[r.onda], 9.6, { peso: 'bold' }));
     prims.push(texto(x0 + 8, 27, `${ddmm(r.janela.inicio)} a ${ddmm(r.janela.fim)} · ${r.janela.diasUteis} dias úteis`, 7, { op: OPACIDADE_SECUNDARIA }));
     prims.push(texto(x0 + 8, 38, `Teto seguro: ${r.tetoSeguro} · Planejado: ${r.itens.length}`, 7.6, { peso: 'bold', cor: r.itens.length > r.tetoSeguro ? P.estouro : P.tinta }));
-    prims.push(texto(x0 + 8, 48, `Ocupação: ${r.ocupacaoPct}% (${fmt(r.horas)} h de ${fmt(r.capacidadeHoras)} h)`, 7, { cor: corOcup }));
+    prims.push(texto(x0 + 8, 48, r.janela.diasUteis ? `Ocupação: ${r.ocupacaoPct}% (${fmt(r.horas)} h de ${fmt(r.capacidadeHoras)} h)` : `Sem dia útil para ${fmt(r.horas)} h`, 7, { cor: corOcup }));
 
     const visiveis = r.itens.length > cabem ? r.itens.slice(0, cabem - 1) : r.itens;
     visiveis.forEach((item, i) =>

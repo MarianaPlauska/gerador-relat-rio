@@ -173,7 +173,7 @@
       <header class="topo-celula">
         <div>
           <h3 class="titulo-celula">Carga ativa por pessoa</h3>
-          <p class="subtitulo-celula">Horas projetadas frente ao limite saudável semanal (descontada reserva de suporte)</p>
+          <p class="subtitulo-celula">Horas projetadas frente ao limite saudável (descontada reserva de suporte)</p>
         </div>
       </header>
 
@@ -182,7 +182,7 @@
         data-pdf-svg="equipe"
         viewBox={`0 0 ${G2_LARGURA} ${alturaEquipe}`}
         role="img"
-        aria-label="Equilíbrio de carga semanal por pessoa"
+        aria-label="Equilíbrio de carga por pessoa"
       >
         {#each parecer.equipe as pessoa, idx (pessoa.id)}
           {@const y = 6 + idx * G2_ALTURA_LINHA}

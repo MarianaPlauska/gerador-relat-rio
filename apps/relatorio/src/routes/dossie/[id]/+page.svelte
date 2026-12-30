@@ -914,7 +914,7 @@
 
     <section class="area-mesa" aria-label="Quadro de simulação do dossiê">
       {#if visao === 'relatorio' && resumoDiretoria}
-        <RelatorioExecutivo {dossie} resumo={resumoDiretoria} aoAlterar={alterarResumoExecutivo} aoRegerar={regerarResumoExecutivo} aoRefinar={refinarResumoExecutivo} refinando={refinandoResumo} />
+        <RelatorioExecutivo dossie={dossieCalculo!} chancePct={parecer.dezembro.chanceCumprimentoPct} resumo={resumoDiretoria} aoAlterar={alterarResumoExecutivo} aoRegerar={regerarResumoExecutivo} aoRefinar={refinarResumoExecutivo} refinando={refinandoResumo} />
       {:else if visao === 'kanban'}
         <KanbanOndas
           {dossie}
