@@ -1,7 +1,23 @@
 <script lang="ts">
   import { untrack } from 'svelte';
 
-  let { texto, aoAnotar }: { texto: string; aoAnotar: (texto: string) => void } = $props();
+  let {
+    rotulo,
+    ajuda = '',
+    placeholder = '',
+    linhas = 8,
+    texto,
+    aoAnotar,
+  }: {
+    rotulo: string;
+    ajuda?: string;
+    placeholder?: string;
+    linhas?: number;
+    texto: string;
+    aoAnotar: (texto: string) => void;
+  } = $props();
+
+  const uid = $props.id();
 
   let rascunho = $state(untrack(() => texto));
   let espera: ReturnType<typeof setTimeout> | undefined;
@@ -21,16 +37,25 @@
   $effect(() => () => untrack(salvar));
 </script>
 
-<label>Combinados da reunião
-  <textarea rows="12" placeholder="Um combinado por linha" bind:value={rascunho} oninput={digitou} onblur={salvar}></textarea>
-</label>
-<p>Salva sozinho e entra no PDF logo depois do plano de ação. Vazio, a seção não aparece.</p>
+<div class="nota">
+  <label for={uid}>{rotulo}</label>
+  {#if ajuda}<p>{ajuda}</p>{/if}
+  <textarea id={uid} rows={linhas} {placeholder} bind:value={rascunho} oninput={digitou} onblur={salvar}></textarea>
+</div>
 
 <style>
-  label
+  .nota
   {
     display: grid;
     gap: var(--space-4);
+    min-width: 0;
+  }
+
+  label
+  {
+    margin: 0;
+    color: var(--color-ink);
+    font-weight: 600;
   }
 
   textarea
@@ -38,11 +63,12 @@
     box-sizing: border-box;
     width: 100%;
     resize: vertical;
+    line-height: 1.5;
   }
 
   p
   {
-    margin: var(--space-8) 0 0;
+    margin: 0;
     color: var(--color-muted);
     font-size: var(--font-size-label);
   }

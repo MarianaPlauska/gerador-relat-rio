@@ -35,6 +35,7 @@
     storeDossie,
     type ItemDossie,
     type MudancasItemDossie,
+    type NarrativaExecutivaDossie,
     type NivelComplexidade,
     type NivelEntrega,
     type NivelPrioridade,
@@ -61,7 +62,7 @@
   import ImportarPrints from '#lib/dossie/ImportarPrints.svelte';
   import { mutacoesDoPrint, printsParaConferir, type MudancaDoPrint } from '#lib/dossie/printAvant.ts';
   import { lerColagem } from '#lib/colagem.ts';
-  import CombinadosReuniao from '#lib/dossie/CombinadosReuniao.svelte';
+  import AnotacoesDossie from '#lib/dossie/AnotacoesDossie.svelte';
   import PreviaPdfDossie from '#lib/dossie/PreviaPdfDossie.svelte';
   import { somenteLeitura } from '#lib/nuvem.svelte.ts';
   import ToastSalvo from '#lib/dossie/ToastSalvo.svelte';
@@ -121,7 +122,7 @@
   let timerToast: ReturnType<typeof setTimeout> | undefined;
   let passoReorgId = $state<string | undefined>(undefined);
   let objetivoInicializado = false;
-  let visao = $state<'capacidade' | 'raias' | 'gantt' | 'kanban' | 'relatorio'>(page.url.searchParams.get('visao') === 'relatorio' ? 'relatorio' : 'kanban');
+  let visao = $state<'capacidade' | 'raias' | 'gantt' | 'kanban' | 'relatorio' | 'anotacoes'>(page.url.searchParams.get('visao') === 'relatorio' ? 'relatorio' : 'kanban');
   let gavetaAuditoria = $state(false);
   let gavetaDiretrizes = $state(false);
   let passoAnotacoesId = $state<string | undefined>(undefined);
@@ -133,6 +134,7 @@
     { id: 'capacidade', label: 'Capacidade' },
     { id: 'raias', label: 'Por pessoa' },
     { id: 'gantt', label: 'Cronograma' },
+    { id: 'anotacoes', label: 'Anotações' },
   ];
   let pilhaSimulacoes = $state<PassoSimulacao[]>([]);
 
@@ -204,7 +206,7 @@
 
   const cenasVisao = $derived.by(() =>
   {
-    if (!dossie || visao === 'capacidade' || visao === 'kanban') return [];
+    if (!dossie || visao === 'capacidade' || visao === 'kanban' || visao === 'anotacoes') return [];
     if (visao === 'raias') return [graficoLinhaTempo(dossie)];
     if (visao === 'gantt') return graficoGantt(dossie);
     return [];
@@ -503,6 +505,26 @@
       registrarPasso({ rotulo: resumoAcao, backup });
       mostrarSalvo(`Salvo · ${resumoAcao}`);
     }
+  }
+
+  // texto não muda conta nem quadro: salva sem criar passo de desfazer a cada pausa na digitação
+  function mudarTextos(codigo: string, mudancas: MudancasItemDossie): void
+  {
+    storeDossie.atualizarItemDossie(codigo, mudancas);
+    mostrarSalvo(`Salvo · Texto de ${codigo}`);
+  }
+
+  function anotar(mudanca: Partial<NarrativaExecutivaDossie>, rotulo: string): void
+  {
+    storeDossie.atualizarNarrativaDossie(mudanca);
+    mostrarSalvo(`Salvo · ${rotulo}`);
+  }
+
+  function usarDiretrizesNoQuadro(): void
+  {
+    storeDossie.atualizarNarrativaDossie({ anotacoesGestao: dossie?.narrativaExecutiva.diretrizesSupervisao ?? '' });
+    gavetaPdf = false;
+    gavetaDiretrizes = true;
   }
 
   function alterarHorasItem(item: ItemDossie, horas: number): void
@@ -884,7 +906,7 @@
       {/each}
     </div>
 
-    {#if visao !== 'relatorio'}
+    {#if visao !== 'relatorio' && visao !== 'anotacoes'}
       <ParametrosDossie
         parametros={dossie.parametros}
         dataReferencia={dossie.dataReferencia}
@@ -980,7 +1002,10 @@
           aoMudarPrioridade={alterarPrioridadeItem}
           aoMudarComplexidade={alterarComplexidadeItem}
           aoMudarSituacao={alterarSituacaoItem}
+          aoMudarTextos={mudarTextos}
         />
+      {:else if visao === 'anotacoes'}
+        <AnotacoesDossie narrativa={dossie.narrativaExecutiva} aoAnotar={anotar} aoMudarQuadro={usarDiretrizesNoQuadro} />
       {:else if visao === 'capacidade'}
         <ReguaCargaBlocos
           itens={itensOrdenados}
@@ -1019,6 +1044,7 @@
                 aoMudarPrioridade={alterarPrioridadeItem}
                 aoMudarComplexidade={alterarComplexidadeItem}
                 aoMudarSituacao={alterarSituacaoItem}
+                aoMudarTextos={mudarTextos}
               />
             {/each}
           </ul>
@@ -1335,9 +1361,9 @@
           {#if dossie.resumoExecutivo?.atualizadoManualmente}
             <p class="aviso-pdf">O resumo foi editado à mão e não muda com os ajustes. <button type="button" data-primitive onclick={regerarResumoExecutivo}>Refazer pelo cálculo</button></p>
           {/if}
-          <AjustesPdf {dossie} itens={itensOrdenados} responsaveis={opcoesResponsaveis} aoMudar={simularMudancaIndividual} aoLerPrint={() => inputArquivo?.click()} />
+          <AjustesPdf {dossie} itens={itensOrdenados} responsaveis={opcoesResponsaveis} aoMudar={simularMudancaIndividual} aoMudarTextos={mudarTextos} aoLerPrint={() => inputArquivo?.click()} />
         {:else if abaPdf === 'anotar'}
-          <CombinadosReuniao texto={dossie.narrativaExecutiva.observacoesGestao ?? ''} aoAnotar={(observacoesGestao) => { storeDossie.atualizarNarrativaDossie({ observacoesGestao }); mostrarSalvo('Salvo · Combinados da reunião'); }} />
+          <AnotacoesDossie narrativa={dossie.narrativaExecutiva} aoAnotar={anotar} aoMudarQuadro={usarDiretrizesNoQuadro} />
         {:else}
       <div class="opcoes-pdf">
         <div class="presets-pdf">
@@ -1352,7 +1378,7 @@
           <label class="secao-pdf"><input type="checkbox" disabled={somenteLeitura()} checked={!resumoDiretoria.ocultarConfirmacoesPdf} onchange={(e) => alterarResumoExecutivo({ ...resumoDiretoria, ocultarConfirmacoesPdf: !e.currentTarget.checked })} /> Confirmações da gestão</label>
         {/if}
         <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.inativos} /> Cancelados e prorrogados ({itensInativos.length})</label>
-        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.diretrizes} /> Diretrizes</label>
+        <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.diretrizes} /> Orientação por pessoa</label>
         <label class="secao-pdf"><input type="checkbox" bind:checked={secoesPdf.tabela} /> Tabela completa</label>
       </div>
         {/if}

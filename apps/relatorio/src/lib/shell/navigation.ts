@@ -42,6 +42,7 @@ export const gruposMenu: GrupoMenu[] = [
     serve: 'Quem faz o quê e quando',
     icone: 'calendar',
     itens: [
+      { href: '/organizar', nome: 'Organizar a semana', dica: 'Proposta de quem faz o quê, com a chance de entregar e a mensagem para a equipe' },
       { href: '/semana', nome: 'Semana', dica: 'Planejar, acompanhar o Radar 48h e fechar a semana' },
       { href: '/calendario', nome: 'Calendário', dica: 'Cronograma geral do mês' },
       { href: '/mes', nome: 'Mês', dica: 'Visão consolidada do período e evolução' },

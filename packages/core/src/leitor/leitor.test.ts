@@ -122,6 +122,11 @@ describe('cards em execução', () =>
     expect(detectarOrigem(cronograma)).toBe('cronograma');
   });
 
+  it('a aba Painel copiada inteira é a tabela, não um card aberto', () =>
+  {
+    expect(detectarOrigem(`Card\tDemanda\tNível · criticidade\tEtapa atual · quem\tEtapas\tPrevisão\tRitmo\n${emExecucao}\nOcioso entre etapas, por pessoa`)).toBe('em_execucao');
+  });
+
   it('acha os quatro cards', () =>
   {
     expect(cards.map((c) => c.codigo)).toEqual(['DEV-218', 'DEV-219', 'DEV-172', 'DEV-198']);

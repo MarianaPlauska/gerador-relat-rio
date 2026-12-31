@@ -1,4 +1,5 @@
 import { CODIGO_ORFAO, correlacionarLote, detectarOrigem, juntarCard, lerCards, semAcento, similaridadeTextos, type CardSnapshot, type EntradaLote, type Pessoa } from '@supervisao/core';
+import { niveisDoPainel, semNivelComoPrioridade } from '#lib/painel/nivelDoPainel.ts';
 import { dataMaisRecente, prazoDoCard } from '#lib/prazoAvant.ts';
 import { tituloLimpoDemanda } from './guiaDossie.ts';
 import { converterCardsSnapshotParaItensDossie, estimarHorasContextuaisDossie, formatarDataBrDossie, horasBaseDaDificuldade, parseDuracaoHoras } from './parserAvantExpandido.ts';
@@ -88,7 +89,7 @@ function juntarLeituras(textos: string[], dossie: DossieVivo): { cards: Map<stri
   const prefixo = (dossie.projeto.split('/')[0] || 'DEV').toUpperCase();
   const pessoas: Pessoa[] = dossie.equipe.map((p) => ({ id: p.nome, nome: p.nome, capacidadeHorasSemana: p.horasSemanais }));
   const codigosConhecidos = Object.keys(dossie.itens);
-  const entradas: EntradaLote[] = textos.map((texto, i) => ({ id: String(i), origem: detectarOrigem(texto), cards: lerCards(texto, { prefixo, pessoas, codigosConhecidos, hoje: dossie.dataReferencia }) }));
+  const entradas: EntradaLote[] = textos.map((texto, i) => ({ id: String(i), origem: detectarOrigem(texto), cards: semNivelComoPrioridade(texto, prefixo, lerCards(texto, { prefixo, pessoas, codigosConhecidos, hoje: dossie.dataReferencia })) }));
   const lote = correlacionarLote(entradas, Object.values(dossie.itens).map(cardDoItem), pessoas);
   const cards = new Map<string, CardLido>();
   let semCodigo = 0;
@@ -97,6 +98,7 @@ function juntarLeituras(textos: string[], dossie: DossieVivo): { cards: Map<stri
     const entrada = entradas[Number(id)]!;
     const texto = textos[Number(id)]!;
     const ligado = lote.porCaptura.get(id)!;
+    const niveis = niveisDoPainel(texto, prefixo);
     if (!entrada.cards.length) semCodigo += 1;
     for (const lido of entrada.cards)
     {
@@ -116,7 +118,8 @@ function juntarLeituras(textos: string[], dossie: DossieVivo): { cards: Map<stri
       const aviso = anterior?.aviso
         ?? (orfao ? 'Print sem código, ligado pelo texto' : parecido ? `Código lido como ${lido.codigo}` : lido.avisosLeitura?.some((a) => /código|mais de um card|colunas/.test(a)) ? 'Leitura duvidosa' : undefined);
       const horas = entrada.origem === 'card' ? horasPrevistasNoTexto(texto) : undefined;
-      const dificuldade = entrada.origem === 'card' ? texto.match(RE_DIFICULDADE)?.[1] : undefined;
+      const nivel = niveis.get(lido.codigo);
+      const dificuldade = entrada.origem === 'card' ? texto.match(RE_DIFICULDADE)?.[1] : nivel ? `Nível ${nivel}` : undefined;
       cards.set(codigo, {
         ...anterior,
         card: anterior ? juntarCard(anterior.card, card) : card,

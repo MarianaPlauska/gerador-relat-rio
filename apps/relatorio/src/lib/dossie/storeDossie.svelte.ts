@@ -857,6 +857,10 @@ class StoreDossieVivo
     {
       higienizada.observacoesGestao = limparTexto(parcial.observacoesGestao);
     }
+    if (parcial.diretrizesSupervisao !== undefined)
+    {
+      higienizada.diretrizesSupervisao = limparTexto(parcial.diretrizesSupervisao);
+    }
     doc.narrativaExecutiva = higienizada;
     this.agendarAutosave();
   }
@@ -961,6 +965,7 @@ class StoreDossieVivo
     if (mudancas.inicio === '') delete mesclado.inicio;
     if (mudancas.vencimento === '') delete mesclado.vencimento;
     if (mudancas.notaDecisao === '') delete mesclado.notaDecisao;
+    if (mudancas.textoPdf === '') delete mesclado.textoPdf;
     return mesclado;
   }
 
@@ -1017,7 +1022,11 @@ class StoreDossieVivo
     doc.ordemCodigos = doc.ordemCodigos.filter((codigo) => !incluidos.includes(codigo));
     for (const [codigo, item] of Object.entries(backupItens))
     {
-      doc.itens[codigo] = recalcularItemDossie(clonar(item), doc.parametros, doc.dataReferencia);
+      // desfazer prazo ou responsável não apaga o que foi escrito depois na tarefa
+      const agora = doc.itens[codigo];
+      const { textoPdf: textoAntigo, ...volta } = clonar(item);
+      const textoPdf = agora ? agora.textoPdf : textoAntigo;
+      doc.itens[codigo] = recalcularItemDossie({ ...volta, titulo: agora?.titulo ?? volta.titulo, ...(textoPdf ? { textoPdf } : {}) }, doc.parametros, doc.dataReferencia);
     }
     this.registrarLog('lote', 'Simulação aplicada', limparTexto(justificativa), { justificativa });
     this.agendarAutosave();
@@ -1050,6 +1059,7 @@ class StoreDossieVivo
         ? recalcularItemDossie({
             ...novo,
             ...(antigo.notaDecisao ? { notaDecisao: antigo.notaDecisao } : {}),
+            ...(antigo.textoPdf ? { textoPdf: antigo.textoPdf } : {}),
             ...(antigo.progressoEtapas && !novo.progressoEtapas ? { progressoEtapas: antigo.progressoEtapas, horasNominais: antigo.horasNominais!, origemHoras: antigo.origemHoras! } : {}),
             ...(horasMantidas ? { horasNominais: antigo.horasNominais!, origemHoras: 'informada' } : {}),
           }, doc.parametros, novaDataRef)

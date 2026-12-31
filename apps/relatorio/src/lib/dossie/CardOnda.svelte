@@ -11,12 +11,14 @@
     ROTULOS_SITUACAO_ITEM,
     situacaoDoItem,
     type ItemDossie,
+    type MudancasItemDossie,
     type NivelComplexidade,
     type NivelPrioridade,
     type SituacaoItemDossie,
   } from './typesDossie.ts';
   import { Icon } from '../ui/index.ts';
   import { motivoLimpoCard, tituloLimpoDemanda } from './guiaDossie.ts';
+  import TextosTarefa from './TextosTarefa.svelte';
 
   let {
     item,
@@ -32,6 +34,7 @@
     aoMudarPrioridade,
     aoMudarComplexidade,
     aoMudarSituacao,
+    aoMudarTextos,
   }: {
     item: ItemDossie;
     periodo: PeriodoDossie;
@@ -46,6 +49,7 @@
     aoMudarPrioridade: (item: ItemDossie, prioridade: NivelPrioridade) => void;
     aoMudarComplexidade: (item: ItemDossie, complexidade: NivelComplexidade) => void;
     aoMudarSituacao: (item: ItemDossie, situacao: SituacaoItemDossie) => void;
+    aoMudarTextos: (codigo: string, mudancas: MudancasItemDossie) => void;
   } = $props();
 
   const PRIORIDADES: NivelPrioridade[] = ['critica', 'alta', 'normal', 'baixa'];
@@ -176,6 +180,7 @@
           {/each}
         </select>
       </label>
+      <TextosTarefa {item} aoMudar={aoMudarTextos} />
     </div>
   {/if}
 </li>

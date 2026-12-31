@@ -42,3 +42,19 @@ describe('fechamento do direcionamento', () =>
     expect(await salvo(dossie.id)).toMatchObject({ situacao: 'fechado', fechadoPor: 'Mariana Coutinho' });
   });
 });
+
+describe('texto escrito na tarefa', () =>
+{
+  it('continua depois de importar o CSV de novo e de desfazer um ajuste', async () =>
+  {
+    await storeDossie.criarNovoDossie({ usarBaselineDevKitu: true });
+    const csv = 'ID,Tipo,Abertura,Descricao,Status,Prioridade,Responsavel,Conclusao,Horas\nDEV-911,Kitu Sistema,10/12/2026 09:10,Criar a tela fictícia,Novo,Alta,Ana Souza,,';
+    storeDossie.importarCsvParaDossieAtivo(csv);
+    const backup = storeDossie.aplicarLoteItensDossie([{ codigo: 'DEV-911', mudancas: { horasNominais: 9 } }], 'Horas');
+    storeDossie.atualizarItemDossie('DEV-911', { textoPdf: 'Explicação para a diretoria' });
+    storeDossie.restaurarBackupItensDossie(backup);
+    storeDossie.importarCsvParaDossieAtivo(csv);
+    expect(storeDossie.estado.ativo?.itens['DEV-911']).toMatchObject({ textoPdf: 'Explicação para a diretoria' });
+    expect(storeDossie.estado.ativo?.itens['DEV-911']?.horasNominais).not.toBe(9);
+  });
+});

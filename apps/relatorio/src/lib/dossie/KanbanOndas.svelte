@@ -2,7 +2,7 @@
   import { resumirOndas, rotulosDasOndas, type OndaExecutiva } from './pdfVetorial/ondas.ts';
   import CardOnda from './CardOnda.svelte';
   import { periodoDoDossie } from './periodoDossie.ts';
-  import { situacaoDoItem, type DossieVivo, type ItemDossie, type NivelComplexidade, type NivelPrioridade, type SituacaoItemDossie } from './typesDossie.ts';
+  import { situacaoDoItem, type DossieVivo, type ItemDossie, type MudancasItemDossie, type NivelComplexidade, type NivelPrioridade, type SituacaoItemDossie } from './typesDossie.ts';
 
   let {
     dossie,
@@ -13,6 +13,7 @@
     aoMudarPrioridade,
     aoMudarComplexidade,
     aoMudarSituacao,
+    aoMudarTextos,
     consulta = '',
   }: {
     dossie: DossieVivo;
@@ -23,6 +24,7 @@
     aoMudarPrioridade: (item: ItemDossie, prioridade: NivelPrioridade) => void;
     aoMudarComplexidade: (item: ItemDossie, complexidade: NivelComplexidade) => void;
     aoMudarSituacao: (item: ItemDossie, situacao: SituacaoItemDossie) => void;
+    aoMudarTextos: (codigo: string, mudancas: MudancasItemDossie) => void;
     consulta?: string;
   } = $props();
 
@@ -86,6 +88,7 @@
             {aoMudarPrioridade}
             {aoMudarComplexidade}
             {aoMudarSituacao}
+            {aoMudarTextos}
           />
         {:else}
           <li class="vazio">Sem demandas.</li>

@@ -11,6 +11,7 @@
   import { goto } from '$app/navigation';
   import { carregar, exportarJson, hidratarImagens, importarJson, salvar, type Dados } from '#lib/armazenamento.ts';
   import { lerColagem } from '#lib/colagem.ts';
+  import { semNivelComoPrioridade } from '#lib/painel/nivelDoPainel.ts';
   import { guardarOrdem, ordemManualDoProjeto } from '#lib/fila.ts';
   import { lerImagem, miniaturaDataUrl } from '#lib/ocr.ts';
   import { tick } from 'svelte';
@@ -355,7 +356,7 @@
         ? `Os IDs deste arquivo começam com ${csv.outrosPrefixos.map((p) => `${p}-`).join(', ')} e a pasta aberta é ${pastaAtual}. Li todas as linhas assim mesmo.`
         : '',
       totais: csv ? {} : lerTotais(conteudo),
-      cards: (csv ? comPrazoDoAvant(csv.cards, { hoje: dataRegistro, pessoas: dados.pessoas }) : lerCards(conteudo, { prefixo: pastaAtual, pessoas: dados.pessoas, origem, hoje: dataRegistro, regrasDescarte: dados.regrasDescarte, codigosConhecidos }))
+      cards: (csv ? comPrazoDoAvant(csv.cards, { hoje: dataRegistro, pessoas: dados.pessoas }) : semNivelComoPrioridade(conteudo, pastaAtual, lerCards(conteudo, { prefixo: pastaAtual, pessoas: dados.pessoas, origem, hoje: dataRegistro, regrasDescarte: dados.regrasDescarte, codigosConhecidos })))
         // print de uma pessoa: tudo nele é dela
         .map((c) => (pessoaId ? { ...c, responsaveis: [pessoaId], responsavelEtapaAtual: pessoaId } : c)),
     };
@@ -1100,7 +1101,13 @@
 <main class="diario-pagina">
   <header>
     <h1>Diário do painel</h1>
-    <Button variant="ghost" onclick={() => (contextoAberto = true)}>Projeto {pastaAtual} e equipe</Button>
+    <div class="projeto">
+      <label for="projeto-diario">Projeto</label>
+      <select id="projeto-diario" class="ui-control" bind:value={pastaAtual} onchange={() => { if (capturas.length) recalcular(); }}>
+        {#each pastas as p (p)}<option value={p}>{p}</option>{/each}
+      </select>
+      <Button variant="ghost" onclick={() => (contextoAberto = true)}>Equipe e novo projeto</Button>
+    </div>
   </header>
 
   {#if pessoaDaSemana}
@@ -1145,12 +1152,17 @@
       />
     {/if}
     {#if capturas.length === 0}
-      <ZonaCaptura {progresso} aoArquivos={(arquivos) => receberArquivos(arquivos)} />
+      <ZonaCaptura
+        {progresso}
+        aoArquivos={(arquivos) => receberArquivos(arquivos)}
+        aoColar={(evento) => void aoColar(evento)}
+        aoTexto={(texto) => registrarCaptura(texto, `Texto ${capturas.length + 1}`)}
+      />
     {:else}
       <div class="arquivo">
         <p class="status-txt">{capturas.length === 1 ? capturas[0]!.nome.split(' · ')[0] : `${capturas.length} arquivos`}</p>
         <label class="acao">
-          Adicionar arquivo
+          Adicionar arquivo ou Ctrl+V
           <input type="file" accept="image/*,.csv,text/csv" multiple hidden onchange={(e) => { const input = e.currentTarget; receberArquivos([...(input.files ?? [])]); input.value = ''; }} />
         </label>
         {#if cardsLidos.length}
@@ -1268,7 +1280,7 @@
           {/each}
         </ul>
       {:else}
-        <p>Nenhuma pessoa neste projeto. Abra "Projeto {pastaAtual} e equipe" para incluir.</p>
+        <p>Nenhuma pessoa neste projeto. Abra "Equipe e novo projeto" para incluir.</p>
       {/if}
     </ExpandableRow>
     <ExpandableRow title="Números do dia">
@@ -1431,6 +1443,17 @@
     justify-content: space-between;
     margin-bottom: var(--space-12);
   }
+  .projeto
+  {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+    color: var(--color-muted);
+    font-size: var(--font-size-ui);
+  }
+  .projeto label { margin: 0; }
+  .projeto select { width: auto; min-width: 128px; }
   h1
   {
     margin: 0;

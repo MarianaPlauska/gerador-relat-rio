@@ -45,6 +45,24 @@ describe('prints do AVANT no dossiê', () =>
     expect(mutacoesDoPrint(lido.mudancas).some((m) => m.mudancas.horasNominais !== undefined)).toBe(false);
   });
 
+  it('a aba Painel inteira traz prazo, etapas e horas pelo nível, sem confundir nível com prioridade', () =>
+  {
+    const painel = [
+      'Quem está cuidando de quê', 'Card\tDemanda\tNível · criticidade\tEtapa atual · quem\tEtapas\tPrevisão\tRitmo',
+      'DEV-901', '\tKitu Sistema', 'Trocar a cor da tela de exemplo\t3\tImplementação', 'Ana Teste · rodando há 5,1 d\t2/8\t14/01/27\tno ritmo',
+      'Fila — demandas a iniciar', 'Card\tDemanda\tNível · criticidade\tEtapa atual · quem\tEtapas\tPrevisão\tRitmo',
+      'DEV-917', '\tSuporte Kitu', 'Corrigir o relatório fictício de vacinas\tSugestão\tCompreensão do problema', 'Bruno Exemplo · aguardando Start\t0/7\t21/01/27\tno ritmo',
+      'Ocioso entre etapas, por pessoa', 'Ana Teste\t3,2 d',
+    ].join('\n');
+    const { mudancas } = lerPrintsDoAvant([painel], dossie);
+    expect(mudancas.filter((m) => m.codigo === 'DEV-901').map((m) => [m.rotulo, m.depois])).toEqual([
+      ['Prazo', '14/01/2027'],
+      ['Horas', '5,5h (nível de dificuldade, 2 de 8 etapas feitas)'],
+    ]);
+    const nova = mudancas.find((m) => m.codigo === 'DEV-917')?.nova;
+    expect(nova).toMatchObject({ titulo: 'Corrigir o relatório fictício de vacinas', vencimento: '2027-01-21', responsavel: 'Bruno Exemplo', prioridadeOriginal: 'Prioridade 1' });
+  });
+
   it('prazo que recua entra desmarcado para conferência', () =>
   {
     expect(resumo([lista('DEV-901 — Kitu Sistema Trocar a cor da tela de exemplo Ana Teste 0 min • Novo', '02/01/27')]))

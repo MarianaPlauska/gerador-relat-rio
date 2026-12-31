@@ -963,8 +963,11 @@ function limparCamposOpcionais(item: ItemDossie): ItemDossie
     statusOriginal: item.statusOriginal,
     responsavel: item.responsavel,
   };
+  if (item.descricao) saida.descricao = item.descricao;
+  if (item.textoPdf) saida.textoPdf = item.textoPdf;
   if (item.inicio) saida.inicio = item.inicio;
   if (item.vencimento) saida.vencimento = item.vencimento;
+  if (item.vencimentoOriginal) saida.vencimentoOriginal = item.vencimentoOriginal;
   if (item.horasNominais !== undefined && Number.isFinite(item.horasNominais) && item.horasNominais > 0)
   {
     saida.horasNominais = Math.round(item.horasNominais * 10) / 10;
@@ -1067,6 +1070,7 @@ function mesclarItensDuplicados(
   const mesclado: ItemDossie = {
     ...anterior,
     titulo: novo.titulo.length >= anterior.titulo.length ? novo.titulo : anterior.titulo,
+    ...((novo.descricao?.length ?? 0) > (anterior.descricao?.length ?? 0) ? { descricao: novo.descricao! } : {}),
     modulo: novo.modulo && novo.modulo !== 'Kitu Sistema' ? novo.modulo : (anterior.modulo || novo.modulo),
     prioridadeOriginal: novo.prioridadeOriginal || anterior.prioridadeOriginal,
     statusOriginal: novo.statusOriginal || anterior.statusOriginal,
@@ -1085,6 +1089,16 @@ function mesclarItensDuplicados(
     onda: novo.onda,
   };
   return recalcularItemDossie(mesclado, parametros, dataReferencia);
+}
+
+const LIMITE_DESCRICAO = 4000;
+
+// guarda a descrição só quando ela diz mais do que o título
+export function descricaoDoItem(texto: string | undefined, titulo: string): string | undefined
+{
+  const limpo = (texto ?? '').replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  if (limpo.length <= titulo.length) return undefined;
+  return limpo.length > LIMITE_DESCRICAO ? `${limpo.slice(0, LIMITE_DESCRICAO).trimEnd()}...` : limpo;
 }
 
 export function parseCsvAvantExpandido(
@@ -1374,11 +1388,13 @@ export function parseCsvAvantExpandido(
     });
 
     const notaRaw = limparTexto(cel(linha, col.nota));
+    const descricao = jaConcluido ? undefined : descricaoDoItem(descricaoBruta, titulo);
 
     const itemBruto: ItemDossie = {
       codigo: chave.codigo,
       numeroUnico: chave.numeroUnico,
       titulo,
+      ...(descricao ? { descricao } : {}),
       modulo,
       onda,
       prioridadeOriginal,
@@ -1555,6 +1571,7 @@ export function converterCardsSnapshotParaItensDossie(
     const vazamentoP2 = detectarVazamentoP2(prioridadeOriginal, statusOriginal, situacaoOriginal, vencimento, dataReferencia, undefined, parametros.periodoFim);
 
     const titulo = limparTexto(tituloDoChamado(card.titulo ?? '', card.descricaoCompleta)) || limparTexto(card.assunto) || `Demanda ${chave.codigo}`;
+    const descricao = descricaoDoItem(card.descricaoCompleta, titulo);
 
     const onda = classificarOndaInicial({
       codigo: chave.codigo,
@@ -1580,6 +1597,7 @@ export function converterCardsSnapshotParaItensDossie(
       codigo: chave.codigo,
       numeroUnico: chave.numeroUnico,
       titulo,
+      ...(descricao ? { descricao } : {}),
       modulo,
       onda,
       prioridadeOriginal,

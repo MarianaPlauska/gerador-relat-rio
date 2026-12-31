@@ -47,6 +47,8 @@ export interface OpcoesLeitura
 export function detectarOrigem(texto: string): OrigemLeitura
 {
   const t = semAcento(texto);
+  // a aba Painel copiada inteira também mostra "Ocioso entre etapas", mas o que vale nela é a tabela
+  if (/etapa atual\W{0,5}quem/.test(t)) return 'em_execucao';
   if (/o que foi pedido|\+ o que vai fazer|adicionar etapa|concluir card|subtarefa|ocioso entre etapas|\d+\s+de\s+\d+\s+concluidas/.test(t)) return 'card';
   // a lista de demandas tem o cabeçalho ID SOLICITANTE TIPO DESCRIÇÃO RESPONSÁVEL TEMPO STATUS; o OCR costuma sujar entre as palavras
   const cabecalhoDemandas = ['solicitante', 'descricao', 'responsavel', 'tempo', 'status'].filter((w) => t.includes(w)).length;

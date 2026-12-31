@@ -482,6 +482,20 @@ export function montarPdfDossie(
     y += 4;
   }
 
+  const comTexto = opcoes.itensOrdenados.filter((item) => !itemCanceladoOuProrrogado(item) && textoSeguroPdfDossie(item.textoPdf));
+  if (comTexto.length)
+  {
+    garantir(80);
+    secao(numerado('Detalhe das tarefas'));
+    for (const item of comTexto)
+    {
+      garantir(38);
+      escrever(`${item.codigo} ${tituloLimpoDemanda(item.titulo)}`, { tam: 9, peso: 'bold', apos: 1 });
+      const linhas = item.textoPdf!.split('\n').map((linha) => linha.trim()).filter(Boolean);
+      linhas.forEach((linha, indice) => escrever(linha, { tam: 8.8, apos: indice === linhas.length - 1 ? 7 : 1 }));
+    }
+  }
+
   const plano = opcoes.resumoExecutivo ?? gerarResumoExecutivoPadrao(dossie);
   const alturaPlano = 60 + (plano.regrasOperacao.protecao.length + plano.regrasOperacao.suporteAlinhamento.length) * 26;
   if (y + alturaPlano > limiteY() && alturaPlano < altura() - MARGEM * 2) novaPagina('portrait');
@@ -493,12 +507,13 @@ export function montarPdfDossie(
     y += 4;
   }
 
-  const combinados = (dossie.narrativaExecutiva.observacoesGestao ?? '').split('\n').map((linha) => linha.replace(/^[\s·•*-]+/, '').trim()).filter((linha) => textoSeguroPdfDossie(linha));
-  if (combinados.length)
+  for (const [titulo, texto] of [['Diretrizes da supervisão', dossie.narrativaExecutiva.diretrizesSupervisao], ['Anotações e combinados', dossie.narrativaExecutiva.observacoesGestao]] as const)
   {
-    garantir(36 + Math.min(combinados.length, 4) * 16);
-    secao('Combinados da reunião');
-    for (const linha of combinados) itemComTitulo('', linha);
+    const linhas = (texto ?? '').split('\n').map((linha) => linha.replace(/^[\s·•*-]+/, '').trim()).filter((linha) => textoSeguroPdfDossie(linha));
+    if (!linhas.length) continue;
+    garantir(36 + Math.min(linhas.length, 4) * 16);
+    secao(titulo);
+    for (const linha of linhas) itemComTitulo('', linha);
   }
 
   const confirmacoes = plano.ocultarConfirmacoesPdf ? [] : plano.confirmacoesGestao.filter((item) => textoSeguroPdfDossie(item));
@@ -530,7 +545,7 @@ export function montarPdfDossie(
     if (y + altura <= limiteY() || diretrizes.length > 3 || secoes.tabela)
     {
       if (y + altura > limiteY()) novaPagina('portrait');
-      secao('Diretrizes');
+      secao('Orientação por pessoa');
       for (const pessoa of diretrizes)
       {
         escrever(`${pessoa.nome.split(' ')[0]}: ${pessoa.diretriz}`, { tam: 8, apos: 2 });

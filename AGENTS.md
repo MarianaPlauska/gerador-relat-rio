@@ -33,6 +33,16 @@ Fontes: Schibsted Grotesk, Source Sans 3, Martian Mono. Proibido Inter, Roboto e
 
 Cosplay de terminal, emoji no lugar de ícone, degradê roxo-azul, cartão bento, login 50/50, fundo preto absoluto, texto branco puro em leitura longa no escuro, sombra em superfície parada, vidro decorativo. Símbolo oficial: Opção A, anel deslocado, em `OrbisMark.svelte`. B, C e as marcas antigas estão descartadas.
 
+## Pesquisa antes de desenhar
+
+Antes de criar uma tela ou mudar o caminho de uma existente, pesquisar na web fontes atuais sobre três pontos: UI/UX, organização de sistemas de gestão e orientação ao usuário final. Preferir a fonte original (Nielsen Norman Group, guias oficiais, documentação do produto) a listas de blog.
+
+- Registrar em `docs/REFERENCIAS.md` a fonte, o que foi adotado e onde.
+- Citar o link ao entregar a mudança.
+- O visual aprovado continua. A pesquisa serve para deixar o sistema mais claro, não para trocar o layout.
+- Toda tela precisa ser entendida por quem abre pela primeira vez: dizer para que serve, mostrar o próximo passo e deixar o detalhe técnico recolhido.
+- Conta estatística fica por trás. Na tela aparece a decisão, em português comum, com a conta disponível para quem quiser conferir.
+
 ## Fase
 
 A Fase 4 (`src/lib/ui`, `OrbisMark.svelte`, `/ui-kit`) só começa depois da escolha do símbolo e da aprovação do Gate 3.

@@ -25,6 +25,10 @@ export interface ItemDossie
   codigo: string;
   numeroUnico: number;
   titulo: string;
+  // texto completo da demanda no AVANT; o título guarda só a primeira linha
+  descricao?: string;
+  // explicação escrita pela supervisão, sai em "Detalhe das tarefas" no PDF
+  textoPdf?: string;
   modulo: string;
   onda: OndaDossie;
   prioridadeOriginal: string;
@@ -82,6 +86,7 @@ export type CampoEditavelItemDossie =
   | 'concluida'
   | 'situacao'
   | 'titulo'
+  | 'textoPdf'
   | 'origemHoras'
   | 'etapaAtual'
   | 'progressoEtapas'

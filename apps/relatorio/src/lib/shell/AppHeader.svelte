@@ -58,16 +58,17 @@
     <span>OrbisOS</span>
   </a>
 
-  <div class="seletor" title={projetoTravado ? 'Nesta tela a pasta do diário define o projeto' : 'Projeto'}>
-    <Select
-      label="Projeto"
-      compact
-      disabled={projetoTravado}
-      options={opcoesProjeto}
-      value={projeto}
-      aomudar={definirProjeto}
-    />
-  </div>
+  {#if !projetoTravado}
+    <div class="seletor" title="Projeto">
+      <Select
+        label="Projeto"
+        compact
+        options={opcoesProjeto}
+        value={projeto}
+        aomudar={definirProjeto}
+      />
+    </div>
+  {/if}
 
   <div class="seletor semana">
     <Select
@@ -151,10 +152,6 @@
   {
     border-color: var(--color-on-bar-muted);
     background: var(--color-bar-control-hover);
-  }
-  .seletor :global(select:disabled)
-  {
-    color: var(--color-on-bar-muted);
   }
   .seletor :global(option)
   {

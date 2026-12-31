@@ -170,13 +170,34 @@ describe('auditoria do stream PDF', () =>
     expect((await gerar(undefined, { resumoExecutivo: { ...base, ocultarConfirmacoesPdf: true } })).textos).not.toContain(titulo);
   });
 
-  it('combinados da reunião entram um por linha e somem quando vazios', async () =>
+  it('diretrizes e anotações entram uma por linha e somem quando vazias', async () =>
   {
-    const titulo = 'Combinados da reunião';
-    const { textos } = await gerar((dossie) => { dossie.narrativaExecutiva.observacoesGestao = '- Fechar o escopo até sexta\n\nRever a meta em fevereiro'; });
-    const depois = textos.slice(textos.indexOf(titulo) + 1);
-    expect(depois.slice(0, 2)).toEqual(['Fechar o escopo até sexta', 'Rever a meta em fevereiro']);
-    expect((await gerar()).textos).not.toContain(titulo);
+    const { textos } = await gerar((dossie) =>
+    {
+      dossie.narrativaExecutiva.diretrizesSupervisao = 'Suporte crítico passa na frente';
+      dossie.narrativaExecutiva.observacoesGestao = '- Fechar o escopo até sexta\n\nRever a meta em fevereiro';
+    });
+    const depois = textos.slice(textos.indexOf('Diretrizes da supervisão'));
+    expect(depois.slice(0, 5)).toEqual(['Diretrizes da supervisão', 'Suporte crítico passa na frente', 'Anotações e combinados', 'Fechar o escopo até sexta', 'Rever a meta em fevereiro']);
+    const vazio = (await gerar()).textos;
+    expect(vazio).not.toContain('Diretrizes da supervisão');
+    expect(vazio).not.toContain('Anotações e combinados');
+  });
+
+  it('só a tarefa com texto escrito entra no detalhe das tarefas', async () =>
+  {
+    let codigo = '';
+    const { textos } = await gerar((dossie) =>
+    {
+      codigo = dossie.ordemCodigos[0]!;
+      dossie.itens[codigo] = { ...dossie.itens[codigo]!, descricao: 'Texto longo que fica só no sistema', textoPdf: 'Primeira linha do texto\nSegunda linha do texto' };
+    });
+    const inicio = textos.findIndex((t) => /^\d+\. Detalhe das tarefas$/.test(t));
+    expect(inicio).toBeGreaterThan(0);
+    expect(textos[inicio + 1]).toContain(codigo);
+    expect(textos).toContain('Segunda linha do texto');
+    expect(textos.join(' ')).not.toContain('Texto longo que fica só no sistema');
+    expect((await gerar()).textos.join(' ')).not.toContain('Detalhe das tarefas');
   });
 
   it('confirmações iguais viram uma linha com os códigos juntos', async () =>

@@ -14,10 +14,14 @@ function tabelaParaTexto(html: string): string | null
 // mantém separadas as linhas de dentro da célula (ex.: sistema e descrição)
 function textoDaCelula(celula: Element): string
 {
-  const folhas = [...celula.querySelectorAll('*')].filter((el) => el.children.length === 0);
-  const partes = (folhas.length ? folhas : [celula])
-    .map((el) => (el.textContent ?? '').replace(/\s+/g, ' ').trim())
-    .filter(Boolean);
+  // cada texto da célula vira uma linha, também o que está solto ao lado de uma etiqueta ("Etapa<br><span>pessoa</span>")
+  const andar = document.createTreeWalker(celula, NodeFilter.SHOW_TEXT);
+  const partes: string[] = [];
+  while (andar.nextNode())
+  {
+    const parte = (andar.currentNode.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (parte) partes.push(parte);
+  }
   return partes.join('\n');
 }
 

@@ -76,6 +76,22 @@ describe('chave canônica e deduplicação do CSV expandido', () =>
     expect(item?.responsavel).toBe('Rodrigo Cinelli');
   });
 
+  it('guarda a descrição inteira só quando ela diz mais do que o título', () =>
+  {
+    const csv = [
+      'ID,Tipo,Abertura,Descricao,Status,Prioridade,Responsavel,Conclusao,Horas',
+      'DEV-911,Kitu Sistema,10/12/2026 09:10,"Criar a tela fictícia de contratos',
+      '',
+      '1. Listar os contratos',
+      '2. Filtrar por mês",Novo,Alta,Ana Souza,,',
+      'DEV-912,Kitu Sistema,10/12/2026 09:10,Trocar o rótulo do botão,Novo,Alta,Ana Souza,,',
+    ].join('\n');
+    const { mapaItens } = parseCsvAvantExpandido(csv);
+    expect(mapaItens['DEV-911']?.titulo).toBe('Criar a tela fictícia de contratos');
+    expect(mapaItens['DEV-911']?.descricao).toBe('Criar a tela fictícia de contratos\n\n1. Listar os contratos\n2. Filtrar por mês');
+    expect(mapaItens['DEV-912']).not.toHaveProperty('descricao');
+  });
+
   it('usa a abertura mais recente para desempatar dois registros ainda abertos', () =>
   {
     const csv = [

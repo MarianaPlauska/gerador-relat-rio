@@ -31,7 +31,7 @@
   const diaDaSemana = new Date(`${hoje()}T12:00:00Z`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
   const destinos = [
     { href: '/painel', nome: 'Registrar o dia', serve: 'Cole o print ou a leitura do painel do gestor.' },
-    { href: '/semana?aba=planejar', nome: 'Planejar a semana', serve: 'Defina quem faz o quê e veja quem passou das horas.' },
+    { href: '/organizar', nome: 'Organizar a semana', serve: 'Veja a proposta pronta e mande para a equipe.' },
     { href: '/semana?aba=fechar', nome: 'Fechar a semana', serve: 'Revise as entregas e gere o relatório.' },
     { href: '/dossie', nome: 'Montar um dossiê', serve: 'Escolha o período e exporte o cronograma em PDF.' },
     { href: '/atas', nome: 'Registrar uma reunião', serve: 'Guarde os combinados e os prazos.' },

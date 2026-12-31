@@ -1,5 +1,5 @@
 import { estaConcluido, type CardSnapshot, type Pessoa } from '@supervisao/core';
-import { historicoDosCards, origemHorasDoCard, recalcularItemDossie } from './parserAvantExpandido.ts';
+import { historicoDosCards, descricaoDoItem, origemHorasDoCard, recalcularItemDossie } from './parserAvantExpandido.ts';
 import {
   EQUIPE_PADRAO_DEV,
   PARAMETROS_SIMULACAO_PADRAO,
@@ -64,10 +64,13 @@ export function dossieDaFila(entrada: EntradaDossieDaFila): DossieVivo
   {
     if (!card.codigo?.trim()) continue;
     const concluido = estaConcluido(card);
+    const titulo = card.titulo?.trim() || card.assunto?.trim() || card.codigo;
+    const descricao = concluido ? undefined : descricaoDoItem(card.descricaoCompleta, titulo);
     const base: ItemDossie = {
       codigo: card.codigo,
       numeroUnico: numeroDe(card.codigo),
-      titulo: card.titulo?.trim() || card.assunto?.trim() || card.codigo,
+      titulo,
+      ...(descricao ? { descricao } : {}),
       modulo: card.sistema?.trim() || 'Kitu Sistema',
       onda: ondaDe(card, dataReferencia),
       prioridadeOriginal: prioridadeDe(card),

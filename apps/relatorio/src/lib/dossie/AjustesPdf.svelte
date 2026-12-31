@@ -5,6 +5,7 @@
   import { filtrarDemandas, tituloLimpoDemanda } from './guiaDossie.ts';
   import { formatarDataBrDossie } from './parserAvantExpandido.ts';
   import { mudancasDoPrazo, primeiroNome } from './pdfVetorial/ondas.ts';
+  import TextosTarefa from './TextosTarefa.svelte';
   import { itemForaDaCargaAtiva, ORDEM_SITUACOES_ITEM, ROTULOS_SITUACAO_ITEM, situacaoDoItem, type DossieVivo, type ItemDossie, type MudancasItemDossie, type SituacaoItemDossie } from './typesDossie.ts';
 
   let {
@@ -12,12 +13,14 @@
     itens,
     responsaveis,
     aoMudar,
+    aoMudarTextos,
     aoLerPrint,
   }: {
     dossie: DossieVivo;
     itens: ItemDossie[];
     responsaveis: string[];
     aoMudar: (codigo: string, mudancas: MudancasItemDossie, resumo: string) => void;
+    aoMudarTextos: (codigo: string, mudancas: MudancasItemDossie) => void;
     aoLerPrint: () => void;
   } = $props();
 
@@ -77,11 +80,6 @@
     salvarDepois(() => aoMudar(codigo, mudancasDoPrazo(dossie.itens[codigo]!, data, dossie), `${codigo} para ${formatarDataBrDossie(data).slice(0, 5)}`));
   }
 
-  function mudarTitulo(codigo: string, titulo: string): void
-  {
-    if (titulo.trim()) salvarDepois(() => aoMudar(codigo, { titulo }, `Título de ${codigo} corrigido`));
-  }
-
   function mudarHoras(codigo: string, valor: string): void
   {
     const horas = Number(valor);
@@ -135,9 +133,7 @@
                   <label>Horas
                     <input type="number" min="0.5" step="0.5" value={item.horasNominais ?? ''} oninput={(e) => mudarHoras(codigo, e.currentTarget.value)} onblur={salvarJa} />
                   </label>
-                  <label class="largo">Título
-                    <input type="text" value={item.titulo} oninput={(e) => mudarTitulo(codigo, e.currentTarget.value)} onblur={salvarJa} />
-                  </label>
+                  <TextosTarefa {item} aoMudar={aoMudarTextos} />
                 </div>
               {/if}
             </li>
@@ -262,8 +258,6 @@
     gap: var(--space-4);
     min-width: 0;
   }
-
-  .largo { grid-column: 1 / -1; }
 
   @media (width <= 640px)
   {
