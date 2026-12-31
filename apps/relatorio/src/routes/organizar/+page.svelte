@@ -97,7 +97,7 @@
     // lê de novo: outra aba ou a nuvem pode ter gravado depois que a tela abriu
     const frescos = carregar() as DadosOrbis;
     const proposta = organizarSemana(frescos, { projetos: escopo, semana, hoje: dia, permitirTroca, manter, adiar });
-    const voltar = aplicarPlano(frescos, proposta, agoraLocal());
+    const voltar = aplicarPlano(frescos, proposta, lerSessao()?.nome || frescos.identificacao.elaboradoPor || 'Sem nome', agoraLocal());
     salvar(frescos);
     dados = frescos;
     aplicado = { plano: proposta, voltar };

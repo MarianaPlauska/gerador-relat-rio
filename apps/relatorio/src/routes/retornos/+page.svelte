@@ -4,9 +4,14 @@
   import { page } from '$app/state';
   import { carregar, salvarAgora, type Dados, type TratativaRetorno } from '#lib/armazenamento.ts';
   import { apagarResposta, enviarResposta, excluirPublicacao, linkDe, mudarAtivo, minhasPublicacoes, ouvirRespostas } from '#lib/links.ts';
+  import type { DadosOrbis } from '#lib/demandas/crudDemandas.ts';
+  import { jaNaEntrada, lerComoUmSo, registrarPedidos } from '#lib/demandas/entrada.ts';
+  import { projetoAtivo } from '#lib/minhasDemandas.ts';
   import { nuvem, textoDoErro } from '#lib/nuvem.svelte.ts';
   import { cardVinculadoDaResposta, chaveTratativa, sincronizarRetornosComDados } from '#lib/retornosResumo.svelte.ts';
   import { copiar } from '#lib/saidas.ts';
+  import { lerSessao } from '#lib/sessao.ts';
+  import { lerContextoBarra } from '#lib/shell/contexto.ts';
 
   let dados = $state<Dados>(carregar());
   let rascunhosResposta = $state<Record<string, string>>({});
@@ -77,6 +82,33 @@
     finally
     {
       salvandoTratativa = '';
+    }
+  }
+
+  const refDoRetorno = (r: RespostaInterativa) => `retorno:${chaveTratativa(codigoAberto ?? '', r.id)}`;
+
+  async function mandarParaEntrada(r: RespostaInterativa)
+  {
+    const vinculado = cardVinculadoDaResposta(r, mapaCards);
+    const lido = lerComoUmSo(r.texto)[0];
+    const titulo = lido?.titulo || pontos.find((p) => p.secaoId === r.secaoId && p.itemId === r.itemId)?.rotulo || r.secaoId;
+    const novos = $state.snapshot(dados) as DadosOrbis;
+    registrarPedidos(novos, [{
+      titulo,
+      descricao: [lido?.descricao, vinculado ? `Comentário no link sobre ${vinculado.codigo}.` : ''].filter(Boolean).join('\n') || undefined,
+      origem: 'Retorno',
+      de: r.nome,
+      projeto: lerContextoBarra().projeto ?? projetoAtivo(novos),
+      referencia: refDoRetorno(r),
+    }], lerSessao()?.nome || novos.identificacao.elaboradoPor || 'Sem nome', agoraLocal());
+    dados = novos;
+    try
+    {
+      await salvarAgora(novos);
+    }
+    catch (e)
+    {
+      erro = textoDoErro(e);
     }
   }
 
@@ -277,6 +309,7 @@
                   <button class="link" disabled={salvandoTratativa === d.id} onclick={() => salvarTratativa(d, trat?.status === 'arquivado' ? 'aberto' : 'arquivado')}>
                     {trat?.status === 'arquivado' ? 'desarquivar' : 'arquivar'}
                   </button>
+                  {@render paraEntrada(d)}
                 </div>
                 {#if respondendoId === d.id && d.id}
                   <div class="campo-resp">
@@ -332,6 +365,7 @@
                         <button class="link" disabled={salvandoTratativa === c.id} onclick={() => salvarTratativa(c, trat?.status === 'arquivado' ? 'aberto' : 'arquivado')}>
                           {trat?.status === 'arquivado' ? 'desarquivar' : 'arquivar'}
                         </button>
+                        {@render paraEntrada(c)}
                         <button class="link" onclick={() => apagar(c)}>apagar</button>
                       </div>
                       {#if respondendoId === c.id && c.id}
@@ -365,6 +399,7 @@
           {#each gerais as c (c.id)}
             <p class="comentario" class:novo={c.em > desde}>
               <b>{c.nome}</b> <span class="dica">{hora(c.em)}</span><br />{c.texto}
+              {@render paraEntrada(c)}
               <button class="link" onclick={() => apagar(c)}>apagar</button>
             </p>
           {/each}
@@ -399,6 +434,14 @@
     {/if}
   {/if}
 </main>
+
+{#snippet paraEntrada(r: RespostaInterativa)}
+  {#if jaNaEntrada(dados as DadosOrbis, refDoRetorno(r))}
+    <a class="link" href="/entrada">na entrada</a>
+  {:else}
+    <button class="link" onclick={() => mandarParaEntrada(r)}>mandar para a entrada</button>
+  {/if}
+{/snippet}
 
 <style>
   .grade

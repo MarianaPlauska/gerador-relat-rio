@@ -4,6 +4,7 @@
   import { agoraLocal, estaConcluido, segundaDaSemana, somarDias, type CardSnapshot } from '@supervisao/core';
   import type { Dados, GovernancaSemana, IntercorrenciaSemana, SlotDiario } from '#lib/armazenamento.ts';
   import type { DadosOrbis } from '#lib/demandas/crudDemandas.ts';
+  import { foraDoPlano } from '#lib/demandas/entrada.ts';
   import { pessoaPeloNome } from '#lib/minhasDemandas.ts';
   import { lerSessao } from '#lib/sessao.ts';
   import { dataCurta } from '#lib/semana.ts';
@@ -61,7 +62,8 @@
 
   const prazoDe = (card: CardSnapshot) => (gov.prazoAssumido?.[card.codigo] || card.vencimento || card.previsao || '').slice(0, 10);
 
-  const minhas = $derived((foto?.cards ?? []).filter((card) => daPessoa(card) && !/cancel/.test((card.statusCard ?? '').toLowerCase())));
+  const semPlano = $derived(foraDoPlano(dados as DadosOrbis, sexta));
+  const minhas = $derived((foto?.cards ?? []).filter((card) => daPessoa(card) && !semPlano.has(card.codigo) && !/cancel/.test((card.statusCard ?? '').toLowerCase())));
   const concluidas = $derived(minhas.filter((card) => concluidaNaSemana(gov, card, semana)));
   const fora = $derived(minhas.filter((card) => !concluidaNaSemana(gov, card, semana) && !estaConcluido(card) && foraDaSemana(gov, card.codigo)));
   const pendentes = $derived(minhas

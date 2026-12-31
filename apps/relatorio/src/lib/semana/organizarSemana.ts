@@ -7,6 +7,7 @@ import { estimarHorasContextuaisDossie } from '../dossie/parserAvantExpandido.ts
 import { categoriaDoTipo, configDe } from '../fluxo/motorFluxo.ts';
 import { horasDaDemanda, pessoaDoCard } from '../visao.ts';
 import { ehCritico } from './acordos.ts';
+import { foraDoPlano } from '../demandas/entrada.ts';
 import { desfazerMudanca, foraDaSemana, moverParaSemana, type Desfazer } from './checklistSemana.ts';
 
 // Propõe a semana de cada pessoa: o que cabe, o que passa para outra pessoa e o que vai para as próximas semanas.
@@ -56,6 +57,8 @@ export interface PessoaPlano
   nesta: TarefaPlano[];
   depois: SaidaPlano[];
   espera: TarefaPlano[];
+  // o que sobra em cada semana depois da proposta: a primeira é a planejada
+  vagas: { livre: number; reserva: number }[];
 }
 
 export interface RitmoPlano
@@ -234,7 +237,7 @@ export function calcularRitmo(dados: Dados, projetos: string[], abertas: number,
   };
 }
 
-export function organizarSemana(dados: Dados, opcoes: OpcoesPlano): PlanoSemana
+export function organizarSemana(dados: DadosOrbis, opcoes: OpcoesPlano): PlanoSemana
 {
   const { semana, hoje, permitirTroca = true } = opcoes;
   const projetos = opcoes.projetos.map((p) => p.toUpperCase());
@@ -244,6 +247,7 @@ export function organizarSemana(dados: Dados, opcoes: OpcoesPlano): PlanoSemana
   const inicio = hoje > semana ? hoje : semana;
   const gov = dados.governancaSemanal?.[semana] ?? {};
   const config = configDe(dados.fluxo);
+  const semPlano = foraDoPlano(dados, sexta);
 
   const equipe = new Map<string, Pessoa>();
   const abertas: { card: CardSnapshot; projeto: string }[] = [];
@@ -258,7 +262,7 @@ export function organizarSemana(dados: Dados, opcoes: OpcoesPlano): PlanoSemana
     {
       const dono = pessoaDoCard(card, dados.pessoas);
       if (dono && card.sistema) sistemasDe.set(dono.id, (sistemasDe.get(dono.id) ?? new Set()).add(card.sistema));
-      if (!estaConcluido(card) && !/cancel/i.test(card.statusCard ?? '')) (foraDaSemana(gov, card.codigo) ? marcadas : abertas).push({ card, projeto });
+      if (!estaConcluido(card) && !/cancel/i.test(card.statusCard ?? '') && !semPlano.has(card.codigo)) (foraDaSemana(gov, card.codigo) ? marcadas : abertas).push({ card, projeto });
     }
   }
   const pessoas = [...equipe.values()];
@@ -398,6 +402,7 @@ export function organizarSemana(dados: Dados, opcoes: OpcoesPlano): PlanoSemana
       nesta: lista,
       depois: depois.get(p.id)!,
       espera: espera.get(p.id) ?? [],
+      vagas: vagas.get(p.id)!,
     };
   }).filter((p) => p.nesta.length || p.depois.length || p.espera.length || p.capacidade > 0)
     .sort((a, b) => b.nesta.length + b.depois.length - a.nesta.length - a.depois.length || a.nome.localeCompare(b.nome));
@@ -452,7 +457,7 @@ function trocarDono(dados: Dados, projeto: string, sexta: string, codigo: string
 }
 
 // grava a proposta e devolve como voltar atrás, sobre os dados do momento do desfazer
-export function aplicarPlano(dados: DadosOrbis, plano: PlanoSemana, em: string): (dados: DadosOrbis) => void
+export function aplicarPlano(dados: DadosOrbis, plano: PlanoSemana, por: string, em: string): (dados: DadosOrbis) => void
 {
   const copias: Desfazer[] = [];
   const porSemana = new Map<string, string[]>();
@@ -466,13 +471,17 @@ export function aplicarPlano(dados: DadosOrbis, plano: PlanoSemana, em: string):
     {
       if (!t.veioDe) continue;
       const antes = trocarDono(dados, t.projeto, plano.sexta, t.codigo, { responsavelEtapaAtual: p.id, responsaveis: [p.id] });
-      if (antes) donos.push({ projeto: t.projeto, codigo: t.codigo, antes });
+      if (!antes) continue;
+      donos.push({ projeto: t.projeto, codigo: t.codigo, antes });
+      dados.transicoes = [...(dados.transicoes ?? []), { codigo: t.codigo, campo: 'responsavel', de: t.veioDe.id, para: p.id, em, por }];
     }
   }
   return (atuais) =>
   {
     for (const copia of copias.toReversed()) desfazerMudanca(atuais, copia);
     for (const d of donos) trocarDono(atuais, d.projeto, plano.sexta, d.codigo, d.antes);
+    const trocados = new Set(donos.map((d) => d.codigo));
+    atuais.transicoes = (atuais.transicoes ?? []).filter((t) => !(t.campo === 'responsavel' && t.em === em && trocados.has(t.codigo)));
   };
 }
 

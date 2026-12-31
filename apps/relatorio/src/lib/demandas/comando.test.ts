@@ -73,7 +73,10 @@ describe('preparar e aplicar', () =>
 
     cards[1]!.marcada = false;
     expect(aplicar(d, cards, 'Mariana', '2026-12-22T09:00', 'DEV')).toEqual(['DEV-120']);
-    expect(transicoesDe(d, 'DEV-120')).toEqual([{ codigo: 'DEV-120', campo: 'etapa', de: 'Code review', para: 'Desenvolvimento', em: '2026-12-22T09:00', por: 'Mariana' }]);
+    expect(transicoesDe(d, 'DEV-120')).toEqual([
+      { codigo: 'DEV-120', campo: 'etapa', de: 'Code review', para: 'Desenvolvimento', em: '2026-12-22T09:00', por: 'Mariana' },
+      { codigo: 'DEV-120', campo: 'responsavel', de: 'rodrigo', para: 'ana', em: '2026-12-22T09:00', por: 'Mariana' },
+    ]);
     expect(d.fotos[0]!.cards[0]!.responsavelEtapaAtual).toBe('ana');
     expect(d.demandasExtras?.['DEV-120']?.notas).toBeUndefined();
   });

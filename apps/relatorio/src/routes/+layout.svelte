@@ -15,6 +15,8 @@
   import { segundaDaSemana, somarDias } from '@supervisao/core';
   import { aoSalvar, carregar, salvar, type Dados } from '#lib/armazenamento.ts';
   import { garantirNativas, type DadosOrbis } from '#lib/demandas/crudDemandas.ts';
+  import { contarEntrada } from '#lib/demandas/entradaResumo.svelte.ts';
+  import { fecharEtapasConcluidas } from '#lib/demandas/etapas.ts';
   import { iniciarMonitorRetornos, sincronizarRetornosComDados } from '#lib/retornosResumo.svelte.ts';
   import { sincronizarLinksVivosEmSegundoPlano } from '#lib/exportacao/linkVivo.ts';
   import AppShell from '#lib/shell/AppShell.svelte';
@@ -35,21 +37,27 @@
 
   $effect(() => aoSalvar((salvos) =>
   {
-    // importar o AVANT cria foto nova sem os cards do Orbis; eles voltam e a cópia é salva de novo
-    if (garantirNativas(salvos as DadosOrbis))
+    // importar o AVANT cria foto nova sem os cards do Orbis; eles voltam e a cópia é salva de novo.
+    // Demanda concluída em qualquer tela também fecha a etapa que ficou rodando.
+    const voltaram = garantirNativas(salvos as DadosOrbis);
+    const fechou = fecharEtapasConcluidas(salvos as DadosOrbis);
+    if (voltaram || fechou)
     {
       salvar(salvos);
       return;
     }
     sincronizarLinksVivosEmSegundoPlano(salvos);
     sincronizarRetornosComDados(salvos);
+    contarEntrada(salvos as DadosOrbis);
   }));
   $effect(() => { if (!aberta) void iniciarMonitorRetornos(); });
 
   $effect(() =>
   {
     page.url.pathname;
-    dados = carregar();
+    const lidos = carregar();
+    dados = lidos;
+    contarEntrada(lidos as DadosOrbis);
   });
 
   $effect(() =>

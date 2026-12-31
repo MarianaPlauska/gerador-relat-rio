@@ -92,7 +92,7 @@ describe('organizarSemana', () =>
   {
     const dados = dadosCom([card('DEV-901', 'ana', 25, '2027-03-03'), card('DEV-902', 'ana', 10, '2027-03-04'), card('DEV-903', 'ana', 20, '2027-04-30'), card('DEV-904', 'bruno', 5)]);
     const antes = JSON.parse(JSON.stringify(dados)) as DadosOrbis;
-    const voltar = aplicarPlano(dados, planejar(dados), '2027-03-01T09:00');
+    const voltar = aplicarPlano(dados, planejar(dados), 'Mariana', '2027-03-01T09:00');
     expect(dados.fotos[0]!.cards.find((c) => c.codigo === 'DEV-902')).toMatchObject({ responsavelEtapaAtual: 'bruno', responsaveis: ['bruno'] });
     expect(dados.governancaSemanal?.['2027-03-08']?.prazoAssumido).toEqual({ 'DEV-903': '2027-03-12' });
 

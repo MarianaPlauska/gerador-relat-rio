@@ -43,7 +43,9 @@
 
   export function camposDoRascunho(r: Rascunho): CamposDemanda
   {
-    const horas = Number(r.horas.replace(',', '.'));
+    // campo numérico devolve número depois de digitado
+    const textoHoras = String(r.horas ?? '').trim();
+    const horas = Number(textoHoras.replace(',', '.'));
     return {
       titulo: r.titulo,
       descricao: r.descricao,
@@ -52,7 +54,7 @@
       responsavel: r.responsavel || undefined,
       prioridade: r.prioridade,
       complexidade: r.complexidade ? (Number(r.complexidade) as Complexidade) : undefined,
-      horasNominais: r.horas.trim() && Number.isFinite(horas) && horas >= 0 ? horas : undefined,
+      horasNominais: textoHoras && Number.isFinite(horas) && horas >= 0 ? horas : undefined,
       prazo: r.prazo,
       etapaAtual: r.etapa,
       status: r.status,
@@ -66,18 +68,47 @@
 <script lang="ts">
   import Input from '#lib/ui/Input.svelte';
   import Select from '#lib/ui/Select.svelte';
+  import { PRIORIDADES, sugerir, type PreparoSugestao } from './sugestao.ts';
 
   let {
     rascunho = $bindable(),
     pessoas,
     statusOpcoes,
+    projeto,
+    preparo,
+    comEtapas = false,
   }: {
     rascunho: Rascunho;
     pessoas: { id: string; label: string }[];
     statusOpcoes: string[];
+    projeto: string;
+    preparo: PreparoSugestao;
+    // com etapas marcadas no Orbis, a etapa atual vem delas
+    comEtapas?: boolean;
   } = $props();
 
   const uid = $props.id();
+  const campos = $derived(camposDoRascunho(rascunho));
+  const sugestao = $derived(rascunho.titulo.trim() && (!rascunho.prazo || !campos.horasNominais)
+    ? sugerir(preparo, {
+      titulo: rascunho.titulo, descricao: rascunho.descricao, projeto,
+      modulo: rascunho.modulo || undefined, prioridade: rascunho.prioridade || undefined, responsavel: rascunho.responsavel || undefined, horas: campos.horasNominais || undefined,
+    })
+    : undefined);
+  const nomeSugerido = $derived(sugestao && !rascunho.responsavel ? pessoas.find((p) => p.id === sugestao.responsavel)?.label : undefined);
+  const dataBr = (iso: string) => iso.split('-').reverse().join('/');
+
+  function usarSugestao()
+  {
+    // a sugestão some quando o formulário fica completo: usa a cópia
+    const s = sugestao;
+    if (!s) return;
+    rascunho.modulo ||= s.modulo;
+    rascunho.responsavel ||= s.responsavel;
+    if (!campos.horasNominais) rascunho.horas = String(s.horas);
+    rascunho.prazo ||= s.prazo;
+  }
+
   const opcoes = (itens: string[], vazio: string) => [{ id: '', label: vazio }, ...itens.map((i) => ({ id: i, label: i }))];
 </script>
 
@@ -91,12 +122,12 @@
 
   <div class="dupla">
     <Input label="Módulo" bind:value={rascunho.modulo} />
-    <Select label="Tipo" bind:value={rascunho.tipo} options={opcoes(['Correção', 'Melhoria', 'Nova funcionalidade', 'Suporte'], 'Sem tipo')} />
+    <Select label="Tipo" bind:value={rascunho.tipo} options={opcoes([...new Set(['Correção', 'Melhoria', 'Nova funcionalidade', 'Suporte', rascunho.tipo])].filter(Boolean), 'Sem tipo')} />
   </div>
 
   <div class="dupla">
     <Select label="Responsável" bind:value={rascunho.responsavel} options={[{ id: '', label: 'Sem responsável' }, ...pessoas]} />
-    <Select label="Prioridade" bind:value={rascunho.prioridade} options={opcoes(['Alta', 'Média', 'Baixa'], 'Sem prioridade')} />
+    <Select label="Prioridade" bind:value={rascunho.prioridade} options={opcoes([...new Set([...PRIORIDADES, rascunho.prioridade])].filter(Boolean), 'Sem prioridade')} />
   </div>
 
   <div class="dupla">
@@ -113,7 +144,15 @@
     <Select label="Status" bind:value={rascunho.status} options={statusOpcoes.map((s) => ({ id: s, label: s }))} />
   </div>
 
-  <Input label="Etapa atual" bind:value={rascunho.etapa} placeholder="Desenvolvimento, Code review, Testes" />
+  {#if sugestao}
+    <p class="sugestao">
+      Sugestão: {[nomeSugerido, `${sugestao.horas.toLocaleString('pt-BR')}h`, sugestao.prazo ? `até ${dataBr(sugestao.prazo)}` : ''].filter(Boolean).join(', ')}.
+      {sugestao.alerta || sugestao.prazoPorque}.
+      <button type="button" data-primitive onclick={usarSugestao}>Preencher o que falta</button>
+    </p>
+  {/if}
+
+  {#if !comEtapas}<Input label="Etapa atual" bind:value={rascunho.etapa} placeholder="Desenvolvimento, Code review, Testes" />{/if}
   <Input label="Depende de" bind:value={rascunho.dependeDe} placeholder="DEV-101, DEV-115" />
 
   <label class="area" for="{uid}-criterios">
@@ -160,6 +199,27 @@
     color: var(--color-ink);
     font-family: var(--font-ui);
     font-size: var(--font-size-ui);
+  }
+
+  .sugestao
+  {
+    margin: 0;
+    color: var(--color-muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-label);
+    line-height: 1.5;
+  }
+
+  .sugestao button
+  {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-accent);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-label);
+    text-decoration: underline;
+    cursor: pointer;
   }
 
   textarea:focus-visible

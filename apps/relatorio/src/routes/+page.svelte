@@ -1,6 +1,7 @@
 <script lang="ts">
   import { segundaDaSemana } from '@supervisao/core';
   import { carregar, salvar, type Dados } from '#lib/armazenamento.ts';
+  import { entradaResumo } from '#lib/demandas/entradaResumo.svelte.ts';
   import { hoje } from '#lib/semana.ts';
   import { lerContextoBarra } from '#lib/shell/contexto.ts';
   import RotinaHoje from '#lib/inicio/RotinaHoje.svelte';
@@ -29,13 +30,15 @@
   let semana = $state(guardado.semana ?? segundaDaSemana(hoje()));
   let projetoAtual = $state(guardado.projeto ?? dados.registros.at(-1)?.pasta ?? dados.prefixo ?? 'DEV');
   const diaDaSemana = new Date(`${hoje()}T12:00:00Z`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
-  const destinos = [
+  const esperando = $derived(entradaResumo.total);
+  const destinos = $derived([
+    { href: '/entrada', nome: 'Decidir o que chegou', serve: esperando ? `${esperando} ${esperando === 1 ? 'pedido espera' : 'pedidos esperam'} uma decisão.` : 'Cole um pedido do Teams, do e-mail ou de uma reunião.' },
     { href: '/painel', nome: 'Registrar o dia', serve: 'Cole o print ou a leitura do painel do gestor.' },
     { href: '/organizar', nome: 'Organizar a semana', serve: 'Veja a proposta pronta e mande para a equipe.' },
     { href: '/semana?aba=fechar', nome: 'Fechar a semana', serve: 'Revise as entregas e gere o relatório.' },
     { href: '/dossie', nome: 'Montar um dossiê', serve: 'Escolha o período e exporte o cronograma em PDF.' },
     { href: '/atas', nome: 'Registrar uma reunião', serve: 'Guarde os combinados e os prazos.' },
-  ];
+  ]);
 </script>
 
 <main class="inicio">

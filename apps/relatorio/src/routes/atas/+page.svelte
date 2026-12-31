@@ -23,7 +23,12 @@
     type TipoAta,
   } from '@supervisao/core';
   import { carregar, salvar, type Dados } from '#lib/armazenamento.ts';
+  import type { DadosOrbis } from '#lib/demandas/crudDemandas.ts';
+  import { jaNaEntrada, registrarPedidos } from '#lib/demandas/entrada.ts';
+  import { pessoaPeloNome, projetoAtivo } from '#lib/minhasDemandas.ts';
   import { baixarPdfAta } from '#lib/pdfExtras.ts';
+  import { lerSessao } from '#lib/sessao.ts';
+  import { lerContextoBarra } from '#lib/shell/contexto.ts';
   import { baixarTexto, copiar } from '#lib/saidas.ts';
   import ResumoEmailSemana from '#lib/atas/ResumoEmailSemana.svelte';
 
@@ -149,6 +154,23 @@
     if (!ata || !comb) return;
     comb.situacao = nova;
     ata.atualizadaEm = agoraLocal();
+  }
+
+  const refDaAta = (ataId: string, combId: string) => `ata:${ataId}:${combId}`;
+
+  function mandarParaEntrada(ataId: string, ataTitulo: string, comb: CombinadoAta)
+  {
+    registrarPedidos(dados as DadosOrbis, [{
+      titulo: comb.tarefa,
+      origem: 'Ata',
+      de: ataTitulo,
+      projeto: lerContextoBarra().projeto ?? projetoAtivo(dados),
+      responsavel: comb.responsavel ? pessoaPeloNome(dados, comb.responsavel)?.id : undefined,
+      prazo: comb.prazo,
+      prioridade: comb.prioridade === 'alta' ? 'Alta' : undefined,
+      referencia: refDaAta(ataId, comb.id),
+    }], lerSessao()?.nome || dados.identificacao.elaboradoPor || 'Sem nome', agoraLocal());
+    avisar('Combinado na entrada, pronto para virar demanda.');
   }
 
   async function copiarPromptIa()
@@ -606,6 +628,11 @@
                     <b>{item.combinado.responsavel}</b>
                     · prazo {dataBr(item.combinado.prazo)}
                     · <a href={`/atas?id=${item.ataId}`}>{item.ataTitulo}</a>
+                    {#if jaNaEntrada(dados as DadosOrbis, refDaAta(item.ataId, item.combinado.id))}
+                      · <a href="/entrada">na entrada</a>
+                    {:else if item.combinado.situacao !== 'concluido'}
+                      · <button type="button" class="link" onclick={() => mandarParaEntrada(item.ataId, item.ataTitulo, item.combinado)}>mandar para a entrada</button>
+                    {/if}
                   </small>
                 </div>
                 <span class="selo {item.statusPrazo}">

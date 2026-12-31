@@ -51,13 +51,13 @@ describe('criarDemanda e editarDemanda', () =>
     expect(d.fotos[0]).toMatchObject({ data: '2026-12-21', pasta: 'DEV' });
   });
 
-  it('grava uma transição por mudança de etapa ou status e nada quando só o título muda', () =>
+  it('grava uma linha no histórico por campo que mudou, com antes e depois', () =>
   {
     const d = dados([foto('2026-12-15', [card('DEV-001', { titulo: 'A', etapaAtual: 'Desenvolvimento', statusCard: 'Em andamento' })])]);
     editarDemanda(d, 'DEV-001', { titulo: 'A2', etapaAtual: 'Desenvolvimento', status: 'Em andamento' }, 'Mariana', '2026-12-21T11:00');
-    expect(d.transicoes ?? []).toHaveLength(0);
+    expect(d.transicoes).toEqual([{ codigo: 'DEV-001', campo: 'titulo', de: 'A', para: 'A2', em: '2026-12-21T11:00', por: 'Mariana' }]);
     editarDemanda(d, 'DEV-001', { titulo: 'A2', etapaAtual: 'Code review', status: 'Em revisão' }, 'Rodrigo', '2026-12-21T12:00');
-    expect(d.transicoes).toEqual([
+    expect(d.transicoes!.slice(1)).toEqual([
       { codigo: 'DEV-001', campo: 'etapa', de: 'Desenvolvimento', para: 'Code review', em: '2026-12-21T12:00', por: 'Rodrigo' },
       { codigo: 'DEV-001', campo: 'status', de: 'Em andamento', para: 'Em revisão', em: '2026-12-21T12:00', por: 'Rodrigo' },
     ]);

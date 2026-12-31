@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '#lib/ui/Icon.svelte';
   import IconButton from '#lib/ui/IconButton.svelte';
+  import { entradaResumo } from '#lib/demandas/entradaResumo.svelte.ts';
   import { retornosResumo } from '#lib/retornosResumo.svelte.ts';
   import { gruposMenu, inicioMenu, type GrupoMenu, type ItemMenu } from './navigation';
 
@@ -136,6 +137,9 @@
     onclick={() => ir()}
   >
     <span>{item.nome}</span>
+    {#if item.href === '/entrada' && entradaResumo.total > 0}
+      <span class="contador">{entradaResumo.total}</span>
+    {/if}
     {#if item.href === '/retornos' && retornosResumo.total > 0}
       <span class="contador" data-alerta={retornosResumo.duvidas > 0 ? 'true' : undefined}>
         {retornosResumo.total}

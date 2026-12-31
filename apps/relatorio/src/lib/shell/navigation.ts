@@ -31,8 +31,9 @@ export const gruposMenu: GrupoMenu[] = [
     serve: 'O que chegou hoje',
     icone: 'edit',
     itens: [
+      { href: '/entrada', nome: 'Entrada', dica: 'Pedidos de qualquer origem para aceitar, adiar, recusar ou marcar como repetidos' },
       { href: '/painel', nome: 'Diário do painel', dica: 'Cole prints do painel do gestor e guarde a leitura do dia' },
-      { href: '/demandas', nome: 'Demandas', dica: 'Criar e editar cards com histórico de etapa' },
+      { href: '/demandas', nome: 'Demandas', dica: 'Criar e editar demandas, marcar etapas e ver o histórico' },
       { href: '/atas', nome: 'Atas e combinados', dica: 'Resumo das reuniões e prazos combinados' },
     ],
   },

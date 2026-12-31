@@ -1,6 +1,8 @@
 import { fotoVazia, type CardSnapshot, type Snapshot } from '@supervisao/core';
 import type { Dados } from '../armazenamento.ts';
 import { fotoDoProjeto } from '../minhasDemandas.ts';
+import type { PedidoEntrada } from './entrada.ts';
+import type { EtapaOrbis } from './etapas.ts';
 
 export type Complexidade = 1 | 2 | 3;
 
@@ -25,10 +27,14 @@ export interface NotaDemanda
   retrabalho?: boolean | undefined;
 }
 
+export type CampoHistorico =
+  | 'etapa' | 'status' | 'titulo' | 'descricao' | 'modulo' | 'tipo' | 'responsavel' | 'prioridade'
+  | 'complexidade' | 'horas' | 'prazo' | 'dependencias' | 'criterios' | 'pr';
+
 export interface Transicao
 {
   codigo: string;
-  campo: 'etapa' | 'status';
+  campo: CampoHistorico;
   de: string;
   para: string;
   em: string;
@@ -43,6 +49,10 @@ export type DadosOrbis = Dados & {
   contatos?: Record<string, string>;
   // código de cada card criado no Orbis e a pasta dele; a importação do AVANT não pode apagá-los
   nativas?: Record<string, string>;
+  // caixa de entrada: pedidos de qualquer origem e o que foi decidido sobre cada um
+  entrada?: PedidoEntrada[];
+  // etapas com início e fim marcados no Orbis, por código; ficam fora da foto para a importação não apagar
+  etapasOrbis?: Record<string, EtapaOrbis[]>;
 };
 
 // enquanto o AVANT for importado, card criado no Orbis usa ORB-001 para não colidir com o DEV-XXX dele.
@@ -129,6 +139,31 @@ function registrar(dados: DadosOrbis, codigo: string, antes: CardSnapshot | unde
   if (novas.length) dados.transicoes = [...(dados.transicoes ?? []), ...novas];
 }
 
+const texto = (v: string | number | undefined) => String(v ?? '').trim();
+const COMPARADOS: [CampoHistorico, (c: CamposDemanda) => string][] = [
+  ['titulo', (c) => texto(c.titulo)],
+  ['modulo', (c) => texto(c.modulo)],
+  ['tipo', (c) => texto(c.tipo)],
+  ['responsavel', (c) => texto(c.responsavel)],
+  ['prioridade', (c) => texto(c.prioridade)],
+  ['complexidade', (c) => texto(c.complexidade)],
+  ['horas', (c) => texto(c.horasNominais)],
+  ['prazo', (c) => texto(c.prazo)],
+  ['dependencias', (c) => (c.dependeDe ?? []).join(', ')],
+  ['pr', (c) => texto(c.prUrl)],
+];
+
+// texto longo não vai para o histórico: basta saber quem mudou e quando
+function registrarEdicao(dados: DadosOrbis, codigo: string, antes: CamposDemanda, depois: CamposDemanda, por: string, em: string): void
+{
+  const novas: Transicao[] = COMPARADOS
+    .map(([campo, ler]): Transicao => ({ codigo, campo, de: ler(antes), para: ler(depois), em, por }))
+    .filter((t) => t.de !== t.para);
+  if (texto(antes.descricao) !== texto(depois.descricao)) novas.push({ codigo, campo: 'descricao', de: '', para: '', em, por });
+  if ((antes.criteriosAceite ?? []).join('\n') !== (depois.criteriosAceite ?? []).join('\n')) novas.push({ codigo, campo: 'criterios', de: '', para: '', em, por });
+  if (novas.length) dados.transicoes = [...(dados.transicoes ?? []), ...novas];
+}
+
 function guardarExtras(dados: DadosOrbis, codigo: string, campos: CamposDemanda, inicio?: Pick<ExtrasDemanda, 'criadaEm' | 'criadaPor'>): void
 {
   const atual = dados.demandasExtras?.[codigo] ?? {};
@@ -166,10 +201,12 @@ export function editarDemanda(dados: DadosOrbis, codigo: string, campos: CamposD
   const foto = fotoDoProjeto(dados, pasta);
   const antes = foto?.cards.find((c) => c.codigo === codigo);
   if (!foto || !antes) throw new Error(`${codigo} não está na foto mais recente de ${pasta}.`);
+  const camposAntes = camposDe(antes, dados.demandasExtras?.[codigo]);
   const depois = paraCard(codigo, campos, antes);
   dados.fotos = dados.fotos.map((f) => (f === foto ? { ...f, cards: f.cards.map((c) => (c.codigo === codigo ? depois : c)) } : f));
   guardarExtras(dados, codigo, campos);
   registrar(dados, codigo, antes, depois, por, em);
+  registrarEdicao(dados, codigo, camposAntes, camposDe(depois, dados.demandasExtras?.[codigo]), por, em);
   return depois;
 }
 
